@@ -63,6 +63,7 @@ export interface CircuitState {
   pulseClocksAndEvaluate: () => void;
   evaluateSimulation: () => void;
   stepSimulation: () => void;
+  appendSynthesizedCircuit: (nodes: CircuitNode[], wires: CircuitWire[]) => void;
   loadCircuit: (circuit: SavedCircuit) => void;
   clearCircuit: () => void;
 }
@@ -537,6 +538,41 @@ export const useCircuitStore = create<CircuitState>()(
             nodes: sim.nodes,
             wires: sim.wires,
             simulationStatus: sim.oscillationDetected ? 'oscillation' : 'paused',
+          };
+        });
+      },
+
+      appendSynthesizedCircuit: (newNodes, newWires) => {
+        set((state) => {
+          const combinedNodes = [...state.nodes, ...newNodes];
+          const combinedWires = [...state.wires, ...newWires];
+          const shouldSim =
+            state.simulationStatus === 'running' ||
+            state.simulationStatus === 'oscillation' ||
+            state.simulationStatus === 'paused';
+
+          if (shouldSim) {
+            const sim = applySimulationToGraph(
+              combinedNodes,
+              combinedWires,
+              state.requirePower,
+            );
+            return {
+              nodes: sim.nodes,
+              wires: sim.wires,
+              simulationStatus: sim.oscillationDetected
+                ? 'oscillation'
+                : state.simulationStatus,
+              selectedNodeIds: newNodes.map((n) => n.id),
+              selectedWireId: null,
+            };
+          }
+
+          return {
+            nodes: combinedNodes,
+            wires: combinedWires,
+            selectedNodeIds: newNodes.map((n) => n.id),
+            selectedWireId: null,
           };
         });
       },

@@ -1,0 +1,504 @@
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
+import { Pause, Play, Trash2 } from 'lucide-react';
+import { useCircuitStore } from '../store/useCircuitStore';
+import type { CircuitNode, LogicValue } from '../types/circuit';
+
+const CHANNEL_COLORS = [
+  '#A78BFA', // CH1 Violet
+  '#38BDF8', // CH2 Cyan
+  '#34D399', // CH3 Emerald
+  '#FBBF24', // CH4 Amber
+  '#F472B6', // CH5 Pink
+  '#FB923C', // CH6 Orange
+  '#60A5FA', // CH7 Blue
+  '#E879F9', // CH8 Magenta
+] as const;
+
+interface SignalOption {
+  key: string; // `${nodeId}:${pinId}`
+  label: string;
+  priority: number;
+}
+
+interface SampleFrame {
+  t: number; // ms since capture start
+  values: Record<string, LogicValue>;
+}
+
+const MAX_SAMPLES = 1500;
+
+function discoverSignals(nodes: CircuitNode[]): SignalOption[] {
+  const options: SignalOption[] = [];
+
+  for (const node of nodes) {
+    if (node.type === 'PROBE') {
+      options.push({
+        key: `${node.id}:IN`,
+        label: `${node.label}.IN`,
+        priority: 1,
+      });
+      continue;
+    }
+    if (node.type === 'CLK') {
+      options.push({
+        key: `${node.id}:CLK`,
+        label: `${node.label}.CLK`,
+        priority: 0,
+      });
+      continue;
+    }
+    if (node.type === 'SWITCH' || node.type === 'PUSH_BTN') {
+      options.push({
+        key: `${node.id}:OUT`,
+        label: `${node.label}.OUT`,
+        priority: 3,
+      });
+      continue;
+    }
+    for (const pin of node.pins) {
+      if (pin.direction === 'output' || pin.direction === 'bidirectional') {
+        const isQ = /^(\d)?Q[A-D]?$/.test(pin.id);
+        options.push({
+          key: `${node.id}:${pin.id}`,
+          label: `${node.label}.${pin.id}`,
+          priority: isQ ? 1 : 4,
+        });
+      }
+    }
+  }
+
+  return options.sort((a, b) => a.priority - b.priority || a.label.localeCompare(b.label));
+}
+
+function readNodeSignalValue(node: CircuitNode | undefined, pinId: string): LogicValue {
+  if (!node) return 'Z';
+  if (node.state && node.state[pinId] !== undefined) return node.state[pinId];
+  if ((node.type === 'SWITCH' || node.type === 'PUSH_BTN' || node.type === 'CLK') && pinId === 'OUT') {
+    return node.switchValue ?? 0;
+  }
+  if (node.type === 'CLK' && pinId === 'CLK') {
+    return node.switchValue ?? 0;
+  }
+  return 'Z';
+}
+
+export function LogicAnalyzer() {
+  const nodes = useCircuitStore((s) => s.nodes);
+  const simulationStatus = useCircuitStore((s) => s.simulationStatus);
+
+  const [paused, setPaused] = useState(false);
+  const [windowMs, setWindowMs] = useState(4000); // visible time window in ms
+  const [scrollOffsetMs, setScrollOffsetMs] = useState(0); // 0 = live right edge
+  const [channelBindings, setChannelBindings] = useState<Array<string | null>>(
+    () => Array(8).fill(null),
+  );
+  const [hoverInfo, setHoverInfo] = useState<{
+    x: number;
+    timeMs: number;
+    values: LogicValue[];
+  } | null>(null);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const samplesRef = useRef<SampleFrame[]>([]);
+  const startPerfRef = useRef<number>(performance.now());
+  const pausedRef = useRef(paused);
+  const windowMsRef = useRef(windowMs);
+  const scrollOffsetMsRef = useRef(scrollOffsetMs);
+  const bindingsRef = useRef(channelBindings);
+  const hoverXRef = useRef<number | null>(null);
+  const simStatusRef = useRef(simulationStatus);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
+  useEffect(() => {
+    windowMsRef.current = windowMs;
+  }, [windowMs]);
+
+  useEffect(() => {
+    scrollOffsetMsRef.current = scrollOffsetMs;
+  }, [scrollOffsetMs]);
+
+  useEffect(() => {
+    bindingsRef.current = channelBindings;
+  }, [channelBindings]);
+
+  useEffect(() => {
+    simStatusRef.current = simulationStatus;
+  }, [simulationStatus]);
+
+  const availableSignals = useMemo(() => discoverSignals(nodes), [nodes]);
+
+  // Auto-bind available high-priority signals into empty CH1..CH8 slots & clear deleted ones
+  useEffect(() => {
+    const validSet = new Set(availableSignals.map((s) => s.key));
+    setChannelBindings((prev) => {
+      const next = prev.map((b) => (b && validSet.has(b) ? b : null));
+      const alreadyBound = new Set(next.filter((x): x is string => x !== null));
+
+      for (const sig of availableSignals) {
+        if (alreadyBound.has(sig.key)) continue;
+        const emptyIdx = next.indexOf(null);
+        if (emptyIdx === -1) break;
+        next[emptyIdx] = sig.key;
+        alreadyBound.add(sig.key);
+      }
+
+      const changed = next.some((v, i) => v !== prev[i]);
+      return changed ? next : prev;
+    });
+  }, [availableSignals]);
+
+  // Capture a sample frame whenever circuit node states update (if not paused)
+  useEffect(() => {
+    if (pausedRef.current) return;
+    const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+    const nowMs = performance.now() - startPerfRef.current;
+
+    const values: Record<string, LogicValue> = {};
+    for (const sig of availableSignals) {
+      const [nId, pId] = sig.key.split(':');
+      values[sig.key] = readNodeSignalValue(nodeMap.get(nId), pId);
+    }
+
+    const buf = samplesRef.current;
+    buf.push({ t: nowMs, values });
+    if (buf.length > MAX_SAMPLES) {
+      buf.splice(0, buf.length - MAX_SAMPLES);
+    }
+  }, [nodes, availableSignals]);
+
+  // 60fps square-wave canvas renderer
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let rafId = 0;
+    let disposed = false;
+
+    const draw = () => {
+      if (disposed) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      const width = Math.max(1, Math.floor(rect.width));
+      const height = Math.max(1, Math.floor(rect.height));
+
+      if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+      }
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#08070C';
+      ctx.fillRect(0, 0, width, height);
+
+      const rowHeight = height / 8;
+      const win = windowMsRef.current;
+      const buf = samplesRef.current;
+
+      const latestNow =
+        !pausedRef.current && simStatusRef.current === 'running'
+          ? performance.now() - startPerfRef.current
+          : buf.length > 0
+            ? buf[buf.length - 1].t
+            : performance.now() - startPerfRef.current;
+
+      const rightTime = Math.max(win, latestNow - scrollOffsetMsRef.current);
+      const leftTime = rightTime - win;
+
+      // Vertical time-grid lines (10 divisions)
+      ctx.strokeStyle = '#1E1B2E';
+      ctx.lineWidth = 1;
+      for (let d = 1; d < 10; d++) {
+        const gx = Math.round((width * d) / 10) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, height);
+        ctx.stroke();
+      }
+
+      // Row dividers & 8 square-wave channels
+      const bindings = bindingsRef.current;
+      for (let ch = 0; ch < 8; ch++) {
+        const yTop = ch * rowHeight;
+        const yHigh = yTop + 6;
+        const yLow = yTop + rowHeight - 6;
+        const yMid = (yHigh + yLow) / 2;
+
+        ctx.strokeStyle = '#231F35';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, yTop + rowHeight);
+        ctx.lineTo(width, yTop + rowHeight);
+        ctx.stroke();
+
+        const key = bindings[ch];
+        if (!key || buf.length === 0) continue;
+
+        const color = CHANNEL_COLORS[ch];
+
+        // Find last sample at or before leftTime as starting level
+        let startIdx = 0;
+        for (let i = 0; i < buf.length; i++) {
+          if (buf[i].t <= leftTime) startIdx = i;
+          else break;
+        }
+
+        const levelY = (v: LogicValue | undefined) => {
+          if (v === 1) return yHigh;
+          if (v === 0) return yLow;
+          return yMid;
+        };
+
+        let prevVal: LogicValue = buf[startIdx].values[key] ?? 'Z';
+        let prevX = 0;
+        let prevY = levelY(prevVal);
+
+        ctx.strokeStyle = prevVal === 'X' ? '#F59E0B' : prevVal === 'Z' ? '#524C70' : color;
+        ctx.lineWidth = 1.6;
+
+        for (let i = startIdx + 1; i < buf.length; i++) {
+          const sample = buf[i];
+          if (sample.t > rightTime) break;
+          const x = ((sample.t - leftTime) / win) * width;
+          const val: LogicValue = sample.values[key] ?? 'Z';
+          const y = levelY(val);
+
+          ctx.strokeStyle = prevVal === 'X' ? '#F59E0B' : prevVal === 'Z' ? '#524C70' : color;
+          ctx.setLineDash(prevVal === 'Z' ? [3, 3] : []);
+          ctx.beginPath();
+          ctx.moveTo(prevX, prevY);
+          ctx.lineTo(x, prevY);
+          if (y !== prevY) {
+            ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+
+          prevX = x;
+          prevY = y;
+          prevVal = val;
+        }
+
+        // Extend final level cleanly to right edge
+        ctx.strokeStyle = prevVal === 'X' ? '#F59E0B' : prevVal === 'Z' ? '#524C70' : color;
+        ctx.setLineDash(prevVal === 'Z' ? [3, 3] : []);
+        ctx.beginPath();
+        ctx.moveTo(prevX, prevY);
+        ctx.lineTo(width, prevY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Hover cursor crosshair
+      if (hoverXRef.current !== null) {
+        const hx = Math.round(hoverXRef.current) + 0.5;
+        ctx.strokeStyle = '#F0EEF6';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 2]);
+        ctx.beginPath();
+        ctx.moveTo(hx, 0);
+        ctx.lineTo(hx, height);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      rafId = requestAnimationFrame(draw);
+    };
+
+    rafId = requestAnimationFrame(draw);
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  const handleCanvasMouseMove = (e: ReactMouseEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+    hoverXRef.current = x;
+
+    const buf = samplesRef.current;
+    const win = windowMs;
+    const latestNow =
+      !paused && simulationStatus === 'running'
+        ? performance.now() - startPerfRef.current
+        : buf.length > 0
+          ? buf[buf.length - 1].t
+          : performance.now() - startPerfRef.current;
+    const rightTime = Math.max(win, latestNow - scrollOffsetMs);
+    const leftTime = rightTime - win;
+    const targetTime = leftTime + (x / Math.max(1, rect.width)) * win;
+
+    let sample: SampleFrame | undefined = buf[0];
+    for (let i = 0; i < buf.length; i++) {
+      if (buf[i].t <= targetTime) sample = buf[i];
+      else break;
+    }
+
+    const values = channelBindings.map((key) =>
+      key && sample ? (sample.values[key] ?? 'Z') : 'Z',
+    );
+    setHoverInfo({
+      x,
+      timeMs: Math.round(targetTime),
+      values,
+    });
+  };
+
+  const handleCanvasMouseLeave = () => {
+    hoverXRef.current = null;
+    setHoverInfo(null);
+  };
+
+  const handleClear = () => {
+    samplesRef.current = [];
+    startPerfRef.current = performance.now();
+    setScrollOffsetMs(0);
+  };
+
+  const maxHistorySpan = useMemo(() => {
+    const buf = samplesRef.current;
+    if (buf.length < 2) return 0;
+    return Math.max(0, Math.round(buf[buf.length - 1].t - windowMs));
+  }, [nodes, windowMs, paused]);
+
+  return (
+    <div className="flex-1 flex flex-col min-h-0">
+      {/* Controls Bar */}
+      <div className="p-2.5 border-b border-outline bg-surface flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !paused;
+              setPaused(next);
+              if (!next) setScrollOffsetMs(0);
+            }}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 border rounded-sm font-mono text-mono-sm uppercase transition-colors ${
+              paused
+                ? 'bg-surface-elevated border-primary text-accent'
+                : 'bg-primary text-on-primary border-primary font-semibold'
+            }`}
+          >
+            {paused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+            <span>{paused ? 'RESUME' : 'CAPTURING'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleClear}
+            className="inline-flex items-center gap-1 px-2 py-1 bg-surface-container border border-outline rounded-sm font-mono text-mono-sm text-on-surface-variant hover:text-on-surface hover:border-outline-strong transition-colors"
+          >
+            <Trash2 className="w-3 h-3" />
+            <span>CLEAR</span>
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 font-mono text-mono-sm text-on-surface-variant tabular-nums">
+          <label htmlFor="la-timescale">WINDOW {(windowMs / 1000).toFixed(1)}s</label>
+          <input
+            id="la-timescale"
+            type="range"
+            min={500}
+            max={10000}
+            step={500}
+            value={windowMs}
+            onChange={(e) => setWindowMs(Number(e.target.value))}
+            className="w-28 accent-[#A78BFA] cursor-pointer"
+          />
+        </div>
+
+        {paused && maxHistorySpan > 0 && (
+          <div className="flex items-center justify-between gap-2 font-mono text-mono-sm text-on-surface-variant tabular-nums">
+            <label htmlFor="la-scroll">SCROLL -{Math.round(scrollOffsetMs)}ms</label>
+            <input
+              id="la-scroll"
+              type="range"
+              min={0}
+              max={maxHistorySpan}
+              step={50}
+              value={scrollOffsetMs}
+              onChange={(e) => setScrollOffsetMs(Number(e.target.value))}
+              className="w-28 accent-[#A78BFA] cursor-pointer"
+            />
+          </div>
+        )}
+      </div>
+
+      {/* 8-Channel Selector + Live 60fps Canvas */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {/* Left Channel Column */}
+        <div className="w-28 border-r border-outline bg-surface-container flex flex-col divide-y divide-outline shrink-0">
+          {channelBindings.map((binding, idx) => (
+            <div
+              key={idx}
+              className="flex-1 px-1.5 flex flex-col justify-center gap-0.5 min-h-[32px]"
+            >
+              <div className="flex items-center justify-between font-mono text-[10px] leading-none">
+                <span style={{ color: CHANNEL_COLORS[idx] }} className="font-semibold">
+                  CH{idx + 1}
+                </span>
+                {hoverInfo && (
+                  <span className="text-on-surface tabular-nums">
+                    {hoverInfo.values[idx]}
+                  </span>
+                )}
+              </div>
+              <select
+                aria-label={`Channel ${idx + 1} probe source`}
+                value={binding ?? ''}
+                onChange={(e) => {
+                  const val = e.target.value || null;
+                  setChannelBindings((prev) => {
+                    const next = [...prev];
+                    next[idx] = val;
+                    return next;
+                  });
+                }}
+                className="w-full bg-surface border border-outline rounded-sm px-1 py-0.5 font-mono text-[10px] text-on-surface focus:outline-none focus:border-primary"
+              >
+                <option value="">-- NONE --</option>
+                {availableSignals.map((sig) => (
+                  <option key={sig.key} value={sig.key}>
+                    {sig.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </div>
+
+        {/* Right Waveform Canvas */}
+        <div className="relative flex-1 min-w-0 bg-canvas">
+          <canvas
+            ref={canvasRef}
+            onMouseMove={handleCanvasMouseMove}
+            onMouseLeave={handleCanvasMouseLeave}
+            className="w-full h-full block cursor-crosshair"
+          />
+          {hoverInfo && (
+            <div className="absolute top-1.5 right-1.5 border border-outline-strong bg-surface-container px-2 py-0.5 rounded-sm font-mono text-[10px] text-accent tabular-nums pointer-events-none">
+              T={hoverInfo.timeMs}ms
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="px-3 py-1.5 border-t border-outline bg-surface font-mono text-[10px] text-on-surface-variant tabular-nums">
+        {availableSignals.length === 0
+          ? 'Place a Clock, Switch, Flip-Flop, or Probe to trace signals.'
+          : `${availableSignals.length} live signals discovered • 60fps waveform scope`}
+      </div>
+    </div>
+  );
+}

@@ -32,9 +32,9 @@ Each phase is implemented, verified (`npx tsc --noEmit`, `npm run build`, live b
 - [x] Core & NI Multisim 74xx TTL ICs: `74LS00`, `74LS02`, `74LS04`, `74LS08`, `74LS10`, `74LS20`, `74LS32`, `74LS47D`, `74LS48`, `74LS73N`, `74LS74`, `74LS83`, `74LS85`, `74LS86`, `74LS90`, `74LS93`, `74LS138`, `74LS139`, `74LS148`, `74LS151`, `74LS153`, `74LS157`, `74LS161`, `74LS193`, `74LS194`, `74LS245`
 - [x] Displays, Plexers & Bus: `7-Segment Display` (toggleable `CA`/`CC`), `4x1 MUX`, `1x4 DEMUX`, `1x8 DEMUX`, `4-bit Hex/Dec Display`, `4-bit Bus Splitter/Combiner`
 
-## Phase 4 — Virtual Instruments (`PENDING`)
-- [ ] 8-Channel Logic Analyzer (60fps scrolling square waves, CH1–CH8 color probes, pause/scroll, time-scale zoom, hover cursor)
-- [ ] Bidirectional Logic Converter (auto-scan switches/probes into Truth Table + SOP/POS, interactive cells, Quine-McCluskey simplifier, K-Map / ELKjs auto-wired Build Gate & Build NAND-Only circuits)
+## Phase 4 — Virtual Instruments (`COMPLETE`)
+- [x] 8-Channel Logic Analyzer (60fps scrolling square waves, CH1–CH8 color probes, pause/scroll, time-scale zoom, hover cursor)
+- [x] Bidirectional Logic Converter (auto-scan switches/probes into Truth Table + SOP/POS, interactive cells, Quine-McCluskey simplifier, K-Map / ELKjs auto-wired Build Gate & Build NAND-Only circuits)
 
 ## Phase 5 — BYOK AI Circuit Agent (`PENDING`)
 - [ ] OpenCode-style `AgentMenu.tsx` gated behind user-supplied API key (OpenAI / Anthropic / Gemini / OpenRouter)

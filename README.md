@@ -4,12 +4,12 @@ Browser-native hardware EDA workbench for university Digital Logic Design (DLD) 
 
 - **Creator:** Suraj Patro — [Gmail](mailto:patro15064@gmail.com) | [GitHub](https://github.com/patro15064-png) | [LinkedIn](https://www.linkedin.com/in/suraj-patro-36188924b/)
 - **Repository:** `https://github.com/patro15064-png/nexgate`
-- **Current Status:** Phase 3 Complete (26 Pin-Accurate 74xx DIP-14/16/20 TTL ICs, Discrete Flip-Flops, 7-Segment & Hex Displays, MUX/DEMUX, 4-Bit Bus Splitter/Combiner & Optional Strict VCC/GND Mode)
+- **Current Status:** Phase 4 Complete (8-Channel 60fps Logic Analyzer, Bidirectional Logic Converter, Safe Recursive-Descent Boolean Parser, Quine-McCluskey Minimizer, Interactive 2–4 Var Gray-Code K-Map & ELKjs Standard-Gate / NAND-Only Auto-Wiring)
 
 ---
 
 ## Core Tech Stack
-- **Frontend:** Vite, React, TypeScript, Tailwind CSS
+- **Frontend & Layout:** Vite, React, TypeScript, Tailwind CSS, ELKjs (`elk.bundled.js`)
 - **State & History:** Zustand + Zundo
 - **Validation & Security:** Zod, prototype-pollution sanitization, XML-escaped exports, strict CSP headers
 - **Rendering:** HTML5 2D Canvas (`PredictiveArcCanvas`) + SVG Schematic Engine
@@ -33,7 +33,7 @@ nexgate/
     │   ├── simulator.ts      # Two-phase delta-cycle propagation & 64-iteration cycle guard
     │   ├── icEvaluator.ts    # 74xx combinational, edge-triggered & 4-bit bus evaluator
     │   ├── booleanParser.ts  # Safe recursive-descent Boolean parser (no eval)
-    │   └── synthesizer.ts    # Quine-McCluskey simplifier & auto-wiring
+    │   └── synthesizer.ts    # Quine-McCluskey simplifier, 2-4 var K-Map & ELKjs auto-wiring
     ├── agent/
     │   ├── keyVault.ts       # Ephemeral BYOK key manager (sessionStorage)
     │   ├── circuitTools.ts   # Zod-validated declarative circuit tools
@@ -52,6 +52,9 @@ nexgate/
         ├── GateSymbol.tsx    # Vector gate/I/O schematic symbols & interactive pins
         ├── DipIcRenderer.tsx # Pin-accurate DIP-14/16/20 package & VCC/GND status badge
         ├── Phase3Blocks.tsx  # Discrete Flip-Flops, 7-Segment, Hex Display, MUX/DEMUX & Bus UI
+        ├── Instruments.tsx   # Right Virtual Instruments dock (8-CH Analyzer / Logic Conv tabs)
+        ├── LogicAnalyzer.tsx # 8-channel 60fps scrolling waveform canvas, time zoom & crosshair
+        ├── LogicConverter.tsx# Circuit scanner, interactive 0/1/X table, K-Map & ELKjs circuit builder
         └── Canvas.tsx        # Infinite pan/zoom SVG canvas, 90° wire routing & tooltips
 ```
 
@@ -80,7 +83,7 @@ npm run build
 - [x] **Phase 1:** Infinite Canvas, 20px Snap, Cursor-Accurate Zoom Dragging, Rotate (`R`), Delete (`Del`), Orthogonal 90° Wiring, Junction Dots, Net Highlighting & Pin Hover Tooltips
 - [x] **Phase 2:** 4-State (`0/1/Z/X`) Engine, 64-Iteration Cycle Guard, Basic/3-In/4-In Gates, Buffers & Pulls, Key-Bound Switches, Push Button, 4-Bit DIP Switch, Adjustable Hz Clock, Undo/Redo & Saved Circuits Vault (`.nexgate.json` + IndexedDB/localStorage)
 - [x] **Phase 3:** Pin-Accurate 74xx TTL DIP ICs (`74LS00`–`74LS245`), Discrete Flip-Flops, Counters, Comparators, Encoders, 7-Segment/Hex Displays & 4-Bit Bus Components
-- [ ] **Phase 4:** 8-Channel Logic Analyzer, K-Map Solver & Bidirectional Logic Converter
+- [x] **Phase 4:** 8-Channel Logic Analyzer, K-Map Solver & Bidirectional Logic Converter
 - [ ] **Phase 5:** OpenCode-Style BYOK AI Circuit Agent
 - [ ] **Phase 6:** Sub-Circuits, 6 Lab Presets, Clean Print Export & Interlinked App Bridge
 - [ ] **Phase 7:** Full Security Hardening, Craftable AI Readiness & Launch
