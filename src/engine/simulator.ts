@@ -1,10 +1,21 @@
 import type { CircuitNode, CircuitWire, LogicValue } from '../types/circuit';
+import {
+  computePhase3ClockEdge,
+  evaluatePhase3Combinational,
+} from './icEvaluator';
 
 export const MAX_PROPAGATION_DEPTH = 64;
 
+export interface SimulationTickOptions {
+  requirePower?: boolean;
+}
+
 export interface SimulationTickResult {
   nodeStates: Record<string, Record<string, LogicValue>>;
+  internalStates: Record<string, Record<string, number>>;
+  busStates: Record<string, Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>>;
   wireValues: Record<string, LogicValue>;
+  wireBusValues: Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>;
   oscillationDetected: boolean;
   iterations: number;
 }
@@ -49,9 +60,6 @@ function evaluateXor(inputs: LogicValue[]): LogicValue {
   return ones % 2 === 1 ? 1 : 0;
 }
 
-/**
- * Computes connected electrical nets over wires via BFS.
- */
 function buildElectricalNets(wires: CircuitWire[]): {
   nets: NetPinRef[][];
   pinToNetIndex: Map<string, number>;
@@ -109,14 +117,10 @@ function buildElectricalNets(wires: CircuitWire[]): {
   return { nets, pinToNetIndex };
 }
 
-/**
- * Resolves the logic value of an electrical net considering strong drivers,
- * weak pull-up/pull-down resistors, high-impedance ('Z'), and bus contention ('X').
- */
 function resolveNetValue(
   net: NetPinRef[],
   nodeMap: Map<string, CircuitNode>,
-  workingStates: Record<string, Record<string, LogicValue>>,
+  drivenOutputs: Record<string, Record<string, LogicValue>>,
 ): LogicValue {
   let strong0 = false;
   let strong1 = false;
@@ -130,7 +134,12 @@ function resolveNetValue(
     const pin = node.pins.find((p) => p.id === ref.pinId);
     if (!pin || pin.direction === 'input') continue;
 
-    const val = workingStates[ref.nodeId]?.[ref.pinId] ?? 'Z';
+    // Power supply pins (VCC/GND on ICs) are inputs unless the component is VCC/GND source
+    if (pin.direction === 'power' && node.type !== 'VCC' && node.type !== 'GND' && !isWeakPull(node)) {
+      continue;
+    }
+
+    const val = drivenOutputs[ref.nodeId]?.[ref.pinId] ?? 'Z';
     if (val === 'Z') continue;
 
     if (isWeakPull(node)) {
@@ -164,7 +173,7 @@ function readNodeInputs(
     .map((p) => workingStates[node.id]?.[p.id] ?? 'Z');
 }
 
-function evaluateNodeOutputs(
+function evaluateBaseOutputs(
   node: CircuitNode,
   workingStates: Record<string, Record<string, LogicValue>>,
 ): Record<string, LogicValue> {
@@ -242,48 +251,124 @@ function evaluateNodeOutputs(
   }
 }
 
+function busTuplesEqual(
+  a: [LogicValue, LogicValue, LogicValue, LogicValue] | undefined,
+  b: [LogicValue, LogicValue, LogicValue, LogicValue] | undefined,
+): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
+}
+
 /**
- * Runs 4-state signal propagation (0 / 1 / Z / X) across all nodes and wires
- * with a strict 64-iteration cycle guard to prevent tab hangs on unstable loops.
+ * Runs 4-state signal propagation (0 / 1 / Z / X) across basic gates, 74xx DIP ICs,
+ * sequential edge-triggered flip-flops/counters, displays, and 4-bit buses,
+ * enforcing a 64-iteration cycle guard.
  */
 export function runSimulationTick(
   nodes: CircuitNode[],
   wires: CircuitWire[],
+  options: SimulationTickOptions = {},
 ): SimulationTickResult {
+  const requirePower = Boolean(options.requirePower);
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   const { nets, pinToNetIndex } = buildElectricalNets(wires);
 
   const workingStates: Record<string, Record<string, LogicValue>> = {};
+  const drivenOutputs: Record<string, Record<string, LogicValue>> = {};
+  const workingInternal: Record<string, Record<string, number>> = {};
+  const drivenBus: Record<string, Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>> = {};
+  const workingBus: Record<string, Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>> = {};
+
   for (const node of nodes) {
-    const initial: Record<string, LogicValue> = {};
+    const initialIn: Record<string, LogicValue> = {};
+    const initialOut: Record<string, LogicValue> = {};
     for (const pin of node.pins) {
-      initial[pin.id] = node.state?.[pin.id] ?? (pin.direction === 'input' ? 'Z' : 0);
+      const prev = node.state?.[pin.id];
+      if (pin.direction === 'input' || pin.direction === 'power') {
+        initialIn[pin.id] = prev ?? 'Z';
+        if (node.type === 'VCC' || node.type === 'GND' || isWeakPull(node)) {
+          initialOut[pin.id] = prev ?? (node.type === 'VCC' || node.type === 'PULL_UP' ? 1 : 0);
+        }
+      } else if (pin.direction === 'bidirectional') {
+        initialIn[pin.id] = prev ?? 'Z';
+        initialOut[pin.id] = 'Z';
+      } else {
+        initialIn[pin.id] = prev ?? 0;
+        initialOut[pin.id] = prev ?? 0;
+      }
     }
-    workingStates[node.id] = initial;
+    workingStates[node.id] = initialIn;
+    drivenOutputs[node.id] = initialOut;
+    workingInternal[node.id] = { ...(node.internalState ?? {}) };
+    drivenBus[node.id] = { ...(node.busState ?? {}) };
+    workingBus[node.id] = { ...(node.busState ?? {}) };
   }
 
   const syncAllNets = (): boolean => {
     let changed = false;
+
     for (const net of nets) {
-      const resolved = resolveNetValue(net, nodeMap, workingStates);
+      const resolved = resolveNetValue(net, nodeMap, drivenOutputs);
+
+      // Resolve any 4-bit bus tuple driven on this net
+      let resolvedBus: [LogicValue, LogicValue, LogicValue, LogicValue] | undefined;
+      for (const ref of net) {
+        const tuple = drivenBus[ref.nodeId]?.[ref.pinId];
+        if (tuple) {
+          resolvedBus = tuple;
+          break;
+        }
+      }
+
       for (const ref of net) {
         const node = nodeMap.get(ref.nodeId);
         const pin = node?.pins.find((p) => p.id === ref.pinId);
-        if (!pin || pin.direction !== 'input') continue;
-        if (workingStates[ref.nodeId][ref.pinId] !== resolved) {
+        if (!pin) continue;
+
+        const acceptsNetInput =
+          pin.direction === 'input' ||
+          pin.direction === 'bidirectional' ||
+          (pin.direction === 'power' &&
+            node !== undefined &&
+            node.type !== 'VCC' &&
+            node.type !== 'GND' &&
+            !isWeakPull(node));
+
+        if (acceptsNetInput && workingStates[ref.nodeId][ref.pinId] !== resolved) {
           workingStates[ref.nodeId][ref.pinId] = resolved;
+          changed = true;
+        }
+
+        if (
+          pin.direction === 'input' &&
+          resolvedBus &&
+          !busTuplesEqual(workingBus[ref.nodeId][ref.pinId], resolvedBus)
+        ) {
+          workingBus[ref.nodeId][ref.pinId] = [...resolvedBus];
           changed = true;
         }
       }
     }
 
-    // Any unconnected input pins stay 'Z'
+    // Any unconnected input/power pins read as 'Z'
     for (const node of nodes) {
       for (const pin of node.pins) {
-        if (pin.direction !== 'input') continue;
+        const isInputLike =
+          pin.direction === 'input' ||
+          (pin.direction === 'power' &&
+            node.type !== 'VCC' &&
+            node.type !== 'GND' &&
+            !isWeakPull(node));
+
+        if (!isInputLike) continue;
         if (!pinToNetIndex.has(pinKey(node.id, pin.id))) {
           if (workingStates[node.id][pin.id] !== 'Z') {
             workingStates[node.id][pin.id] = 'Z';
+            changed = true;
+          }
+          if (workingBus[node.id][pin.id]) {
+            delete workingBus[node.id][pin.id];
             changed = true;
           }
         }
@@ -300,18 +385,107 @@ export function runSimulationTick(
     iterations = iter;
     let changed = syncAllNets();
 
+    // 1. Combinational & asynchronous settle sweep (Gauss-Seidel)
     for (const node of nodes) {
-      const nextOut = evaluateNodeOutputs(node, workingStates);
-      for (const [pId, val] of Object.entries(nextOut)) {
-        const pin = node.pins.find((p) => p.id === pId);
-        if (!pin || pin.direction === 'input') continue;
-        if (workingStates[node.id][pId] !== val) {
-          workingStates[node.id][pId] = val;
-          changed = true;
-          // Propagate immediately to connected nets (Gauss-Seidel) so SR latches settle cleanly
-          syncAllNets();
+      const p3 = evaluatePhase3Combinational(
+        node,
+        workingStates[node.id],
+        workingInternal[node.id],
+        workingBus[node.id],
+        requirePower,
+      );
+
+      if (p3) {
+        if (p3.internalUpdates) {
+          for (const [k, v] of Object.entries(p3.internalUpdates)) {
+            if (workingInternal[node.id][k] !== v) {
+              workingInternal[node.id][k] = v;
+            }
+          }
+        }
+        if (p3.busOut) {
+          for (const [pId, tuple] of Object.entries(p3.busOut)) {
+            if (!busTuplesEqual(drivenBus[node.id][pId], tuple)) {
+              drivenBus[node.id][pId] = tuple;
+              changed = true;
+            }
+          }
+        }
+        for (const [pId, val] of Object.entries(p3.outputs)) {
+          const pin = node.pins.find((p) => p.id === pId);
+          if (!pin) continue;
+          if (pin.direction === 'input') {
+            if (workingStates[node.id][pId] !== val) {
+              workingStates[node.id][pId] = val;
+            }
+            continue;
+          }
+          if (drivenOutputs[node.id][pId] !== val) {
+            drivenOutputs[node.id][pId] = val;
+            workingStates[node.id][pId] = val;
+            changed = true;
+            syncAllNets();
+          }
+        }
+      } else {
+        const nextOut = evaluateBaseOutputs(node, workingStates);
+        for (const [pId, val] of Object.entries(nextOut)) {
+          const pin = node.pins.find((p) => p.id === pId);
+          if (!pin || pin.direction === 'input') continue;
+          if (drivenOutputs[node.id][pId] !== val) {
+            drivenOutputs[node.id][pId] = val;
+            workingStates[node.id][pId] = val;
+            changed = true;
+            syncAllNets();
+          }
         }
       }
+    }
+
+    // 2. Synchronous edge-triggered pass (sample settled inputs first, then commit)
+    const stagedEdges: Array<{ nodeId: string; updates: Record<string, number> }> = [];
+    for (const node of nodes) {
+      const edgeUpdates = computePhase3ClockEdge(
+        node,
+        workingStates[node.id],
+        workingInternal[node.id],
+        requirePower,
+      );
+      if (edgeUpdates) {
+        stagedEdges.push({ nodeId: node.id, updates: edgeUpdates });
+      }
+    }
+
+    if (stagedEdges.length > 0) {
+      for (const { nodeId, updates } of stagedEdges) {
+        const node = nodeMap.get(nodeId)!;
+        for (const [k, v] of Object.entries(updates)) {
+          if (workingInternal[nodeId][k] !== v) {
+            workingInternal[nodeId][k] = v;
+            changed = true;
+          }
+        }
+        // Immediately reflect latched Q outputs into drivenOutputs for next delta cycle
+        const afterEdge = evaluatePhase3Combinational(
+          node,
+          workingStates[nodeId],
+          workingInternal[nodeId],
+          workingBus[nodeId],
+          requirePower,
+        );
+        if (afterEdge) {
+          for (const [pId, val] of Object.entries(afterEdge.outputs)) {
+            const pin = node.pins.find((p) => p.id === pId);
+            if (!pin || pin.direction === 'input') continue;
+            if (drivenOutputs[nodeId][pId] !== val) {
+              drivenOutputs[nodeId][pId] = val;
+              workingStates[nodeId][pId] = val;
+              changed = true;
+            }
+          }
+        }
+      }
+      syncAllNets();
     }
 
     if (!changed) {
@@ -323,21 +497,49 @@ export function runSimulationTick(
     }
   }
 
-  // Final pass to guarantee probe/input pin states & wire values match settled outputs
   syncAllNets();
 
+  // Merge output values cleanly into nodeStates for visual display
+  const finalStates: Record<string, Record<string, LogicValue>> = {};
+  for (const node of nodes) {
+    const merged: Record<string, LogicValue> = { ...workingStates[node.id] };
+    for (const pin of node.pins) {
+      if (pin.direction === 'output') {
+        merged[pin.id] = drivenOutputs[node.id][pin.id] ?? 'Z';
+      } else if (pin.direction === 'bidirectional') {
+        const driven = drivenOutputs[node.id][pin.id];
+        merged[pin.id] = driven !== undefined && driven !== 'Z'
+          ? driven
+          : workingStates[node.id][pin.id] ?? 'Z';
+      }
+    }
+    finalStates[node.id] = merged;
+  }
+
   const wireValues: Record<string, LogicValue> = {};
+  const wireBusValues: Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]> = {};
   for (const wire of wires) {
     const netIdx = pinToNetIndex.get(pinKey(wire.fromNodeId, wire.fromPinId));
-    wireValues[wire.id] =
-      netIdx !== undefined
-        ? resolveNetValue(nets[netIdx], nodeMap, workingStates)
-        : 'Z';
+    if (netIdx !== undefined) {
+      wireValues[wire.id] = resolveNetValue(nets[netIdx], nodeMap, drivenOutputs);
+      for (const ref of nets[netIdx]) {
+        const tuple = drivenBus[ref.nodeId]?.[ref.pinId];
+        if (tuple) {
+          wireBusValues[wire.id] = [...tuple];
+          break;
+        }
+      }
+    } else {
+      wireValues[wire.id] = 'Z';
+    }
   }
 
   return {
-    nodeStates: workingStates,
+    nodeStates: finalStates,
+    internalStates: workingInternal,
+    busStates: workingBus,
     wireValues,
+    wireBusValues,
     oscillationDetected,
     iterations,
   };

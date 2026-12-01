@@ -33,6 +33,7 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const selectedWireId = useCircuitStore((s) => s.selectedWireId);
   const simulationStatus = useCircuitStore((s) => s.simulationStatus);
   const clockHz = useCircuitStore((s) => s.clockHz);
+  const requirePower = useCircuitStore((s) => s.requirePower);
   const leftDrawerOpen = useCircuitStore((s) => s.leftDrawerOpen);
   const rightDockOpen = useCircuitStore((s) => s.rightDockOpen);
 
@@ -41,6 +42,7 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const setRightDockOpen = useCircuitStore((s) => s.setRightDockOpen);
   const setSimulationStatus = useCircuitStore((s) => s.setSimulationStatus);
   const setClockHz = useCircuitStore((s) => s.setClockHz);
+  const setRequirePower = useCircuitStore((s) => s.setRequirePower);
   const stepSimulation = useCircuitStore((s) => s.stepSimulation);
   const evaluateSimulation = useCircuitStore((s) => s.evaluateSimulation);
   const rotateSelectedNodes = useCircuitStore((s) => s.rotateSelectedNodes);
@@ -204,7 +206,7 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
         </div>
       </div>
 
-      {/* Vault Quick Save, Oscillation Alert & Instruments Toggle */}
+      {/* Vault Quick Save, VCC/GND Enforcement, Oscillation Alert & Instruments Toggle */}
       <div className="flex items-center gap-2 shrink-0">
         {isOscillating && (
           <div className="inline-flex items-center gap-1 px-2 py-1 border border-amber-500 bg-surface rounded-sm font-mono text-mono-sm text-amber-400">
@@ -212,6 +214,20 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
             <span>OSCILLATION DETECTED</span>
           </div>
         )}
+
+        <button
+          type="button"
+          onClick={() => setRequirePower(!requirePower)}
+          aria-pressed={requirePower}
+          title="Toggle strict VCC (+5V) & GND (0V) power pin enforcement on 74xx DIP ICs"
+          className={`hidden md:inline-flex items-center gap-1 px-2 py-1 border rounded-sm font-mono text-mono-sm transition-colors ${
+            requirePower
+              ? 'bg-surface-elevated border-primary text-accent'
+              : 'bg-surface border-outline text-on-surface-variant hover:text-on-surface'
+          }`}
+        >
+          <span>{requirePower ? 'VCC/GND: STRICT' : 'VCC/GND: AUTO'}</span>
+        </button>
 
         <button
           type="button"

@@ -1,23 +1,15 @@
-import type {
-  CircuitNode,
-  ComponentCategory,
-  PinDefinition,
-} from '../types/circuit';
+import type { CircuitNode } from '../types/circuit';
+import {
+  PHASE3_CATALOG,
+  type ComponentSpec,
+  type PackageType,
+} from './icCatalog';
 
-export interface ComponentSpec {
-  type: string;
-  name: string;
-  shortLabel: string;
-  category: ComponentCategory;
-  description: string;
-  width: number;
-  height: number;
-  pins: PinDefinition[];
-}
+export type { ComponentSpec, PackageType };
 
 export const GRID_SIZE = 20;
 
-export const COMPONENT_CATALOG: ComponentSpec[] = [
+const BASE_CATALOG: ComponentSpec[] = [
   // 2-Input & 1-Input Basic Logic Gates
   {
     type: 'AND',
@@ -431,6 +423,11 @@ export const COMPONENT_CATALOG: ComponentSpec[] = [
       { id: 'GND', label: '0V', direction: 'power', offsetX: 40, offsetY: 0 },
     ],
   },
+];
+
+export const COMPONENT_CATALOG: ComponentSpec[] = [
+  ...BASE_CATALOG,
+  ...PHASE3_CATALOG,
 ];
 
 const SPEC_MAP = new Map(COMPONENT_CATALOG.map((spec) => [spec.type, spec]));

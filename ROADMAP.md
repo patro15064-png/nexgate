@@ -26,11 +26,11 @@ Each phase is implemented, verified (`npx tsc --noEmit`, `npm run build`, live b
 - [x] Undo/Redo (`Ctrl+Z` / `Ctrl+Y`) via Zundo
 - [x] Saved Circuits Vault (IndexedDB/localStorage save, rename, delete, click-to-open + `.nexgate.json` export/import with Zod & prototype-pollution validation)
 
-## Phase 3 — 74xx TTL ICs, Flip-Flops, Counters & Bus (`PENDING`)
-- [ ] `DipIcRenderer.tsx` (DIP-14/16/20 notch, counter-clockwise pins, optional Require VCC/GND badge)
-- [ ] Discrete Flip-Flops & Latches (`SR_LATCH`, `D_FF`, `JK_FF`, `T_FF` with `PRE`/`CLR`)
-- [ ] Core & NI Multisim 74xx TTL ICs: `74LS00`, `74LS02`, `74LS04`, `74LS08`, `74LS10`, `74LS20`, `74LS32`, `74LS47D`, `74LS48`, `74LS73N`, `74LS74`, `74LS83`, `74LS85`, `74LS86`, `74LS90`, `74LS93`, `74LS138`, `74LS139`, `74LS148`, `74LS151`, `74LS153`, `74LS157`, `74LS161`, `74LS193`, `74LS194`, `74LS245`
-- [ ] Displays, Plexers & Bus: `7-Segment Display`, `4x1 MUX`, `1x4 DEMUX`, `1x8 DEMUX`, `4-bit Hex/Dec Display`, `4-bit Bus Splitter/Combiner`
+## Phase 3 — 74xx TTL ICs, Flip-Flops, Counters & Bus (`COMPLETE`)
+- [x] `DipIcRenderer.tsx` (DIP-14/16/20 notch, counter-clockwise pins, optional Require VCC/GND badge + Toolbar `VCC/GND: STRICT/AUTO` toggle)
+- [x] Discrete Flip-Flops & Latches (`SR_LATCH`, `D_FF`, `JK_FF`, `T_FF` with `PRE`/`CLR`)
+- [x] Core & NI Multisim 74xx TTL ICs: `74LS00`, `74LS02`, `74LS04`, `74LS08`, `74LS10`, `74LS20`, `74LS32`, `74LS47D`, `74LS48`, `74LS73N`, `74LS74`, `74LS83`, `74LS85`, `74LS86`, `74LS90`, `74LS93`, `74LS138`, `74LS139`, `74LS148`, `74LS151`, `74LS153`, `74LS157`, `74LS161`, `74LS193`, `74LS194`, `74LS245`
+- [x] Displays, Plexers & Bus: `7-Segment Display` (toggleable `CA`/`CC`), `4x1 MUX`, `1x4 DEMUX`, `1x8 DEMUX`, `4-bit Hex/Dec Display`, `4-bit Bus Splitter/Combiner`
 
 ## Phase 4 — Virtual Instruments (`PENDING`)
 - [ ] 8-Channel Logic Analyzer (60fps scrolling square waves, CH1–CH8 color probes, pause/scroll, time-scale zoom, hover cursor)

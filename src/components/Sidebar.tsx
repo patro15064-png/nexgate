@@ -67,12 +67,40 @@ export function Sidebar() {
     (item) =>
       item.name.toLowerCase().includes(normalizedQuery) ||
       item.shortLabel.toLowerCase().includes(normalizedQuery) ||
-      item.type.toLowerCase().includes(normalizedQuery),
+      item.type.toLowerCase().includes(normalizedQuery) ||
+      item.description.toLowerCase().includes(normalizedQuery),
   );
 
-  const gates = filtered.filter((c) => c.category === 'gates');
-  const buffers = filtered.filter((c) => c.category === 'buffers');
-  const ioBlocks = filtered.filter((c) => c.category === 'io');
+  const categoryGroups = [
+    {
+      title: 'I/O, CLOCKS & RAILS',
+      items: filtered.filter((c) => c.category === 'io'),
+    },
+    {
+      title: 'LOGIC GATES',
+      items: filtered.filter((c) => c.category === 'gates'),
+    },
+    {
+      title: 'BUFFERS & PULL',
+      items: filtered.filter((c) => c.category === 'buffers'),
+    },
+    {
+      title: 'FLIP-FLOPS & LATCHES',
+      items: filtered.filter((c) => c.category === 'flipflops'),
+    },
+    {
+      title: '74XX TTL ICS',
+      items: filtered.filter((c) => c.category === 'ttl-74xx'),
+    },
+    {
+      title: 'PLEXERS (MUX / DEMUX)',
+      items: filtered.filter((c) => c.category === 'plexers'),
+    },
+    {
+      title: 'DISPLAYS & 4-BIT BUS',
+      items: filtered.filter((c) => c.category === 'displays'),
+    },
+  ];
 
   const handleDragStart = (event: DragEvent<HTMLButtonElement>, type: string) => {
     event.dataTransfer.setData('application/x-nexgate-component', type);
@@ -192,90 +220,42 @@ export function Sidebar() {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search gates, buffers, I/O..."
+              placeholder="Search gates, 74xx ICs, MUX..."
               aria-label="Search components"
               className="w-full px-2.5 py-1.5 bg-surface border border-outline rounded-sm font-mono text-mono-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary"
             />
           </div>
 
           <div className="flex-1 overflow-y-auto divide-y divide-outline">
-            <div>
-              <div className="px-3 py-2 bg-surface font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider">
-                LOGIC GATES ({gates.length})
-              </div>
-              <div className="divide-y divide-outline">
-                {gates.map((item) => (
-                  <button
-                    key={item.type}
-                    type="button"
-                    draggable
-                    onDragStart={(e) => handleDragStart(e, item.type)}
-                    onClick={() => handleQuickPlace(item.type)}
-                    title={item.description}
-                    className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-surface-elevated transition-colors cursor-grab active:cursor-grabbing"
-                  >
-                    <span className="font-mono text-mono-sm text-on-surface">{item.name}</span>
-                    <span className="font-mono text-mono-sm text-accent">{item.shortLabel}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <div className="px-3 py-2 bg-surface font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider">
-                BUFFERS &amp; PULL ({buffers.length})
-              </div>
-              <div className="divide-y divide-outline">
-                {buffers.map((item) => (
-                  <button
-                    key={item.type}
-                    type="button"
-                    draggable
-                    onDragStart={(e) => handleDragStart(e, item.type)}
-                    onClick={() => handleQuickPlace(item.type)}
-                    title={item.description}
-                    className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-surface-elevated transition-colors cursor-grab active:cursor-grabbing"
-                  >
-                    <span className="font-mono text-mono-sm text-on-surface">{item.name}</span>
-                    <span className="font-mono text-mono-sm text-accent">{item.shortLabel}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <div className="px-3 py-2 bg-surface font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider">
-                I/O, CLOCKS &amp; RAILS ({ioBlocks.length})
-              </div>
-              <div className="divide-y divide-outline">
-                {ioBlocks.map((item) => (
-                  <button
-                    key={item.type}
-                    type="button"
-                    draggable
-                    onDragStart={(e) => handleDragStart(e, item.type)}
-                    onClick={() => handleQuickPlace(item.type)}
-                    title={item.description}
-                    className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-surface-elevated transition-colors cursor-grab active:cursor-grabbing"
-                  >
-                    <span className="font-mono text-mono-sm text-on-surface">{item.name}</span>
-                    <span className="font-mono text-mono-sm text-accent">{item.shortLabel}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <div className="px-3 py-2 bg-surface font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider">
-                UPCOMING
-              </div>
-              <div className="px-3 py-2 flex items-center justify-between opacity-60">
-                <span className="font-mono text-mono-sm text-on-surface-variant">
-                  74XX TTL &amp; FLIP-FLOPS
-                </span>
-                <span className="font-mono text-mono-sm text-on-surface-variant">Phase 3</span>
-              </div>
-            </div>
+            {categoryGroups.map((group) =>
+              group.items.length === 0 ? null : (
+                <div key={group.title}>
+                  <div className="px-3 py-2 bg-surface font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider">
+                    {group.title} ({group.items.length})
+                  </div>
+                  <div className="divide-y divide-outline">
+                    {group.items.map((item) => (
+                      <button
+                        key={item.type}
+                        type="button"
+                        draggable
+                        onDragStart={(e) => handleDragStart(e, item.type)}
+                        onClick={() => handleQuickPlace(item.type)}
+                        title={item.description}
+                        className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-surface-elevated transition-colors cursor-grab active:cursor-grabbing"
+                      >
+                        <span className="font-mono text-mono-sm text-on-surface truncate">
+                          {item.name}
+                        </span>
+                        <span className="font-mono text-mono-sm text-accent shrink-0">
+                          {item.packageType ?? item.shortLabel}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ),
+            )}
           </div>
 
           <div className="px-3 py-2 border-t border-outline font-mono text-mono-sm text-on-surface-variant">

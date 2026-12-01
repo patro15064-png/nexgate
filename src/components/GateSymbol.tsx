@@ -1,6 +1,8 @@
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { CircuitNode, LogicValue, PinDefinition } from '../types/circuit';
 import { getComponentSpec, rotateLocalPoint } from '../data/components';
+import { DipIcRenderer } from './DipIcRenderer';
+import { renderPhase3Block } from './Phase3Blocks';
 
 export interface HoveredPinInfo {
   nodeId: string;
@@ -13,6 +15,7 @@ interface GateSymbolProps {
   node: CircuitNode;
   selected: boolean;
   simActive: boolean;
+  requirePower: boolean;
   activeWireStart: { nodeId: string; pinId: string } | null;
   hoveredPinId: string | null;
   onNodePointerDown: (e: ReactPointerEvent<SVGGElement>, nodeId: string) => void;
@@ -21,6 +24,7 @@ interface GateSymbolProps {
   onToggleSwitch: (nodeId: string) => void;
   onSetSwitchValue: (nodeId: string, value: 0 | 1) => void;
   onToggleDipBit: (nodeId: string, bitIndex: 0 | 1 | 2 | 3) => void;
+  onToggleSevenSegPolarity: (nodeId: string) => void;
 }
 
 function ledFill(val: LogicValue | undefined, simActive: boolean): string {
@@ -662,6 +666,7 @@ export function GateSymbol({
   node,
   selected,
   simActive,
+  requirePower,
   activeWireStart,
   hoveredPinId,
   onNodePointerDown,
@@ -670,6 +675,7 @@ export function GateSymbol({
   onToggleSwitch,
   onSetSwitchValue,
   onToggleDipBit,
+  onToggleSevenSegPolarity,
 }: GateSymbolProps) {
   const spec = getComponentSpec(node.type);
   const width = spec?.width ?? 80;
@@ -691,7 +697,19 @@ export function GateSymbol({
     'PULL_DOWN',
   ]);
 
-  const showCenterTag = !hideCenterTag.has(node.type);
+  const phase3Custom =
+    spec && !spec.packageType
+      ? renderPhase3Block({
+          node,
+          spec,
+          stroke,
+          simActive,
+          onToggleSevenSegPolarity,
+        })
+      : null;
+
+  const showCenterTag =
+    !spec?.packageType && !phase3Custom && !hideCenterTag.has(node.type);
 
   return (
     <g
@@ -718,13 +736,24 @@ export function GateSymbol({
 
       {/* Rotated Symbol Geometry */}
       <g transform={`rotate(${node.rotation} ${cx} ${cy})`}>
-        {renderGateBody(
-          node,
-          stroke,
-          simActive,
-          onToggleSwitch,
-          onSetSwitchValue,
-          onToggleDipBit,
+        {spec?.packageType ? (
+          <DipIcRenderer
+            node={node}
+            spec={spec}
+            stroke={stroke}
+            simActive={simActive}
+            requirePower={requirePower}
+          />
+        ) : (
+          phase3Custom ??
+          renderGateBody(
+            node,
+            stroke,
+            simActive,
+            onToggleSwitch,
+            onSetSwitchValue,
+            onToggleDipBit,
+          )
         )}
         {showCenterTag && (
           <text

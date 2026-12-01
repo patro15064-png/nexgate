@@ -85,6 +85,7 @@ export function Canvas() {
   const cursorGridPos = useCircuitStore((s) => s.cursorGridPos);
   const simulationStatus = useCircuitStore((s) => s.simulationStatus);
   const clockHz = useCircuitStore((s) => s.clockHz);
+  const requirePower = useCircuitStore((s) => s.requirePower);
 
   const setViewport = useCircuitStore((s) => s.setViewport);
   const resetViewport = useCircuitStore((s) => s.resetViewport);
@@ -100,6 +101,7 @@ export function Canvas() {
   const toggleSwitchNode = useCircuitStore((s) => s.toggleSwitchNode);
   const setSwitchNodeValue = useCircuitStore((s) => s.setSwitchNodeValue);
   const toggleDipBit = useCircuitStore((s) => s.toggleDipBit);
+  const toggleSevenSegPolarity = useCircuitStore((s) => s.toggleSevenSegPolarity);
   const setNodeKeyBind = useCircuitStore((s) => s.setNodeKeyBind);
   const pulseClocksAndEvaluate = useCircuitStore((s) => s.pulseClocksAndEvaluate);
   const evaluateSimulation = useCircuitStore((s) => s.evaluateSimulation);
@@ -622,7 +624,7 @@ export function Canvas() {
                   points={pointsAttr}
                   fill="none"
                   stroke={strokeStyle.color}
-                  strokeWidth={strokeStyle.width}
+                  strokeWidth={wire.busValue ? Math.max(3, strokeStyle.width) : strokeStyle.width}
                   strokeDasharray={strokeStyle.dash}
                   strokeLinejoin="miter"
                 />
@@ -672,6 +674,7 @@ export function Canvas() {
               node={node}
               selected={selectedNodeIds.includes(node.id)}
               simActive={simActive}
+              requirePower={requirePower}
               activeWireStart={wireDraft}
               hoveredPinId={hoveredPin?.nodeId === node.id ? hoveredPin.pin.id : null}
               onNodePointerDown={handleNodePointerDown}
@@ -680,6 +683,7 @@ export function Canvas() {
               onToggleSwitch={toggleSwitchNode}
               onSetSwitchValue={setSwitchNodeValue}
               onToggleDipBit={toggleDipBit}
+              onToggleSevenSegPolarity={toggleSevenSegPolarity}
             />
           ))}
         </g>

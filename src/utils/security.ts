@@ -65,6 +65,13 @@ const PinDefinitionSchema = z.object({
   offsetY: z.number().finite().min(-2000).max(2000),
 });
 
+const BusTupleSchema = z.tuple([
+  LogicValueSchema,
+  LogicValueSchema,
+  LogicValueSchema,
+  LogicValueSchema,
+]);
+
 const CircuitNodeSchema = z.object({
   id: z.string().min(1).max(64),
   type: z.string().min(1).max(40),
@@ -74,6 +81,8 @@ const CircuitNodeSchema = z.object({
   rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
   pins: z.array(PinDefinitionSchema).min(1).max(40),
   state: z.record(z.string(), LogicValueSchema).optional(),
+  internalState: z.record(z.string(), z.number().finite()).optional(),
+  busState: z.record(z.string(), BusTupleSchema).optional(),
   switchValue: z.union([z.literal(0), z.literal(1)]).optional(),
   dipValues: z
     .tuple([
@@ -102,6 +111,7 @@ const CircuitWireSchema = z.object({
   toPinId: z.string().min(1).max(32),
   waypoints: z.array(WirePointSchema).max(64).optional(),
   value: LogicValueSchema.optional(),
+  busValue: BusTupleSchema.optional(),
 });
 
 export const SavedCircuitSchema = z.object({

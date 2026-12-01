@@ -4,7 +4,7 @@ Browser-native hardware EDA workbench for university Digital Logic Design (DLD) 
 
 - **Creator:** Suraj Patro — [Gmail](mailto:patro15064@gmail.com) | [GitHub](https://github.com/patro15064-png) | [LinkedIn](https://www.linkedin.com/in/suraj-patro-36188924b/)
 - **Repository:** `https://github.com/patro15064-png/nexgate`
-- **Current Status:** Phase 2 Complete (4-State `0/1/Z/X` Simulation Engine, 64-Iteration Oscillation Guard, 2/3/4-Input Gates, Buffers/Tri-State/Pulls, Key-Bound Switches, DIP Switch, Push Button, Adjustable Hz Clock, Undo/Redo & Saved Circuits Vault)
+- **Current Status:** Phase 3 Complete (26 Pin-Accurate 74xx DIP-14/16/20 TTL ICs, Discrete Flip-Flops, 7-Segment & Hex Displays, MUX/DEMUX, 4-Bit Bus Splitter/Combiner & Optional Strict VCC/GND Mode)
 
 ---
 
@@ -26,9 +26,12 @@ nexgate/
 └── src/
     ├── types/circuit.ts      # Core TypeScript interfaces
     ├── store/useCircuitStore.ts # Zustand + Zundo state & history store
-    ├── data/components.ts    # IEEE gates, I/O specs, 20px grid pin math & presets
+    ├── data/
+    │   ├── components.ts     # Base gates, I/O catalog & 20px grid rotation math
+    │   └── icCatalog.ts      # 26 datasheet-verified 74xx DIP ICs, Flip-Flops, Plexers & Displays
     ├── engine/
-    │   ├── simulator.ts      # Propagation loop & 64-iteration cycle guard
+    │   ├── simulator.ts      # Two-phase delta-cycle propagation & 64-iteration cycle guard
+    │   ├── icEvaluator.ts    # 74xx combinational, edge-triggered & 4-bit bus evaluator
     │   ├── booleanParser.ts  # Safe recursive-descent Boolean parser (no eval)
     │   └── synthesizer.ts    # Quine-McCluskey simplifier & auto-wiring
     ├── agent/
@@ -42,11 +45,13 @@ nexgate/
     │   ├── appBridge.ts      # Shareable URL & origin-checked postMessage bridge
     │   └── export.ts         # PNG/SVG & Markdown export utilities
     └── components/
-        ├── LandingPage.tsx   # PredictiveArc violet canvas, falling scroll-reveals, 74LS00 preview & creator links
+        ├── LandingPage.tsx   # PredictiveArc violet canvas, sliding pages, pop-in/typewriter & creator links
         ├── Workspace.tsx     # 4-panel flat EDA layout container
-        ├── Toolbar.tsx       # Top CAD/simulation & layout controls
-        ├── Sidebar.tsx       # Searchable drag-and-drop component drawer
+        ├── Toolbar.tsx       # Top CAD/simulation, strict VCC/GND toggle & layout controls
+        ├── Sidebar.tsx       # Searchable drag-and-drop component drawer + Saved Vault
         ├── GateSymbol.tsx    # Vector gate/I/O schematic symbols & interactive pins
+        ├── DipIcRenderer.tsx # Pin-accurate DIP-14/16/20 package & VCC/GND status badge
+        ├── Phase3Blocks.tsx  # Discrete Flip-Flops, 7-Segment, Hex Display, MUX/DEMUX & Bus UI
         └── Canvas.tsx        # Infinite pan/zoom SVG canvas, 90° wire routing & tooltips
 ```
 
@@ -74,7 +79,7 @@ npm run build
 - [x] **Phase 0:** GitHub Repo, Vite + React + TS + Tailwind + Zustand + Zundo + Zod, Violet-Obsidian Landing Page & 4-Panel Workspace Shell
 - [x] **Phase 1:** Infinite Canvas, 20px Snap, Cursor-Accurate Zoom Dragging, Rotate (`R`), Delete (`Del`), Orthogonal 90° Wiring, Junction Dots, Net Highlighting & Pin Hover Tooltips
 - [x] **Phase 2:** 4-State (`0/1/Z/X`) Engine, 64-Iteration Cycle Guard, Basic/3-In/4-In Gates, Buffers & Pulls, Key-Bound Switches, Push Button, 4-Bit DIP Switch, Adjustable Hz Clock, Undo/Redo & Saved Circuits Vault (`.nexgate.json` + IndexedDB/localStorage)
-- [ ] **Phase 3:** Pin-Accurate 74xx TTL DIP ICs, Discrete Flip-Flops, Counters, Comparators, Encoders & Bus Components
+- [x] **Phase 3:** Pin-Accurate 74xx TTL DIP ICs (`74LS00`–`74LS245`), Discrete Flip-Flops, Counters, Comparators, Encoders, 7-Segment/Hex Displays & 4-Bit Bus Components
 - [ ] **Phase 4:** 8-Channel Logic Analyzer, K-Map Solver & Bidirectional Logic Converter
 - [ ] **Phase 5:** OpenCode-Style BYOK AI Circuit Agent
 - [ ] **Phase 6:** Sub-Circuits, 6 Lab Presets, Clean Print Export & Interlinked App Bridge

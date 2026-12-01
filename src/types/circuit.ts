@@ -6,6 +6,7 @@ export type ComponentCategory =
   | 'gates'
   | 'buffers'
   | 'io'
+  | 'flipflops'
   | 'ttl-74xx'
   | 'plexers'
   | 'displays'
@@ -29,6 +30,8 @@ export interface CircuitNode {
   rotation: 0 | 90 | 180 | 270;
   pins: PinDefinition[];
   state?: Record<string, LogicValue>;
+  internalState?: Record<string, number>;
+  busState?: Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>;
   switchValue?: 0 | 1;
   dipValues?: [0 | 1, 0 | 1, 0 | 1, 0 | 1];
   keyBind?: string;
@@ -47,6 +50,7 @@ export interface CircuitWire {
   toPinId: string;
   waypoints?: WirePoint[];
   value?: LogicValue;
+  busValue?: [LogicValue, LogicValue, LogicValue, LogicValue];
 }
 
 export interface SavedCircuit {
