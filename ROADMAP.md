@@ -13,11 +13,11 @@ Each phase is implemented, verified (`npx tsc --noEmit`, `npm run build`, live b
 - [x] Port `LandingPage.tsx` (with `PredictiveArcCanvas`, interactive `74LS00` DIP-14 preview, feature grid, comparison table, 4-step workflow bar, and creator links) and 4-panel `Workspace.tsx` shell
 - [x] Verify `npx tsc --noEmit`, `npm run build`, and push to GitHub (`patro15064-png/nexgate`)
 
-## Phase 1 — Canvas & Wiring (`PENDING`)
-- [ ] Infinite pan (middle-mouse / Space+drag), wheel/pinch zoom, 20px grid snap
-- [ ] Live X/Y/ZOOM coordinate bar
-- [ ] Drag-and-drop placement, rotate (`R`), delete (`Delete`)
-- [ ] Orthogonal 90° wire routing with junction dots, electrical net highlighting, and pin hover tooltips
+## Phase 1 — Canvas & Wiring (`COMPLETE`)
+- [x] Infinite pan (middle-mouse / Space+drag), wheel/pinch zoom, 20px grid snap
+- [x] Live X/Y/ZOOM coordinate bar
+- [x] Drag-and-drop placement, rotate (`R`), delete (`Delete`)
+- [x] Orthogonal 90° wire routing with junction dots, electrical net highlighting, and pin hover tooltips
 
 ## Phase 2 — Engine, Gates & Saved Vault (`PENDING`)
 - [ ] Propagation loop in `src/engine/simulator.ts` (Run/Pause/Step, multi-state logic, 64-iteration cycle guard & oscillation detection)

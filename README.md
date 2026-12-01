@@ -4,7 +4,7 @@ Browser-native hardware EDA workbench for university Digital Logic Design (DLD) 
 
 - **Creator:** Suraj Patro — [Gmail](mailto:patro15064@gmail.com) | [GitHub](https://github.com/patro15064-png) | [LinkedIn](https://www.linkedin.com/in/suraj-patro-36188924b/)
 - **Repository:** `https://github.com/patro15064-png/nexgate`
-- **Current Status:** Phase 0 Complete (Repo, Modular Architecture, Violet-Obsidian Landing Page & 4-Panel Workspace Shell)
+- **Current Status:** Phase 1 Complete (Infinite Pan/Zoom Canvas, 20px Snap, Drag/Rotate/Delete, 90° Orthogonal Routing, Junction Dots, Net Highlighting & Pin Tooltips + Landing Falling/Arc Animations)
 
 ---
 
@@ -26,7 +26,7 @@ nexgate/
 └── src/
     ├── types/circuit.ts      # Core TypeScript interfaces
     ├── store/useCircuitStore.ts # Zustand + Zundo state & history store
-    ├── data/components.ts    # IEEE gates, 74xx DIP pinouts & presets
+    ├── data/components.ts    # IEEE gates, I/O specs, 20px grid pin math & presets
     ├── engine/
     │   ├── simulator.ts      # Propagation loop & 64-iteration cycle guard
     │   ├── booleanParser.ts  # Safe recursive-descent Boolean parser (no eval)
@@ -37,15 +37,17 @@ nexgate/
     │   └── providerClient.ts # Direct HTTPS provider adapters
     ├── utils/
     │   ├── security.ts       # Prototype-pollution & XML escaping guards
+    │   ├── wireRouter.ts     # 90° orthogonal router, junction dots & BFS net finder
     │   ├── vaultStorage.ts   # Saved Circuits Vault adapter
     │   ├── appBridge.ts      # Shareable URL & origin-checked postMessage bridge
     │   └── export.ts         # PNG/SVG & Markdown export utilities
     └── components/
-        ├── LandingPage.tsx   # PredictiveArc violet canvas, 74LS00 preview & creator links
+        ├── LandingPage.tsx   # PredictiveArc violet canvas, falling scroll-reveals, 74LS00 preview & creator links
         ├── Workspace.tsx     # 4-panel flat EDA layout container
-        ├── Toolbar.tsx       # Top simulation & layout controls
-        ├── Sidebar.tsx       # Collapsible component drawer
-        └── Canvas.tsx        # 20px dot-grid canvas & coordinate readout
+        ├── Toolbar.tsx       # Top CAD/simulation & layout controls
+        ├── Sidebar.tsx       # Searchable drag-and-drop component drawer
+        ├── GateSymbol.tsx    # Vector gate/I/O schematic symbols & interactive pins
+        └── Canvas.tsx        # Infinite pan/zoom SVG canvas, 90° wire routing & tooltips
 ```
 
 ## Security Controls (Enforced From Day 1)
@@ -70,7 +72,7 @@ npm run build
 
 ## Phase Checklist
 - [x] **Phase 0:** GitHub Repo, Vite + React + TS + Tailwind + Zustand + Zundo + Zod, Violet-Obsidian Landing Page & 4-Panel Workspace Shell
-- [ ] **Phase 1:** Infinite Canvas, 20px Snap, Orthogonal 90° Wiring & Net Highlighting
+- [x] **Phase 1:** Infinite Canvas, 20px Snap, Cursor-Accurate Zoom Dragging, Rotate (`R`), Delete (`Del`), Orthogonal 90° Wiring, Junction Dots, Net Highlighting & Pin Hover Tooltips
 - [ ] **Phase 2:** Simulation Engine, Basic Gates, Key-Bound Switches & Saved Circuits Vault
 - [ ] **Phase 3:** Pin-Accurate 74xx TTL DIP ICs & Bus Components
 - [ ] **Phase 4:** 8-Channel Logic Analyzer & Bidirectional Logic Converter

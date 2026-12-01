@@ -6,8 +6,8 @@ interface LandingPageProps {
 
 const PREDICTIVE_ARC_DEFAULTS = {
   speed: 1.0,
-  spacing: 5,
-  dotSize: 6,
+  spacing: 6,
+  dotSize: 6.5,
   archHeight: 0.7,
   thickness: 1,
   brightness: 1.0,
@@ -24,11 +24,6 @@ function PredictiveArcCanvas() {
 
     const context = canvas.getContext('2d', { alpha: false });
     if (!context) return;
-
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     let width = 1;
     let height = 1;
@@ -52,9 +47,7 @@ function PredictiveArcCanvas() {
       context.fillStyle = '#08070C';
       context.fillRect(0, 0, width, height);
 
-      if (!prefersReduced) {
-        time += 0.015 * PREDICTIVE_ARC_DEFAULTS.speed;
-      }
+      time += 0.025 * PREDICTIVE_ARC_DEFAULTS.speed;
 
       const centerX = width / 2;
       const archPeakY = height * 0.35;
@@ -74,11 +67,11 @@ function PredictiveArcCanvas() {
           if (distanceToCurve >= thickness) continue;
 
           let intensity = 1 - distanceToCurve / thickness;
-          const waveX = Math.sin(x * 0.015 + time);
-          const waveY = Math.cos(y * 0.02 + time);
-          intensity = intensity * 0.7 + waveX * waveY * 0.3 * intensity;
+          const waveX = Math.sin(x * 0.015 - time * 1.4);
+          const waveY = Math.cos(y * 0.02 + time * 1.1);
+          intensity = intensity * 0.55 + (0.5 + 0.5 * waveX * waveY) * 0.45 * intensity;
           intensity *= Math.max(0, 1 - Math.pow(Math.abs(normX), 2.5));
-          if (intensity <= 0.02) continue;
+          if (intensity <= 0.03) continue;
 
           // Violet-Obsidian arc luminescence (#8B5CF6 -> #A78BFA)
           let r = Math.min(255, 88 * intensity + 115 * Math.pow(intensity, 3));
@@ -112,7 +105,7 @@ function PredictiveArcCanvas() {
     };
 
     const tick = () => {
-      if (disposed || prefersReduced) return;
+      if (disposed) return;
       renderFrame();
       frame = visible && !document.hidden ? requestAnimationFrame(tick) : 0;
     };
@@ -128,7 +121,7 @@ function PredictiveArcCanvas() {
     const intersection = new IntersectionObserver((entries) => {
       const entry = entries[0];
       visible = entry ? entry.isIntersecting : true;
-      if (visible && !frame && !prefersReduced && !disposed) {
+      if (visible && !frame && !disposed) {
         frame = requestAnimationFrame(tick);
       } else if (!visible) {
         stopLoop();
@@ -138,7 +131,7 @@ function PredictiveArcCanvas() {
     const handleVisibility = () => {
       if (document.hidden) {
         stopLoop();
-      } else if (visible && !frame && !prefersReduced && !disposed) {
+      } else if (visible && !frame && !disposed) {
         frame = requestAnimationFrame(tick);
       }
     };
@@ -147,9 +140,7 @@ function PredictiveArcCanvas() {
     intersection.observe(host);
     document.addEventListener('visibilitychange', handleVisibility);
     handleResize();
-    if (!prefersReduced) {
-      frame = requestAnimationFrame(tick);
-    }
+    frame = requestAnimationFrame(tick);
 
     return () => {
       disposed = true;
@@ -177,6 +168,52 @@ function PredictiveArcCanvas() {
 export function LandingPage({ onLaunch }: LandingPageProps) {
   const [swA, setSwA] = useState<0 | 1>(1);
   const [swB, setSwB] = useState<0 | 1>(1);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || typeof IntersectionObserver === 'undefined') return;
+
+    const prefersReduced =
+      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
+
+    const panels = Array.from(root.querySelectorAll<HTMLElement>('[data-reveal]'));
+    if (!panels.length) return;
+
+    const viewportH = window.innerHeight || document.documentElement.clientHeight;
+
+    panels.forEach((el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.top > viewportH * 0.85) {
+        el.setAttribute('data-reveal', 'pending');
+      } else {
+        el.setAttribute('data-reveal', 'visible');
+      }
+    });
+
+    const revealObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.setAttribute('data-reveal', 'visible');
+            revealObserver.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.1, rootMargin: '0px 0px -24px 0px' },
+    );
+
+    panels.forEach((el) => {
+      if (el.getAttribute('data-reveal') === 'pending') {
+        revealObserver.observe(el);
+      }
+    });
+
+    return () => {
+      revealObserver.disconnect();
+    };
+  }, []);
 
   const nandOut: 0 | 1 = swA === 1 && swB === 1 ? 0 : 1;
   const colorHigh = '#A78BFA';
@@ -189,7 +226,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
   const outColor = nandOut === 1 ? colorHigh : colorLow;
 
   return (
-    <div className="min-h-screen flex flex-col bg-surface text-on-surface">
+    <div ref={rootRef} className="min-h-screen flex flex-col bg-surface text-on-surface">
       {/* Top Navbar (48px height, 1px bottom border) */}
       <header className="w-full h-12 border-b border-outline bg-surface sticky top-0 z-30">
         <div className="max-w-7xl mx-auto h-full px-gutter-md md:px-page-margin flex items-center justify-between gap-gutter-md">
@@ -287,7 +324,10 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
         {/* Interactive Workspace Preview Frame */}
         <section className="w-full py-section border-b border-outline bg-surface">
           <div className="max-w-7xl mx-auto px-gutter-md md:px-page-margin">
-            <div className="border border-outline rounded-sm bg-surface-container transition-colors duration-state-change ease-state-change hover:border-outline-strong">
+            <div
+              data-reveal="visible"
+              className="border border-outline rounded-sm bg-surface-container transition-colors duration-state-change ease-state-change hover:border-outline-strong"
+            >
               {/* Frame Header Bar */}
               <div className="px-gutter-md py-gutter-sm border-b border-outline bg-surface flex items-center justify-between gap-gutter-md">
                 <div className="flex items-center gap-gutter-sm">
@@ -595,7 +635,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
         {/* What NexGate Is Built For (3-Column 1px Bordered Grid) */}
         <section className="w-full py-section border-b border-outline bg-surface">
           <div className="max-w-7xl mx-auto px-gutter-md md:px-page-margin">
-            <div className="mb-gutter-lg flex items-center justify-between">
+            <div data-reveal="visible" className="mb-gutter-lg flex items-center justify-between">
               <h2 className="font-mono text-mono-sm text-accent uppercase tracking-wider">
                 WHAT NEXGATE IS BUILT FOR
               </h2>
@@ -604,7 +644,10 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 border border-outline rounded-sm bg-surface-container divide-y md:divide-y-0 md:divide-x divide-outline items-stretch">
+            <div
+              data-reveal="visible"
+              className="grid grid-cols-1 md:grid-cols-3 border border-outline rounded-sm bg-surface-container divide-y md:divide-y-0 md:divide-x divide-outline items-stretch"
+            >
               <article className="group p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-md h-full transition-colors duration-state-change ease-state-change hover:bg-surface-elevated">
                 <header className="flex items-center justify-between gap-gutter-sm transition-transform duration-state-change ease-state-change group-hover:-translate-y-0.5">
                   <h3 className="font-mono text-mono-md text-on-surface uppercase tracking-wider">
@@ -653,7 +696,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
         {/* Comparison Table */}
         <section id="compare" className="w-full py-section border-b border-outline bg-surface">
           <div className="max-w-7xl mx-auto px-gutter-md md:px-page-margin">
-            <div className="mb-gutter-lg flex items-center justify-between">
+            <div data-reveal="visible" className="mb-gutter-lg flex items-center justify-between">
               <h2 className="font-mono text-mono-sm text-accent uppercase tracking-wider">
                 NEXGATE VS CIRCUITVERSE
               </h2>
@@ -662,7 +705,10 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
               </span>
             </div>
 
-            <div className="w-full overflow-x-auto border border-outline rounded-sm bg-surface-container transition-colors duration-state-change ease-state-change hover:border-outline-strong">
+            <div
+              data-reveal="visible"
+              className="w-full overflow-x-auto border border-outline rounded-sm bg-surface-container transition-colors duration-state-change ease-state-change hover:border-outline-strong"
+            >
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-outline bg-surface">
@@ -751,7 +797,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
         {/* How to Use (4-Step Horizontal Bar) */}
         <section id="how-to-use" className="w-full py-section bg-surface">
           <div className="max-w-7xl mx-auto px-gutter-md md:px-page-margin">
-            <div className="mb-gutter-lg flex items-center justify-between">
+            <div data-reveal="visible" className="mb-gutter-lg flex items-center justify-between">
               <h2 className="font-mono text-mono-sm text-accent uppercase tracking-wider">
                 HOW TO USE
               </h2>
@@ -760,7 +806,10 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-4 border border-outline rounded-sm bg-surface-container divide-y md:divide-y-0 md:divide-x divide-outline items-stretch">
+            <div
+              data-reveal="visible"
+              className="grid grid-cols-1 md:grid-cols-4 border border-outline rounded-sm bg-surface-container divide-y md:divide-y-0 md:divide-x divide-outline items-stretch"
+            >
               <div className="group p-gutter-lg flex flex-col gap-gutter-sm h-full transition-colors duration-state-change ease-state-change hover:bg-surface-elevated">
                 <div className="flex items-center justify-between gap-gutter-sm">
                   <span className="font-mono text-mono-md text-accent tabular-nums transition-colors duration-state-change ease-state-change group-hover:text-on-surface">
@@ -823,7 +872,10 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
 
       {/* Creator Footer */}
       <footer className="w-full border-t border-outline bg-surface">
-        <div className="max-w-7xl mx-auto px-gutter-md md:px-page-margin py-gutter-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-gutter-lg">
+        <div
+          data-reveal="visible"
+          className="max-w-7xl mx-auto px-gutter-md md:px-page-margin py-gutter-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-gutter-lg"
+        >
           <div className="flex flex-col gap-gutter-xs">
             <span className="font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider">
               ENGINEERED BY
