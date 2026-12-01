@@ -26,6 +26,7 @@ export interface CircuitState {
   leftDrawerOpen: boolean;
   leftDrawerTab: 'components' | 'vault';
   rightDockOpen: boolean;
+  agentMenuOpen: boolean;
   cursorGridPos: { x: number; y: number };
   nextInstanceIndex: number;
 
@@ -37,6 +38,7 @@ export interface CircuitState {
   setLeftDrawerOpen: (open: boolean) => void;
   setLeftDrawerTab: (tab: 'components' | 'vault') => void;
   setRightDockOpen: (open: boolean) => void;
+  setAgentMenuOpen: (open: boolean) => void;
   setSimulationStatus: (status: SimulationStatus) => void;
   setClockHz: (hz: number) => void;
   setRequirePower: (requirePower: boolean) => void;
@@ -64,6 +66,7 @@ export interface CircuitState {
   evaluateSimulation: () => void;
   stepSimulation: () => void;
   appendSynthesizedCircuit: (nodes: CircuitNode[], wires: CircuitWire[]) => void;
+  applyAgentCircuitDiff: (nextNodes: CircuitNode[], nextWires: CircuitWire[]) => void;
   loadCircuit: (circuit: SavedCircuit) => void;
   clearCircuit: () => void;
 }
@@ -139,6 +142,7 @@ export const useCircuitStore = create<CircuitState>()(
       leftDrawerOpen: true,
       leftDrawerTab: 'components',
       rightDockOpen: true,
+      agentMenuOpen: false,
       cursorGridPos: { x: 0, y: 0 },
       nextInstanceIndex: 1,
 
@@ -157,6 +161,7 @@ export const useCircuitStore = create<CircuitState>()(
       setLeftDrawerOpen: (leftDrawerOpen) => set({ leftDrawerOpen }),
       setLeftDrawerTab: (leftDrawerTab) => set({ leftDrawerTab }),
       setRightDockOpen: (rightDockOpen) => set({ rightDockOpen }),
+      setAgentMenuOpen: (agentMenuOpen) => set({ agentMenuOpen }),
 
       setSimulationStatus: (simulationStatus) => {
         if (simulationStatus === 'idle') {
@@ -573,6 +578,48 @@ export const useCircuitStore = create<CircuitState>()(
             wires: combinedWires,
             selectedNodeIds: newNodes.map((n) => n.id),
             selectedWireId: null,
+          };
+        });
+      },
+
+      applyAgentCircuitDiff: (nextNodes, nextWires) => {
+        set((state) => {
+          const routedWires = nextWires.map((w) => recomputeWireWaypoints(w, nextNodes));
+          const maxNum = nextNodes.reduce((acc, n) => {
+            const match = n.label.match(/(\d+)$/);
+            return match ? Math.max(acc, Number(match[1])) : acc;
+          }, state.nextInstanceIndex - 1);
+
+          const shouldSim =
+            state.simulationStatus === 'running' ||
+            state.simulationStatus === 'oscillation' ||
+            state.simulationStatus === 'paused';
+
+          if (shouldSim) {
+            const sim = applySimulationToGraph(
+              nextNodes,
+              routedWires,
+              state.requirePower,
+            );
+            return {
+              nodes: sim.nodes,
+              wires: sim.wires,
+              simulationStatus: sim.oscillationDetected
+                ? 'oscillation'
+                : state.simulationStatus,
+              selectedNodeIds: [],
+              selectedWireId: null,
+              nextInstanceIndex: Math.max(state.nextInstanceIndex, maxNum + 1),
+            };
+          }
+
+          const cleared = clearSimulationFromGraph(nextNodes, routedWires);
+          return {
+            nodes: cleared.nodes,
+            wires: cleared.wires,
+            selectedNodeIds: [],
+            selectedWireId: null,
+            nextInstanceIndex: Math.max(state.nextInstanceIndex, maxNum + 1),
           };
         });
       },

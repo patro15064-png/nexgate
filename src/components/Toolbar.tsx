@@ -10,9 +10,11 @@ import {
   RotateCw,
   Save,
   StepForward,
+  Terminal,
   Trash2,
   Undo2,
 } from 'lucide-react';
+import { hasAnyStoredKey } from '../agent/keyVault';
 import { useCircuitStore } from '../store/useCircuitStore';
 import {
   buildSavedCircuitSnapshot,
@@ -36,10 +38,12 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const requirePower = useCircuitStore((s) => s.requirePower);
   const leftDrawerOpen = useCircuitStore((s) => s.leftDrawerOpen);
   const rightDockOpen = useCircuitStore((s) => s.rightDockOpen);
+  const agentMenuOpen = useCircuitStore((s) => s.agentMenuOpen);
 
   const setLeftDrawerOpen = useCircuitStore((s) => s.setLeftDrawerOpen);
   const setLeftDrawerTab = useCircuitStore((s) => s.setLeftDrawerTab);
   const setRightDockOpen = useCircuitStore((s) => s.setRightDockOpen);
+  const setAgentMenuOpen = useCircuitStore((s) => s.setAgentMenuOpen);
   const setSimulationStatus = useCircuitStore((s) => s.setSimulationStatus);
   const setClockHz = useCircuitStore((s) => s.setClockHz);
   const setRequirePower = useCircuitStore((s) => s.setRequirePower);
@@ -227,6 +231,25 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
           }`}
         >
           <span>{requirePower ? 'VCC/GND: STRICT' : 'VCC/GND: AUTO'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAgentMenuOpen(!agentMenuOpen)}
+          aria-pressed={agentMenuOpen}
+          title="OpenCode BYOK AI Circuit Agent (Ctrl+K)"
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 border rounded-sm font-mono text-mono-sm transition-colors ${
+            agentMenuOpen
+              ? 'bg-primary text-on-primary border-primary font-semibold'
+              : hasAnyStoredKey()
+                ? 'bg-surface-elevated border-primary text-accent hover:bg-surface-container'
+                : 'bg-surface border-outline text-on-surface hover:bg-surface-elevated hover:border-primary'
+          }`}
+        >
+          <Terminal className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">
+            {hasAnyStoredKey() ? 'AI AGENT • READY' : 'AI AGENT'}
+          </span>
         </button>
 
         <button

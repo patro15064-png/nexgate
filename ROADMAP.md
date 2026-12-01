@@ -36,9 +36,9 @@ Each phase is implemented, verified (`npx tsc --noEmit`, `npm run build`, live b
 - [x] 8-Channel Logic Analyzer (60fps scrolling square waves, CH1–CH8 color probes, pause/scroll, time-scale zoom, hover cursor)
 - [x] Bidirectional Logic Converter (auto-scan switches/probes into Truth Table + SOP/POS, interactive cells, Quine-McCluskey simplifier, K-Map / ELKjs auto-wired Build Gate & Build NAND-Only circuits)
 
-## Phase 5 — BYOK AI Circuit Agent (`PENDING`)
-- [ ] OpenCode-style `AgentMenu.tsx` gated behind user-supplied API key (OpenAI / Anthropic / Gemini / OpenRouter)
-- [ ] Ephemeral `keyVault.ts`, slash commands (`/build`, `/debug`, `/explain`, `/optimize`), Zod-validated `circuitTools.ts`, Plan & Diff Preview (Apply / Reject)
+## Phase 5 — BYOK AI Circuit Agent (`COMPLETE`)
+- [x] OpenCode-style `AgentMenu.tsx` gated behind user-supplied API key (OpenAI / Anthropic / Gemini / OpenRouter)
+- [x] Ephemeral `keyVault.ts`, slash commands (`/build`, `/debug`, `/explain`, `/optimize`), Zod-validated `circuitTools.ts`, Plan & Diff Preview (Apply / Reject)
 
 ## Phase 6 — Sub-Circuits, Presets & Bridge (`PENDING`)
 - [ ] Drag-select & Pack into Sub-Circuit

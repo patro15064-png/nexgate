@@ -65,6 +65,10 @@ export interface SavedCircuit {
 
 export type AiProviderId = 'openai' | 'anthropic' | 'gemini' | 'openrouter';
 
+export type KeyStorageMode = 'session' | 'local';
+
+export type AgentSlashCommand = '/build' | '/debug' | '/explain' | '/optimize';
+
 export interface AgentProposal {
   id: string;
   summary: string;

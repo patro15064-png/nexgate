@@ -4,7 +4,7 @@ Browser-native hardware EDA workbench for university Digital Logic Design (DLD) 
 
 - **Creator:** Suraj Patro — [Gmail](mailto:patro15064@gmail.com) | [GitHub](https://github.com/patro15064-png) | [LinkedIn](https://www.linkedin.com/in/suraj-patro-36188924b/)
 - **Repository:** `https://github.com/patro15064-png/nexgate`
-- **Current Status:** Phase 4 Complete (8-Channel 60fps Logic Analyzer, Bidirectional Logic Converter, Safe Recursive-Descent Boolean Parser, Quine-McCluskey Minimizer, Interactive 2–4 Var Gray-Code K-Map & ELKjs Standard-Gate / NAND-Only Auto-Wiring)
+- **Current Status:** Phase 5 Complete (OpenCode-Style BYOK AI Circuit Agent gated behind user-supplied API keys for OpenAI / Anthropic / Google Gemini / OpenRouter, slash commands `/build`, `/debug`, `/explain`, `/optimize`, strict Zod schema validation, and explicit Apply/Reject Diff Previews)
 
 ---
 
@@ -35,9 +35,9 @@ nexgate/
     │   ├── booleanParser.ts  # Safe recursive-descent Boolean parser (no eval)
     │   └── synthesizer.ts    # Quine-McCluskey simplifier, 2-4 var K-Map & ELKjs auto-wiring
     ├── agent/
-    │   ├── keyVault.ts       # Ephemeral BYOK key manager (sessionStorage)
-    │   ├── circuitTools.ts   # Zod-validated declarative circuit tools
-    │   └── providerClient.ts # Direct HTTPS provider adapters
+    │   ├── keyVault.ts       # Ephemeral BYOK key manager (sessionStorage + opt-in localStorage + redaction)
+    │   ├── circuitTools.ts   # Zod-validated declarative actions, pin/bounds checker & Diff compiler
+    │   └── providerClient.ts # Direct HTTPS provider adapters (OpenAI, Anthropic, Gemini, OpenRouter)
     ├── utils/
     │   ├── security.ts       # Prototype-pollution & XML escaping guards
     │   ├── wireRouter.ts     # 90° orthogonal router, junction dots & BFS net finder
@@ -46,8 +46,8 @@ nexgate/
     │   └── export.ts         # PNG/SVG & Markdown export utilities
     └── components/
         ├── LandingPage.tsx   # PredictiveArc violet canvas, sliding pages, pop-in/typewriter & creator links
-        ├── Workspace.tsx     # 4-panel flat EDA layout container
-        ├── Toolbar.tsx       # Top CAD/simulation, strict VCC/GND toggle & layout controls
+        ├── Workspace.tsx     # 4-panel flat EDA layout container + Ctrl+K Agent shortcut
+        ├── Toolbar.tsx       # Top CAD/simulation, AI Agent button, VCC/GND toggle & layout controls
         ├── Sidebar.tsx       # Searchable drag-and-drop component drawer + Saved Vault
         ├── GateSymbol.tsx    # Vector gate/I/O schematic symbols & interactive pins
         ├── DipIcRenderer.tsx # Pin-accurate DIP-14/16/20 package & VCC/GND status badge
@@ -55,6 +55,7 @@ nexgate/
         ├── Instruments.tsx   # Right Virtual Instruments dock (8-CH Analyzer / Logic Conv tabs)
         ├── LogicAnalyzer.tsx # 8-channel 60fps scrolling waveform canvas, time zoom & crosshair
         ├── LogicConverter.tsx# Circuit scanner, interactive 0/1/X table, K-Map & ELKjs circuit builder
+        ├── AgentMenu.tsx     # OpenCode-style BYOK AI circuit agent & Plan/Diff Apply/Reject modal
         └── Canvas.tsx        # Infinite pan/zoom SVG canvas, 90° wire routing & tooltips
 ```
 
@@ -84,6 +85,6 @@ npm run build
 - [x] **Phase 2:** 4-State (`0/1/Z/X`) Engine, 64-Iteration Cycle Guard, Basic/3-In/4-In Gates, Buffers & Pulls, Key-Bound Switches, Push Button, 4-Bit DIP Switch, Adjustable Hz Clock, Undo/Redo & Saved Circuits Vault (`.nexgate.json` + IndexedDB/localStorage)
 - [x] **Phase 3:** Pin-Accurate 74xx TTL DIP ICs (`74LS00`–`74LS245`), Discrete Flip-Flops, Counters, Comparators, Encoders, 7-Segment/Hex Displays & 4-Bit Bus Components
 - [x] **Phase 4:** 8-Channel Logic Analyzer, K-Map Solver & Bidirectional Logic Converter
-- [ ] **Phase 5:** OpenCode-Style BYOK AI Circuit Agent
+- [x] **Phase 5:** OpenCode-Style BYOK AI Circuit Agent
 - [ ] **Phase 6:** Sub-Circuits, 6 Lab Presets, Clean Print Export & Interlinked App Bridge
 - [ ] **Phase 7:** Full Security Hardening, Craftable AI Readiness & Launch
