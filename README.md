@@ -4,7 +4,7 @@ Browser-native hardware EDA workbench for university Digital Logic Design (DLD) 
 
 - **Creator:** Suraj Patro — [Gmail](mailto:patro15064@gmail.com) | [GitHub](https://github.com/patro15064-png) | [LinkedIn](https://www.linkedin.com/in/suraj-patro-36188924b/)
 - **Repository:** `https://github.com/patro15064-png/nexgate`
-- **Current Status:** Phase 6 Complete (Marquee Drag-Select & Hierarchical Sub-Circuit Pack/Unpack, 6 Pre-Wired 74xx DLD Lab Presets, Auto-Cropped Dark Studio & Clean Print SVG/PNG Export, Markdown Truth Tables, `lz-string` URL Sharing & Origin-Checked `postMessage` Bridge)
+- **Current Status:** Phase 7 Complete (Full Security Audit, Bounded Safe Boolean Parser, Sub-Circuit & Bridge Integrity Guards, Client-Side Per-Key BYOK Rate Limiter, `?` Keyboard Shortcuts Modal, Zero-Vulnerability `npm audit`, Craftable AI Readiness & Launch Sync)
 
 ---
 
@@ -37,6 +37,7 @@ nexgate/
     │   └── synthesizer.ts    # Quine-McCluskey simplifier, 2-4 var K-Map & ELKjs auto-wiring
     ├── agent/
     │   ├── keyVault.ts       # Ephemeral BYOK key manager (sessionStorage + opt-in localStorage + redaction)
+    │   ├── rateLimiter.ts    # Client-side per-API-key token bucket rate limiter (100/min, burst 20)
     │   ├── circuitTools.ts   # Zod-validated declarative actions, pin/bounds checker & Diff compiler
     │   └── providerClient.ts # Direct HTTPS provider adapters (OpenAI, Anthropic, Gemini, OpenRouter)
     ├── utils/
@@ -59,14 +60,17 @@ nexgate/
         ├── LogicConverter.tsx# Circuit scanner, interactive 0/1/X table, K-Map & ELKjs circuit builder
         ├── AgentMenu.tsx     # Embedded OpenCode-style BYOK AI chat session & inline Plan Diff Apply/Reject card
         ├── ExportModal.tsx   # Dark Studio / Clean Print PNG/SVG preview, Truth Table & Share URL modal
+        ├── ShortcutsModal.tsx# `?` Keyboard Shortcuts reference modal
         └── Canvas.tsx        # Infinite pan/zoom SVG canvas, marquee drag-select, Pack IC HUD & 90° routing
 ```
 
 ## Security Controls (Enforced From Day 1)
 - Zero `eval()`, `new Function()`, or `dangerouslySetInnerHTML`.
+- Bounded safe recursive-descent Boolean parser (`512`-char & `64`-depth DoS guards).
+- Client-side per-key token-bucket rate limiter (`rateLimiter.ts`, `100 req/min`, burst `20`, hashed key fingerprints).
 - Production builds strip `console`/`debugger` and disable sourcemaps (`build.sourcemap: false`).
 - Strict CSP (`object-src 'none'; frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `rel="noopener noreferrer"` on external links.
-- Prototype-pollution key stripping (`__proto__`, `constructor`, `prototype`) and XML escaping helpers ready in `src/utils/security.ts`.
+- Prototype-pollution key stripping (`__proto__`, `constructor`, `prototype`), `2 MB` import cap, graph/sub-circuit integrity validation, and XML escaping helpers in `src/utils/security.ts`.
 
 ## Local Development
 
@@ -75,9 +79,10 @@ npm install
 npm run dev
 ```
 
-Type-check and production build:
+Type-check, tests, and production build:
 
 ```bash
+npm test
 npx tsc --noEmit
 npm run build
 ```
@@ -90,4 +95,4 @@ npm run build
 - [x] **Phase 4:** 8-Channel Logic Analyzer, K-Map Solver & Bidirectional Logic Converter
 - [x] **Phase 5:** OpenCode-Style BYOK AI Circuit Agent
 - [x] **Phase 6:** Sub-Circuits, 6 Lab Presets, Clean Print Export & Interlinked App Bridge
-- [ ] **Phase 7:** Full Security Hardening, Craftable AI Readiness & Launch
+- [x] **Phase 7:** Full Security Hardening, Client-Side BYOK Rate Limiter, `?` Shortcuts Modal, Craftable AI Readiness & Launch

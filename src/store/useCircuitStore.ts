@@ -34,6 +34,7 @@ export interface CircuitState {
   bottomAnalyzerOpen: boolean;
   agentMenuOpen: boolean;
   exportModalOpen: boolean;
+  shortcutsModalOpen: boolean;
   cursorGridPos: { x: number; y: number };
   nextInstanceIndex: number;
 
@@ -49,6 +50,7 @@ export interface CircuitState {
   setBottomAnalyzerOpen: (open: boolean) => void;
   setAgentMenuOpen: (open: boolean) => void;
   setExportModalOpen: (open: boolean) => void;
+  setShortcutsModalOpen: (open: boolean) => void;
   setSimulationStatus: (status: SimulationStatus) => void;
   setClockHz: (hz: number) => void;
   setRequirePower: (requirePower: boolean) => void;
@@ -159,6 +161,7 @@ export const useCircuitStore = create<CircuitState>()(
       bottomAnalyzerOpen: true,
       agentMenuOpen: false,
       exportModalOpen: false,
+      shortcutsModalOpen: false,
       cursorGridPos: { x: 0, y: 0 },
       nextInstanceIndex: 1,
 
@@ -193,6 +196,8 @@ export const useCircuitStore = create<CircuitState>()(
         })),
       setExportModalOpen: (exportModalOpen) =>
         set({ exportModalOpen }),
+      setShortcutsModalOpen: (shortcutsModalOpen) =>
+        set({ shortcutsModalOpen }),
 
       setSimulationStatus: (simulationStatus) => {
         if (simulationStatus === 'idle') {

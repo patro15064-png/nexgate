@@ -155,11 +155,60 @@ export const SavedCircuitSchema = z.object({
   wires: z.array(CircuitWireSchema).max(MAX_CIRCUIT_WIRES),
 });
 
+export function validateCircuitGraphIntegrity(
+  circuit: SavedCircuit,
+): { ok: true } | { ok: false; error: string } {
+  const nodeIds = new Set(circuit.nodes.map((n) => n.id));
+  for (const wire of circuit.wires) {
+    if (!nodeIds.has(wire.fromNodeId) || !nodeIds.has(wire.toNodeId)) {
+      return {
+        ok: false,
+        error: 'Import rejected: wire references non-existent component node.',
+      };
+    }
+  }
+
+  for (const node of circuit.nodes) {
+    if (node.type === 'SUB_CIRCUIT' && !node.subCircuit) {
+      return {
+        ok: false,
+        error: `Import rejected: sub-circuit node "${node.label}" is missing definition.`,
+      };
+    }
+    if (node.subCircuit) {
+      const innerIds = new Set(node.subCircuit.nodes.map((n) => n.id));
+      for (const w of node.subCircuit.wires) {
+        if (!innerIds.has(w.fromNodeId) || !innerIds.has(w.toNodeId)) {
+          return {
+            ok: false,
+            error: `Import rejected: sub-circuit "${node.subCircuit.name}" has dangling wire.`,
+          };
+        }
+      }
+      for (const port of node.subCircuit.ports) {
+        if (!innerIds.has(port.internalNodeId)) {
+          return {
+            ok: false,
+            error: `Import rejected: sub-circuit "${node.subCircuit.name}" port references missing node.`,
+          };
+        }
+      }
+    }
+  }
+
+  return { ok: true };
+}
+
 export function parseSafeCircuitJson(
   rawText: string,
   byteSize: number,
 ): { ok: true; circuit: SavedCircuit } | { ok: false; error: string } {
-  if (byteSize > MAX_IMPORT_BYTES) {
+  const actualBytes =
+    typeof TextEncoder !== 'undefined'
+      ? new TextEncoder().encode(rawText).byteLength
+      : rawText.length * 2;
+
+  if (Math.max(byteSize, actualBytes) > MAX_IMPORT_BYTES) {
     return {
       ok: false,
       error: `Import rejected: file exceeds ${MAX_IMPORT_BYTES / (1024 * 1024)} MB limit.`,
@@ -184,15 +233,11 @@ export function parseSafeCircuitJson(
     };
   }
 
-  const nodeIds = new Set(result.data.nodes.map((n) => n.id));
-  for (const wire of result.data.wires) {
-    if (!nodeIds.has(wire.fromNodeId) || !nodeIds.has(wire.toNodeId)) {
-      return {
-        ok: false,
-        error: 'Import rejected: wire references non-existent component node.',
-      };
-    }
+  const circuit = result.data as SavedCircuit;
+  const integrity = validateCircuitGraphIntegrity(circuit);
+  if (!integrity.ok) {
+    return integrity;
   }
 
-  return { ok: true, circuit: result.data as SavedCircuit };
+  return { ok: true, circuit };
 }

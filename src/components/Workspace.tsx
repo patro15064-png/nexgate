@@ -8,6 +8,7 @@ import { Canvas } from './Canvas';
 import { LogicAnalyzer } from './LogicAnalyzer';
 import { Instruments } from './Instruments';
 import { ExportModal } from './ExportModal';
+import { ShortcutsModal } from './ShortcutsModal';
 
 interface WorkspaceProps {
   onBackToLanding: () => void;
@@ -16,8 +17,10 @@ interface WorkspaceProps {
 export function Workspace({ onBackToLanding }: WorkspaceProps) {
   const rightDockOpen = useCircuitStore((s) => s.rightDockOpen);
   const exportModalOpen = useCircuitStore((s) => s.exportModalOpen);
+  const shortcutsModalOpen = useCircuitStore((s) => s.shortcutsModalOpen);
   const setRightDockTab = useCircuitStore((s) => s.setRightDockTab);
   const setRightDockOpen = useCircuitStore((s) => s.setRightDockOpen);
+  const setShortcutsModalOpen = useCircuitStore((s) => s.setShortcutsModalOpen);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -29,11 +32,24 @@ export function Workspace({ onBackToLanding }: WorkspaceProps) {
         } else {
           setRightDockTab('agent');
         }
+        return;
+      }
+
+      const target = e.target;
+      const isEditable =
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      if (!isEditable && e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setShortcutsModalOpen(!useCircuitStore.getState().shortcutsModalOpen);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setRightDockTab, setRightDockOpen]);
+  }, [setRightDockTab, setRightDockOpen, setShortcutsModalOpen]);
 
   // Origin-checked & Zod-validated postMessage bridge
   useEffect(() => {
@@ -89,6 +105,7 @@ export function Workspace({ onBackToLanding }: WorkspaceProps) {
         </div>
         {rightDockOpen && <Instruments />}
         {exportModalOpen && <ExportModal />}
+        {shortcutsModalOpen && <ShortcutsModal />}
       </div>
     </div>
   );

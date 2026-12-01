@@ -22,10 +22,12 @@ type Token =
   | { type: 'RPAREN' };
 
 export const ALLOWED_BOOLEAN_PATTERN = /^[A-Za-z01+*'!()\s]+$/;
+export const MAX_BOOLEAN_EXPRESSION_LENGTH = 512;
+export const MAX_BOOLEAN_AST_DEPTH = 64;
 
 export function isValidBooleanTokenStream(expression: string): boolean {
   const trimmed = expression.trim();
-  if (!trimmed) return false;
+  if (!trimmed || trimmed.length > MAX_BOOLEAN_EXPRESSION_LENGTH) return false;
   return ALLOWED_BOOLEAN_PATTERN.test(trimmed);
 }
 
@@ -33,6 +35,11 @@ function tokenizeBoolean(expression: string): Token[] {
   const trimmed = expression.trim();
   if (!trimmed) {
     throw new Error('Boolean expression is empty.');
+  }
+  if (trimmed.length > MAX_BOOLEAN_EXPRESSION_LENGTH) {
+    throw new Error(
+      `Boolean expression exceeds ${MAX_BOOLEAN_EXPRESSION_LENGTH} character limit.`,
+    );
   }
 
   const tokens: Token[] = [];
@@ -68,10 +75,24 @@ function tokenizeBoolean(expression: string): Token[] {
 
 class BooleanRecursiveParser {
   private pos = 0;
+  private depth = 0;
   private readonly tokens: Token[];
 
   constructor(tokens: Token[]) {
     this.tokens = tokens;
+  }
+
+  private enterDepth() {
+    this.depth += 1;
+    if (this.depth > MAX_BOOLEAN_AST_DEPTH) {
+      throw new Error(
+        `Boolean expression exceeds max nesting depth of ${MAX_BOOLEAN_AST_DEPTH}.`,
+      );
+    }
+  }
+
+  private exitDepth() {
+    this.depth = Math.max(0, this.depth - 1);
   }
 
   private peek(): Token | undefined {
@@ -134,7 +155,12 @@ class BooleanRecursiveParser {
   private parseUnary(): BooleanAst {
     if (this.peek()?.type === 'BANG') {
       this.consume();
-      return { kind: 'NOT', operand: this.parseUnary() };
+      this.enterDepth();
+      try {
+        return { kind: 'NOT', operand: this.parseUnary() };
+      } finally {
+        this.exitDepth();
+      }
     }
     return this.parsePostfix();
   }
@@ -166,13 +192,18 @@ class BooleanRecursiveParser {
 
     if (tok.type === 'LPAREN') {
       this.consume();
-      const inner = this.parseOr();
-      const close = this.peek();
-      if (close?.type !== 'RPAREN') {
-        throw new Error('Missing closing parenthesis ")" in Boolean expression.');
+      this.enterDepth();
+      try {
+        const inner = this.parseOr();
+        const close = this.peek();
+        if (close?.type !== 'RPAREN') {
+          throw new Error('Missing closing parenthesis ")" in Boolean expression.');
+        }
+        this.consume();
+        return inner;
+      } finally {
+        this.exitDepth();
       }
-      this.consume();
-      return inner;
     }
 
     throw new Error(`Unexpected token "${tok.type}" in Boolean expression.`);

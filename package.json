@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test tests/securityAndRateLimiter.test.ts"
   },
   "dependencies": {
     "elkjs": "^0.12.2",

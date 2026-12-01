@@ -1,5 +1,6 @@
 import type { CircuitNode, CircuitWire, SavedCircuit } from '../types/circuit';
 import {
+  MAX_IMPORT_BYTES,
   parseSafeCircuitJson,
   sanitizeJsonValue,
   SavedCircuitSchema,
@@ -183,6 +184,12 @@ export function downloadCircuitJsonFile(circuit: SavedCircuit): void {
 export async function importCircuitJsonFile(
   file: File,
 ): Promise<{ ok: true; circuit: SavedCircuit } | { ok: false; error: string }> {
+  if (file.size > MAX_IMPORT_BYTES) {
+    return {
+      ok: false,
+      error: `Import rejected: file exceeds ${MAX_IMPORT_BYTES / (1024 * 1024)} MB limit.`,
+    };
+  }
   const text = await file.text();
   return parseSafeCircuitJson(text, file.size);
 }

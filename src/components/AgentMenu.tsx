@@ -35,6 +35,10 @@ import {
   sendProviderPrompt,
   SUPPORTED_AI_PROVIDERS,
 } from '../agent/providerClient';
+import {
+  agentKeyRateLimiter,
+  DEFAULT_BURST_CAPACITY,
+} from '../agent/rateLimiter';
 import { useCircuitStore } from '../store/useCircuitStore';
 import type { AgentSlashCommand, AiProviderId } from '../types/circuit';
 
@@ -100,6 +104,14 @@ export function AgentMenu() {
     void vaultVersion;
     return maskStoredKey(provider);
   }, [provider, vaultVersion]);
+
+  const rateRemaining = useMemo(() => {
+    void vaultVersion;
+    void messages.length;
+    const key = getStoredKey(provider);
+    if (!key) return DEFAULT_BURST_CAPACITY;
+    return agentKeyRateLimiter.peekRemaining(key);
+  }, [provider, vaultVersion, messages.length]);
 
   const diagnostics = useMemo(
     () => inspectCircuitDiagnostics(nodes, wires, requirePower),
@@ -327,7 +339,15 @@ export function AgentMenu() {
             {diagnostics.nodeCount} nodes • {diagnostics.wireCount} wires
           </span>
           <span className="text-outline-strong">|</span>
-          <span className="truncate max-w-[120px]">{modelsByProvider[provider]}</span>
+          <span className="truncate max-w-[100px]">{modelsByProvider[provider]}</span>
+          {isKeyConnected && (
+            <>
+              <span className="text-outline-strong">|</span>
+              <span title="Client-side token-bucket burst remaining (100/min, burst 20)">
+                BURST {rateRemaining}/{DEFAULT_BURST_CAPACITY}
+              </span>
+            </>
+          )}
         </div>
         <div className="flex items-center gap-1.5 whitespace-nowrap">
           {diagnostics.oscillationDetected && (

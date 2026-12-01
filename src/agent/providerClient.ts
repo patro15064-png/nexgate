@@ -1,6 +1,11 @@
 import { COMPONENT_CATALOG } from '../data/components';
 import type { AgentSlashCommand, AiProviderId } from '../types/circuit';
 import { redactSecretFromText } from './keyVault';
+import {
+  agentKeyRateLimiter,
+  ClientRateLimitError,
+  type ClientKeyRateLimiter,
+} from './rateLimiter';
 
 export interface ProviderMeta {
   id: AiProviderId;
@@ -130,6 +135,7 @@ export interface SendProviderPromptArgs {
   contextPayload: string;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
+  rateLimiter?: ClientKeyRateLimiter;
 }
 
 function extractOpenAiContent(data: unknown): string {
@@ -182,10 +188,16 @@ export async function sendProviderPrompt({
   contextPayload,
   signal,
   fetchImpl = fetch,
+  rateLimiter = agentKeyRateLimiter,
 }: SendProviderPromptArgs): Promise<string> {
   const trimmedKey = apiKey.trim();
   if (!trimmedKey) {
     throw new Error('No BYOK API key is connected for the selected provider.');
+  }
+
+  const rateCheck = rateLimiter.consume(trimmedKey);
+  if (!rateCheck.allowed) {
+    throw new ClientRateLimitError(rateCheck.retryAfterSeconds);
   }
 
   const resolvedModel = model.trim() || getProviderMeta(provider).defaultModel;

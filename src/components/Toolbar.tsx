@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  HelpCircle,
   PanelLeft,
   PanelRight,
   Pause,
@@ -36,11 +37,13 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const requirePower = useCircuitStore((s) => s.requirePower);
   const leftDrawerOpen = useCircuitStore((s) => s.leftDrawerOpen);
   const rightDockOpen = useCircuitStore((s) => s.rightDockOpen);
+  const shortcutsModalOpen = useCircuitStore((s) => s.shortcutsModalOpen);
 
   const setCircuitName = useCircuitStore((s) => s.setCircuitName);
   const setLeftDrawerOpen = useCircuitStore((s) => s.setLeftDrawerOpen);
   const setLeftDrawerTab = useCircuitStore((s) => s.setLeftDrawerTab);
   const setRightDockOpen = useCircuitStore((s) => s.setRightDockOpen);
+  const setShortcutsModalOpen = useCircuitStore((s) => s.setShortcutsModalOpen);
   const setSimulationStatus = useCircuitStore((s) => s.setSimulationStatus);
   const setClockHz = useCircuitStore((s) => s.setClockHz);
   const setRequirePower = useCircuitStore((s) => s.setRequirePower);
@@ -248,6 +251,21 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
         >
           <Save className="w-3.5 h-3.5 text-accent" />
           <span>{savedFlash ? 'SAVED' : 'SAVE'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShortcutsModalOpen(!shortcutsModalOpen)}
+          title="Keyboard Shortcuts (?)"
+          aria-label="Keyboard Shortcuts"
+          aria-pressed={shortcutsModalOpen}
+          className={`inline-flex items-center justify-center w-7 h-7 bg-surface border rounded-sm transition-colors ${
+            shortcutsModalOpen
+              ? 'border-primary text-accent'
+              : 'border-outline text-on-surface-variant hover:text-on-surface hover:border-outline-strong'
+          }`}
+        >
+          <HelpCircle className="w-3.5 h-3.5" />
         </button>
 
         <button

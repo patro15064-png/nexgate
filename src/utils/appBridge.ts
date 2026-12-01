@@ -8,6 +8,7 @@ import {
   MAX_IMPORT_BYTES,
   sanitizeJsonValue,
   SavedCircuitSchema,
+  validateCircuitGraphIntegrity,
 } from './security';
 
 const HASH_PARAM_PREFIX = '#ckt=';
@@ -125,7 +126,13 @@ export function decodeCircuitFromShareHash(
     };
   }
 
-  return { ok: true, circuit: check.data as SavedCircuit };
+  const circuit = check.data as SavedCircuit;
+  const integrity = validateCircuitGraphIntegrity(circuit);
+  if (!integrity.ok) {
+    return integrity;
+  }
+
+  return { ok: true, circuit };
 }
 
 export const BridgeIncomingMessageSchema = z.discriminatedUnion('type', [
@@ -184,11 +191,16 @@ export function processBridgeMessageEvent(
   }
 
   if (msg.type === 'NEXGATE_LOAD_CIRCUIT') {
-    handlers.onLoadCircuit(msg.circuit as SavedCircuit);
+    const incomingCircuit = msg.circuit as SavedCircuit;
+    const integrity = validateCircuitGraphIntegrity(incomingCircuit);
+    if (!integrity.ok) {
+      return { accepted: false, reason: 'invalid_payload' };
+    }
+    handlers.onLoadCircuit(incomingCircuit);
     const response = {
       type: 'NEXGATE_CIRCUIT_LOADED',
       requestId: msg.requestId,
-      circuitId: msg.circuit.id,
+      circuitId: incomingCircuit.id,
     };
     event.source?.postMessage(response, event.origin);
     return { accepted: true, type: msg.type, response };

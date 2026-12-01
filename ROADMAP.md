@@ -46,6 +46,6 @@ Each phase is implemented, verified (`npx tsc --noEmit`, `npm run build`, live b
 - [x] Export Modal (Dark Studio & Clean Print auto-cropped PNG/SVG + Markdown Truth Table)
 - [x] Interlinked App Bridge (`lz-string` shareable URLs + origin-checked `postMessage` API)
 
-## Phase 7 — Security Hardening, Craftable & Launch (`PENDING`)
-- [ ] Full security audit (`security.ts`, safe Boolean parser, prototype-pollution guards, XML-escaped SVG export, `npm audit`)
-- [ ] `?` Shortcuts modal, Lighthouse & SecurityHeaders verification, Craftable AI import readiness, and final `README.md` sync
+## Phase 7 — Security Hardening, Craftable & Launch (`COMPLETE`)
+- [x] Full security audit (`security.ts`, bounded safe Boolean parser, prototype-pollution & graph-integrity guards, XML-escaped SVG export, `npm audit`, client-side per-API-key BYOK rate limiter)
+- [x] `?` Shortcuts modal, SecurityHeaders verification, Craftable AI import readiness, `node --test` security suite, and final `README.md` sync
