@@ -4,6 +4,20 @@ interface LandingPageProps {
   onLaunch: () => void;
 }
 
+interface ToastItem {
+  id: number;
+  title: string;
+  subtitle: string;
+  ok: boolean;
+  closing: boolean;
+}
+
+declare global {
+  interface Window {
+    nxToast?: (title: string, subtitle?: string, ok?: boolean) => void;
+  }
+}
+
 const SLIDES = [
   { id: 'intro', label: 'Intro' },
   { id: 'workspace', label: 'Workspace' },
@@ -12,11 +26,25 @@ const SLIDES = [
   { id: 'how-to-use', label: 'How to Use' },
 ] as const;
 
-const TRANSITION_MS = 800;
-const ENTRANCE_DELAY_MS = 450;
+const LOCK_MS = 1000;
 const WHEEL_INERTIA_GAP_MS = 120;
 const SWIPE_THRESHOLD_PX = 50;
 const TARGET_FPS_MS = 1000 / 30;
+const TOAST_HOLD_MS = 3800;
+const TOAST_EXIT_MS = 320;
+
+const HERO_TAGLINE =
+  'Browser-native Digital Logic & 74xx TTL Simulator built for engineering labs.';
+const HEADLINE_1 = 'Interactive 74LS00 DIP-14 Schematic';
+const HEADLINE_2 = 'Built for University Digital Logic Labs';
+const HEADLINE_3 = 'NexGate vs. CircuitVerse';
+const HEADLINE_4 = 'Four-Step Lab Simulation Workflow';
+
+const TERM_LINES = [
+  { text: 'loading 74LS00 DIP-14 ... OK', delay: '4s' },
+  { text: 'VCC +5.00V | GND 0V | pins valid', delay: '8s' },
+  { text: 'simulation running | 8 channels armed', delay: '12s' },
+] as const;
 
 const ARC_STEP = 9;
 const ARC_DOT_SIZE = 7;
@@ -47,8 +75,12 @@ function getInitialSlideIndex(): number {
   return idx >= 0 ? idx : 0;
 }
 
-function enterStyle(delayMs: number): CSSProperties {
-  return { '--enter-delay': `${delayMs}ms` } as CSSProperties;
+function popStyle(index: number): CSSProperties {
+  return { '--pop-i': Math.min(index, 11) } as CSSProperties;
+}
+
+function typeCharsStyle(chars: number): CSSProperties {
+  return { '--n': chars } as CSSProperties;
 }
 
 function CornerSchematics() {
@@ -62,22 +94,14 @@ function CornerSchematics() {
         viewBox="0 0 220 110"
         fill="none"
       >
-        <polyline
-          points="8,30 62,30"
-          stroke="var(--lp-border-strong)"
-          strokeWidth="1.5"
-        />
+        <polyline points="8,30 62,30" stroke="var(--lp-border-strong)" strokeWidth="1.5" />
         <polyline
           points="8,30 62,30"
           stroke="var(--lp-accent)"
           strokeWidth="1.5"
           className="nx-corner-trace-flow"
         />
-        <polyline
-          points="8,70 62,70"
-          stroke="var(--lp-border-strong)"
-          strokeWidth="1.5"
-        />
+        <polyline points="8,70 62,70" stroke="var(--lp-border-strong)" strokeWidth="1.5" />
         <polyline
           points="8,70 62,70"
           stroke="var(--lp-accent)"
@@ -98,11 +122,7 @@ function CornerSchematics() {
           stroke="var(--lp-accent)"
           strokeWidth="1.5"
         />
-        <polyline
-          points="131,50 208,50"
-          stroke="var(--lp-border-strong)"
-          strokeWidth="1.5"
-        />
+        <polyline points="131,50 208,50" stroke="var(--lp-border-strong)" strokeWidth="1.5" />
         <polyline
           points="131,50 208,50"
           stroke="var(--lp-accent)"
@@ -149,22 +169,14 @@ function CornerSchematics() {
         viewBox="0 0 220 110"
         fill="none"
       >
-        <polyline
-          points="12,30 66,30"
-          stroke="var(--lp-border-strong)"
-          strokeWidth="1.5"
-        />
+        <polyline points="12,30 66,30" stroke="var(--lp-border-strong)" strokeWidth="1.5" />
         <polyline
           points="12,30 66,30"
           stroke="var(--lp-accent)"
           strokeWidth="1.5"
           className="nx-corner-trace-flow"
         />
-        <polyline
-          points="12,70 66,70"
-          stroke="var(--lp-border-strong)"
-          strokeWidth="1.5"
-        />
+        <polyline points="12,70 66,70" stroke="var(--lp-border-strong)" strokeWidth="1.5" />
         <polyline
           points="12,70 66,70"
           stroke="var(--lp-accent)"
@@ -185,11 +197,7 @@ function CornerSchematics() {
           stroke="var(--lp-accent)"
           strokeWidth="1.5"
         />
-        <polyline
-          points="135,50 210,50"
-          stroke="var(--lp-border-strong)"
-          strokeWidth="1.5"
-        />
+        <polyline points="135,50 210,50" stroke="var(--lp-border-strong)" strokeWidth="1.5" />
         <polyline
           points="135,50 210,50"
           stroke="var(--lp-accent)"
@@ -421,11 +429,11 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
   const [swB, setSwB] = useState<0 | 1>(1);
 
   const [activeIndex, setActiveIndex] = useState<number>(getInitialSlideIndex);
-  const [enteredIndex, setEnteredIndex] = useState<number>(getInitialSlideIndex);
   const [transitionPair, setTransitionPair] = useState<{ from: number; to: number } | null>(
     null,
   );
   const [visibleOverride, setVisibleOverride] = useState<number | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const scrollerRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -434,20 +442,77 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
   const lastWheelTimeRef = useRef(-1000);
   const touchStartYRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
-  const enterTimerRef = useRef<number | null>(null);
+  const launchTimerRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
+  const toastIdRef = useRef(1);
+  const toastTimersRef = useRef<Map<number, number[]>>(new Map());
 
   useEffect(() => {
     activeIndexRef.current = activeIndex;
   }, [activeIndex]);
 
+  const dismissToast = useCallback((id: number) => {
+    const existingTimers = toastTimersRef.current.get(id);
+    if (existingTimers) {
+      existingTimers.forEach((t) => window.clearTimeout(t));
+      toastTimersRef.current.delete(id);
+    }
+    setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, closing: true } : t)));
+    const removeTimer = window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+      toastTimersRef.current.delete(id);
+    }, TOAST_EXIT_MS);
+    toastTimersRef.current.set(id, [removeTimer]);
+  }, []);
+
+  const pushToast = useCallback(
+    (title: string, subtitle = '', ok = true) => {
+      const id = toastIdRef.current++;
+      setToasts((prev) => [...prev.slice(-2), { id, title, subtitle, ok, closing: false }]);
+
+      const closeTimer = window.setTimeout(() => {
+        dismissToast(id);
+      }, TOAST_HOLD_MS);
+
+      toastTimersRef.current.set(id, [closeTimer]);
+    },
+    [dismissToast],
+  );
+
+  // Expose window.nxToast and show "SIM READY" 1.4s after load
+  useEffect(() => {
+    window.nxToast = pushToast;
+    const readyTimer = window.setTimeout(() => {
+      pushToast('SIM READY', '74xx TTL simulator & canvas ready', true);
+    }, 1400);
+
+    return () => {
+      window.clearTimeout(readyTimer);
+      if (window.nxToast === pushToast) {
+        delete window.nxToast;
+      }
+      for (const timers of toastTimersRef.current.values()) {
+        timers.forEach((t) => window.clearTimeout(t));
+      }
+      toastTimersRef.current.clear();
+    };
+  }, [pushToast]);
+
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-      if (enterTimerRef.current !== null) window.clearTimeout(enterTimerRef.current);
+      if (launchTimerRef.current !== null) window.clearTimeout(launchTimerRef.current);
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
   }, []);
+
+  const handleLaunchClick = useCallback(() => {
+    pushToast('LAUNCHING NEXGATE', 'Opening schematic workspace', true);
+    if (launchTimerRef.current !== null) window.clearTimeout(launchTimerRef.current);
+    launchTimerRef.current = window.setTimeout(() => {
+      onLaunch();
+    }, 280);
+  }, [onLaunch, pushToast]);
 
   const updateHash = useCallback((index: number) => {
     const slide = SLIDES[index];
@@ -472,21 +537,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
           alignScroll === 'bottom' ? targetScroller.scrollHeight : 0;
       }
 
-      const prefersReduced =
-        typeof window !== 'undefined' &&
-        window.matchMedia &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
       updateHash(clamped);
-
-      if (prefersReduced) {
-        activeIndexRef.current = clamped;
-        setActiveIndex(clamped);
-        setEnteredIndex(clamped);
-        setTransitionPair(null);
-        setVisibleOverride(null);
-        return;
-      }
 
       isLockedRef.current = true;
       const isAdjacent = Math.abs(clamped - curr) === 1;
@@ -496,11 +547,9 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
         setTransitionPair({ from: curr, to: clamped });
         setActiveIndex(clamped);
 
-        if (enterTimerRef.current !== null) window.clearTimeout(enterTimerRef.current);
-        enterTimerRef.current = window.setTimeout(() => {
-          setEnteredIndex(clamped);
-          enterTimerRef.current = null;
-        }, ENTRANCE_DELAY_MS);
+        if (clamped === SLIDES.length - 1) {
+          pushToast('END OF TOUR', 'Click LAUNCH to open the simulator', true);
+        }
 
         if (timerRef.current !== null) window.clearTimeout(timerRef.current);
         timerRef.current = window.setTimeout(() => {
@@ -508,7 +557,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
           setTransitionPair(null);
           setVisibleOverride(null);
           timerRef.current = null;
-        }, TRANSITION_MS);
+        }, LOCK_MS);
       };
 
       if (isAdjacent) {
@@ -523,7 +572,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
         });
       }
     },
-    [updateHash],
+    [pushToast, updateHash],
   );
 
   // Non-passive wheel listener on slide viewport (no layout reads during transition)
@@ -709,12 +758,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
         ? !isInActiveTransition && index !== visibleOverride
         : Math.abs(index - activeIndex) > 1 && index !== visibleOverride;
 
-    const isEntered = enteredIndex === index;
-
     return {
-      className: `nx-slide ${stateClass}${isInActiveTransition ? ' nx-slide--animated' : ''}${
-        isEntered ? ' nx-slide--entered' : ''
-      }`,
+      className: `nx-slide ${stateClass}${isInActiveTransition ? ' nx-slide--animated' : ''}`,
       style: {
         zIndex: index + 1,
         visibility: isHidden ? ('hidden' as const) : ('visible' as const),
@@ -810,7 +855,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
             </a>
             <button
               type="button"
-              onClick={onLaunch}
+              onClick={handleLaunchClick}
               className="group inline-flex items-center justify-center gap-gutter-sm px-3 py-1.5 rounded-sm font-mono text-mono-sm uppercase tracking-wider transition-[colors,transform,border-color] duration-state-change ease-state-change hover:bg-[#18181B] hover:border-[#A78BFA]"
               style={{
                 backgroundColor: 'var(--lp-panel)',
@@ -829,6 +874,63 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
           </nav>
         </div>
       </header>
+
+      {/* Toast Notifications Container */}
+      <div className="nx-toast-container" aria-live="polite">
+        {toasts.map((toast) => (
+          <div
+            key={toast.id}
+            role="status"
+            onClick={() => dismissToast(toast.id)}
+            className={`nx-toast-card${!toast.ok ? ' nx-toast-card--warn' : ''}${
+              toast.closing ? ' nx-toast-card--closing' : ''
+            }`}
+          >
+            <div className="flex items-start gap-2.5">
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 14 14"
+                fill="none"
+                className="shrink-0 mt-0.5"
+                aria-hidden="true"
+              >
+                {toast.ok ? (
+                  <>
+                    <rect x="1" y="1" width="12" height="12" rx="1" stroke="#A78BFA" strokeWidth="1.2" />
+                    <polyline
+                      points="4,7.2 6.2,9.4 10.2,4.8"
+                      stroke="#A78BFA"
+                      strokeWidth="1.4"
+                      fill="none"
+                    />
+                  </>
+                ) : (
+                  <>
+                    <rect x="1" y="1" width="12" height="12" rx="1" stroke="#F59E0B" strokeWidth="1.2" />
+                    <line x1="7" y1="3.8" x2="7" y2="7.8" stroke="#F59E0B" strokeWidth="1.4" />
+                    <rect x="6.3" y="9.4" width="1.4" height="1.4" fill="#F59E0B" />
+                  </>
+                )}
+              </svg>
+              <div className="min-w-0 flex-1">
+                <div
+                  className="font-semibold tracking-wider uppercase"
+                  style={{ color: toast.ok ? 'var(--lp-accent-tint)' : '#F59E0B' }}
+                >
+                  {toast.title}
+                </div>
+                {toast.subtitle && (
+                  <div className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--lp-text-muted)' }}>
+                    {toast.subtitle}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="nx-toast-progress" aria-hidden="true" />
+          </div>
+        ))}
+      </div>
 
       {/* Right Side Section Navigation */}
       <nav className="nx-side-nav" aria-label="Section navigation">
@@ -855,12 +957,21 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
         <span className="nx-slide-counter-accent">
           {String(activeIndex + 1).padStart(2, '0')}
         </span>{' '}
-        / {String(SLIDES.length).padStart(2, '0')} — {currentSlideMeta.label}
+        / {String(SLIDES.length).padStart(2, '0')} - {currentSlideMeta.label.toUpperCase()}
       </div>
+
+      {/* First-Slide SCROLL Hint */}
+      {activeIndex === 0 && (
+        <div className="nx-scroll-hint" aria-hidden="true">
+          <span>SCROLL</span>
+          <span>↓</span>
+        </div>
+      )}
 
       <main id="top" className="relative w-full h-full">
         {/* Slide 0: Intro / Hero Section */}
         <section id="intro" {...getSlideProps(0)}>
+          <div className="nx-slide-sweep" aria-hidden="true" />
           <div
             ref={(el) => {
               scrollerRefs.current[0] = el;
@@ -874,26 +985,29 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
             />
 
             <div className="flex-1 flex items-center justify-center relative z-10">
-              <div className="max-w-7xl w-full mx-auto px-gutter-md md:px-page-margin py-16">
-                <div className="max-w-3xl mx-auto text-center flex flex-col items-center gap-gutter-lg">
+              <div className="max-w-7xl w-full mx-auto px-gutter-md md:px-page-margin py-10">
+                <div className="max-w-4xl mx-auto text-center flex flex-col items-center gap-gutter-md">
                   <h1
-                    className="nx-enter font-display text-display-lg-mobile md:text-display-lg tracking-tight text-balance"
-                    style={{ ...enterStyle(0), color: 'var(--lp-text)' }}
+                    className="nx-pop font-display text-display-lg-mobile md:text-display-lg tracking-tight text-balance"
+                    style={{ ...popStyle(0), color: 'var(--lp-text)' }}
                   >
                     NexGate
                   </h1>
 
-                  <p
-                    className="nx-enter font-body text-body-lg max-w-prose text-pretty"
-                    style={{ ...enterStyle(110), color: 'var(--lp-text-muted)' }}
-                  >
-                    Browser-native Digital Logic &amp; 74xx TTL Simulator built for engineering labs.
-                  </p>
+                  {/* Pure-CSS Typewriter Tagline */}
+                  <div className="flex justify-center max-w-full">
+                    <span
+                      className="nx-type-wrap nx-type-wrap--tagline font-body text-body-lg"
+                      style={{ ...typeCharsStyle(HERO_TAGLINE.length), color: 'var(--lp-text-muted)' }}
+                    >
+                      <span className="nx-type-text">{HERO_TAGLINE}</span>
+                    </span>
+                  </div>
 
-                  <div className="nx-enter pt-gutter-sm" style={enterStyle(220)}>
+                  <div className="nx-pop pt-2" style={popStyle(1)}>
                     <button
                       type="button"
-                      onClick={onLaunch}
+                      onClick={handleLaunchClick}
                       className="group inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-sm font-mono text-mono-md font-semibold tracking-wide transition-[colors,transform] duration-state-change ease-state-change hover:-translate-y-px"
                       style={{
                         backgroundColor: 'var(--lp-accent)',
@@ -909,14 +1023,57 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                       </span>
                     </button>
                   </div>
+
+                  {/* Hero Terminal Box (3 stacked lines, 12s loop, delays 4s/8s/12s) */}
+                  <div
+                    className="nx-pop mt-3 w-full max-w-xl text-left rounded-sm overflow-hidden"
+                    style={{
+                      ...popStyle(2),
+                      backgroundColor: 'rgba(17, 17, 20, 0.92)',
+                      border: '1px solid var(--lp-border)',
+                    }}
+                  >
+                    <div
+                      className="px-3 py-1.5 flex items-center justify-between font-mono text-mono-sm"
+                      style={{
+                        backgroundColor: 'var(--lp-bg)',
+                        borderBottom: '1px solid var(--lp-border)',
+                        color: 'var(--lp-text-muted)',
+                      }}
+                    >
+                      <span style={{ color: 'var(--lp-accent-tint)' }}>NEXGATE • TTL INIT LOG</span>
+                      <span>74LS00</span>
+                    </div>
+                    <div className="p-3 flex flex-col gap-1.5 font-mono text-[12px] leading-5">
+                      {TERM_LINES.map((line) => (
+                        <div key={line.text} className="flex items-center gap-2 min-w-0">
+                          <span style={{ color: 'var(--lp-accent)' }} aria-hidden="true">
+                            $
+                          </span>
+                          <span
+                            className="nx-term-line-wrap"
+                            style={
+                              {
+                                '--n': line.text.length,
+                                '--term-delay': line.delay,
+                                color: 'var(--lp-text)',
+                              } as CSSProperties
+                            }
+                          >
+                            <span className="nx-term-line-text">{line.text}</span>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
 
             {/* Hero Bottom Spec Chips Row */}
             <div
-              className="nx-enter relative z-10 w-full pb-14 px-gutter-md md:px-page-margin"
-              style={enterStyle(330)}
+              className="nx-pop relative z-10 w-full pb-14 px-gutter-md md:px-page-margin"
+              style={popStyle(3)}
             >
               <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-center gap-2.5">
                 <span
@@ -996,6 +1153,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
 
         {/* Slide 1: Interactive Workspace Preview Frame */}
         <section id="workspace" {...getSlideProps(1)}>
+          <div className="nx-slide-sweep" aria-hidden="true" />
           <div
             ref={(el) => {
               scrollerRefs.current[1] = el;
@@ -1007,23 +1165,29 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
             <div className="nx-slide-content w-full py-10 md:py-12">
               <div className="max-w-7xl mx-auto px-gutter-md md:px-page-margin">
                 <h2
-                  className="nx-enter mb-gutter-md font-headline tracking-tight"
+                  className="mb-gutter-md font-headline tracking-tight"
                   style={{
-                    ...enterStyle(0),
                     fontSize: 'clamp(28px, 3.2vw, 44px)',
                     lineHeight: 1.15,
                     fontWeight: 600,
                     color: 'var(--lp-text)',
                   }}
                 >
-                  Interactive 74LS00{' '}
-                  <span style={{ color: 'var(--lp-text-muted)' }}>DIP-14 Schematic</span>
+                  <span
+                    className="nx-type-wrap nx-type-wrap--headline"
+                    style={typeCharsStyle(HEADLINE_1.length)}
+                  >
+                    <span className="nx-type-text">
+                      Interactive 74LS00{' '}
+                      <span style={{ color: 'var(--lp-text-muted)' }}>DIP-14 Schematic</span>
+                    </span>
+                  </span>
                 </h2>
 
                 <div
-                  className="nx-enter rounded-sm transition-colors duration-state-change ease-state-change hover:border-[#3F3F46]"
+                  className="nx-pop rounded-sm transition-colors duration-state-change ease-state-change hover:border-[#3F3F46]"
                   style={{
-                    ...enterStyle(110),
+                    ...popStyle(0),
                     backgroundColor: 'var(--lp-panel)',
                     border: '1px solid var(--lp-border)',
                   }}
@@ -1353,6 +1517,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
 
         {/* Slide 2: What NexGate Is Built For (3-Column 1px Bordered Grid) */}
         <section id="built-for" {...getSlideProps(2)}>
+          <div className="nx-slide-sweep" aria-hidden="true" />
           <div
             ref={(el) => {
               scrollerRefs.current[2] = el;
@@ -1364,22 +1529,28 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
             <div className="nx-slide-content w-full py-10 md:py-12">
               <div className="max-w-7xl mx-auto px-gutter-md md:px-page-margin">
                 <h2
-                  className="nx-enter mb-gutter-sm font-headline tracking-tight"
+                  className="mb-gutter-sm font-headline tracking-tight"
                   style={{
-                    ...enterStyle(0),
                     fontSize: 'clamp(28px, 3.2vw, 44px)',
                     lineHeight: 1.15,
                     fontWeight: 600,
                     color: 'var(--lp-text)',
                   }}
                 >
-                  Built for University{' '}
-                  <span style={{ color: 'var(--lp-text-muted)' }}>Digital Logic Labs</span>
+                  <span
+                    className="nx-type-wrap nx-type-wrap--headline"
+                    style={typeCharsStyle(HEADLINE_2.length)}
+                  >
+                    <span className="nx-type-text">
+                      Built for University{' '}
+                      <span style={{ color: 'var(--lp-text-muted)' }}>Digital Logic Labs</span>
+                    </span>
+                  </span>
                 </h2>
 
                 <div
-                  className="nx-enter mb-gutter-lg flex items-center justify-between"
-                  style={enterStyle(110)}
+                  className="nx-pop mb-gutter-lg flex items-center justify-between"
+                  style={popStyle(0)}
                 >
                   <span
                     className="font-mono text-mono-sm uppercase tracking-wider"
@@ -1396,16 +1567,15 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                 </div>
 
                 <div
-                  className="nx-enter grid grid-cols-1 md:grid-cols-3 rounded-sm items-stretch"
+                  className="grid grid-cols-1 md:grid-cols-3 rounded-sm items-stretch"
                   style={{
-                    ...enterStyle(220),
                     backgroundColor: 'var(--lp-panel)',
                     border: '1px solid var(--lp-border)',
                   }}
                 >
                   <article
-                    className="group p-gutter-lg md:p-gutter-xl flex flex-col justify-between gap-gutter-md h-full transition-colors duration-state-change ease-state-change hover:bg-[#18181B] border-b md:border-b-0"
-                    style={{ borderColor: 'var(--lp-border)' }}
+                    className="nx-pop group p-gutter-lg md:p-gutter-xl flex flex-col justify-between gap-gutter-md h-full transition-colors duration-state-change ease-state-change hover:bg-[#18181B] border-b md:border-b-0"
+                    style={{ ...popStyle(1), borderColor: 'var(--lp-border)' }}
                   >
                     <div className="flex flex-col gap-gutter-md">
                       <header className="flex items-center justify-between gap-gutter-sm transition-transform duration-state-change ease-state-change group-hover:-translate-y-0.5">
@@ -1447,10 +1617,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                   </article>
 
                   <article
-                    className="group p-gutter-lg md:p-gutter-xl flex flex-col justify-between gap-gutter-md h-full transition-colors duration-state-change ease-state-change hover:bg-[#18181B] border-b md:border-b-0 md:border-l md:border-r"
-                    style={{
-                      borderColor: 'var(--lp-border)',
-                    }}
+                    className="nx-pop group p-gutter-lg md:p-gutter-xl flex flex-col justify-between gap-gutter-md h-full transition-colors duration-state-change ease-state-change hover:bg-[#18181B] border-b md:border-b-0 md:border-l md:border-r"
+                    style={{ ...popStyle(2), borderColor: 'var(--lp-border)' }}
                   >
                     <div className="flex flex-col gap-gutter-md">
                       <header className="flex items-center justify-between gap-gutter-sm transition-transform duration-state-change ease-state-change group-hover:-translate-y-0.5">
@@ -1492,8 +1660,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                   </article>
 
                   <article
-                    className="group p-gutter-lg md:p-gutter-xl flex flex-col justify-between gap-gutter-md h-full transition-colors duration-state-change ease-state-change hover:bg-[#18181B] border-b md:border-b-0"
-                    style={{ borderColor: 'var(--lp-border)' }}
+                    className="nx-pop group p-gutter-lg md:p-gutter-xl flex flex-col justify-between gap-gutter-md h-full transition-colors duration-state-change ease-state-change hover:bg-[#18181B]"
+                    style={popStyle(3)}
                   >
                     <div className="flex flex-col gap-gutter-md">
                       <header className="flex items-center justify-between gap-gutter-sm transition-transform duration-state-change ease-state-change group-hover:-translate-y-0.5">
@@ -1537,9 +1705,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
 
                 {/* 4-Cell Stat Strip */}
                 <div
-                  className="nx-enter mt-gutter-md grid grid-cols-2 md:grid-cols-4 rounded-sm"
+                  className="mt-gutter-md grid grid-cols-2 md:grid-cols-4 rounded-sm"
                   style={{
-                    ...enterStyle(330),
                     backgroundColor: 'var(--lp-panel)',
                     border: '1px solid var(--lp-border)',
                   }}
@@ -1552,12 +1719,12 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                   ].map((stat, idx) => (
                     <div
                       key={stat.label}
-                      className={`px-gutter-lg py-gutter-md flex flex-col gap-1 ${
+                      className={`nx-pop px-gutter-lg py-gutter-md flex flex-col gap-1 ${
                         idx > 0 ? 'md:border-l' : ''
                       } ${idx % 2 === 1 ? 'border-l md:border-l' : ''} ${
                         idx >= 2 ? 'border-t md:border-t-0' : ''
                       }`}
-                      style={{ borderColor: 'var(--lp-border)' }}
+                      style={{ ...popStyle(4 + idx), borderColor: 'var(--lp-border)' }}
                     >
                       <span
                         className="font-mono text-headline-md tabular-nums"
@@ -1582,6 +1749,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
 
         {/* Slide 3: Comparison Table */}
         <section id="compare" {...getSlideProps(3)}>
+          <div className="nx-slide-sweep" aria-hidden="true" />
           <div
             ref={(el) => {
               scrollerRefs.current[3] = el;
@@ -1593,22 +1761,28 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
             <div className="nx-slide-content w-full py-10 md:py-12">
               <div className="max-w-7xl mx-auto px-gutter-md md:px-page-margin">
                 <h2
-                  className="nx-enter mb-gutter-sm font-headline tracking-tight"
+                  className="mb-gutter-sm font-headline tracking-tight"
                   style={{
-                    ...enterStyle(0),
                     fontSize: 'clamp(28px, 3.2vw, 44px)',
                     lineHeight: 1.15,
                     fontWeight: 600,
                     color: 'var(--lp-text)',
                   }}
                 >
-                  NexGate vs.{' '}
-                  <span style={{ color: 'var(--lp-text-muted)' }}>CircuitVerse</span>
+                  <span
+                    className="nx-type-wrap nx-type-wrap--headline"
+                    style={typeCharsStyle(HEADLINE_3.length)}
+                  >
+                    <span className="nx-type-text">
+                      NexGate vs.{' '}
+                      <span style={{ color: 'var(--lp-text-muted)' }}>CircuitVerse</span>
+                    </span>
+                  </span>
                 </h2>
 
                 <div
-                  className="nx-enter mb-gutter-lg flex items-center justify-between"
-                  style={enterStyle(110)}
+                  className="nx-pop mb-gutter-lg flex items-center justify-between"
+                  style={popStyle(0)}
                 >
                   <span
                     className="font-mono text-mono-sm uppercase tracking-wider"
@@ -1625,9 +1799,9 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                 </div>
 
                 <div
-                  className="nx-enter w-full overflow-x-auto rounded-sm transition-colors duration-state-change ease-state-change hover:border-[#3F3F46]"
+                  className="nx-pop w-full overflow-x-auto rounded-sm transition-colors duration-state-change ease-state-change hover:border-[#3F3F46]"
                   style={{
-                    ...enterStyle(220),
+                    ...popStyle(1),
                     backgroundColor: 'var(--lp-panel)',
                     border: '1px solid var(--lp-border)',
                   }}
@@ -1688,8 +1862,9 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                       ].map(([feat, nx, cv], rowIdx) => (
                         <tr
                           key={feat}
-                          className="transition-colors duration-state-change ease-state-change hover:bg-[#18181B]"
+                          className="nx-pop transition-colors duration-state-change ease-state-change hover:bg-[#18181B]"
                           style={{
+                            ...popStyle(2 + rowIdx),
                             borderTop: rowIdx > 0 ? '1px solid var(--lp-border)' : undefined,
                           }}
                         >
@@ -1724,6 +1899,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
 
         {/* Slide 4: How to Use (4-Step Horizontal Bar) + Creator Footer */}
         <section id="how-to-use" {...getSlideProps(4)}>
+          <div className="nx-slide-sweep" aria-hidden="true" />
           <div
             ref={(el) => {
               scrollerRefs.current[4] = el;
@@ -1735,22 +1911,28 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
             <div className="nx-slide-content flex-1 flex items-center w-full py-10">
               <div className="w-full max-w-7xl mx-auto px-gutter-md md:px-page-margin">
                 <h2
-                  className="nx-enter mb-gutter-sm font-headline tracking-tight"
+                  className="mb-gutter-sm font-headline tracking-tight"
                   style={{
-                    ...enterStyle(0),
                     fontSize: 'clamp(28px, 3.2vw, 44px)',
                     lineHeight: 1.15,
                     fontWeight: 600,
                     color: 'var(--lp-text)',
                   }}
                 >
-                  Four-Step Lab{' '}
-                  <span style={{ color: 'var(--lp-text-muted)' }}>Simulation Workflow</span>
+                  <span
+                    className="nx-type-wrap nx-type-wrap--headline"
+                    style={typeCharsStyle(HEADLINE_4.length)}
+                  >
+                    <span className="nx-type-text">
+                      Four-Step Lab{' '}
+                      <span style={{ color: 'var(--lp-text-muted)' }}>Simulation Workflow</span>
+                    </span>
+                  </span>
                 </h2>
 
                 <div
-                  className="nx-enter mb-gutter-lg flex items-center justify-between"
-                  style={enterStyle(110)}
+                  className="nx-pop mb-gutter-lg flex items-center justify-between"
+                  style={popStyle(0)}
                 >
                   <span
                     className="font-mono text-mono-sm uppercase tracking-wider"
@@ -1767,9 +1949,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                 </div>
 
                 <div
-                  className="nx-enter grid grid-cols-1 md:grid-cols-4 rounded-sm items-stretch"
+                  className="grid grid-cols-1 md:grid-cols-4 rounded-sm items-stretch"
                   style={{
-                    ...enterStyle(220),
                     backgroundColor: 'var(--lp-panel)',
                     border: '1px solid var(--lp-border)',
                   }}
@@ -1802,10 +1983,10 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                   ].map((item, idx) => (
                     <div
                       key={item.step}
-                      className={`group p-gutter-lg flex flex-col justify-between gap-gutter-sm h-full transition-colors duration-state-change ease-state-change hover:bg-[#18181B] ${
+                      className={`nx-pop group p-gutter-lg flex flex-col justify-between gap-gutter-sm h-full transition-colors duration-state-change ease-state-change hover:bg-[#18181B] ${
                         idx > 0 ? 'border-t md:border-t-0 md:border-l' : ''
                       }`}
-                      style={{ borderColor: 'var(--lp-border)' }}
+                      style={{ ...popStyle(1 + idx), borderColor: 'var(--lp-border)' }}
                     >
                       <div className="flex flex-col gap-gutter-sm">
                         <div className="flex items-center justify-between gap-gutter-sm">
@@ -1842,9 +2023,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
 
                 {/* 4-Cell Workflow Summary Strip */}
                 <div
-                  className="nx-enter mt-gutter-md grid grid-cols-2 md:grid-cols-4 rounded-sm"
+                  className="mt-gutter-md grid grid-cols-2 md:grid-cols-4 rounded-sm"
                   style={{
-                    ...enterStyle(330),
                     backgroundColor: 'var(--lp-panel)',
                     border: '1px solid var(--lp-border)',
                   }}
@@ -1857,12 +2037,12 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                   ].map((stat, idx) => (
                     <div
                       key={stat.label}
-                      className={`px-gutter-lg py-gutter-md flex flex-col gap-1 ${
+                      className={`nx-pop px-gutter-lg py-gutter-md flex flex-col gap-1 ${
                         idx > 0 ? 'md:border-l' : ''
                       } ${idx % 2 === 1 ? 'border-l md:border-l' : ''} ${
                         idx >= 2 ? 'border-t md:border-t-0' : ''
                       }`}
-                      style={{ borderColor: 'var(--lp-border)' }}
+                      style={{ ...popStyle(5 + idx), borderColor: 'var(--lp-border)' }}
                     >
                       <span
                         className="font-mono text-headline-md tabular-nums"
@@ -1884,8 +2064,9 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
 
             {/* Creator Footer */}
             <footer
-              className="nx-slide-content w-full shrink-0"
+              className="nx-pop nx-slide-content w-full shrink-0"
               style={{
+                ...popStyle(9),
                 backgroundColor: 'var(--lp-bg)',
                 borderTop: '1px solid var(--lp-border)',
               }}

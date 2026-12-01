@@ -22,7 +22,6 @@ html {
   color: #F0EEF6;
 }
 
-/* Flat EDA aesthetic: strict max 2px border radius, zero gradients/blur/glows */
 * {
   box-sizing: border-box;
 }
@@ -39,7 +38,7 @@ html {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: #08070C;
+  background: #09090B;
 }
 
 .threeui-background > canvas {
@@ -56,7 +55,10 @@ html {
   background-size: 20px 20px;
 }
 
-/* Landing page scoped Multisim / NI-style engineering theme & sliding pages */
+/* ==========================================================================
+   Landing Page: Multisim/NI Theme, Sliding Pages, Pop-Ins, Typewriter, Toasts
+   ========================================================================== */
+
 .nx-landing-root {
   --lp-bg: #09090B;
   --lp-panel: #111114;
@@ -96,7 +98,7 @@ html {
 }
 
 .nx-slide--animated {
-  transition: transform 800ms cubic-bezier(0.76, 0, 0.24, 1);
+  transition: transform 950ms cubic-bezier(0.76, 0, 0.24, 1);
 }
 
 .nx-slide--current {
@@ -104,7 +106,7 @@ html {
 }
 
 .nx-slide--past {
-  transform: translate3d(0, -20%, 0);
+  transform: translate3d(0, -22%, 0);
 }
 
 .nx-slide--future {
@@ -118,6 +120,40 @@ html {
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
+}
+
+/* 1px Accent Sweep Bar across top as slide arrives */
+.nx-slide-sweep {
+  position: absolute;
+  top: 48px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background-color: var(--lp-accent);
+  transform-origin: left center;
+  transform: scaleX(0) translate3d(0, 0, 0);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 30;
+}
+
+@keyframes nx-top-sweep {
+  0% {
+    transform: scaleX(0) translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  70% {
+    transform: scaleX(1) translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1) translate3d(0, 0, 0);
+    opacity: 0;
+  }
+}
+
+.nx-slide--current .nx-slide-sweep {
+  animation: nx-top-sweep 950ms cubic-bezier(0.76, 0, 0.24, 1) forwards;
 }
 
 /* Static engineering backdrop for slides 1..4 */
@@ -201,26 +237,255 @@ html {
 }
 
 .nx-slide--animated .nx-slide-overlay {
-  transition: opacity 800ms cubic-bezier(0.76, 0, 0.24, 1);
+  transition: opacity 950ms cubic-bezier(0.76, 0, 0.24, 1);
 }
 
 .nx-slide--past .nx-slide-overlay {
-  opacity: 0.65;
+  opacity: 0.7;
 }
 
-/* Staggered slide content entrance (fade-up 40px, staggered 110ms) */
-.nx-enter {
+/* Toast-style Pop-In Reveals (keyframes, 750ms, delay = 500ms + i*90ms) */
+@keyframes nx-pop-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 70px, 0) scale(0.6);
+  }
+  55% {
+    opacity: 1;
+    transform: translate3d(0, -10px, 0) scale(1.05);
+  }
+  78% {
+    opacity: 1;
+    transform: translate3d(0, 3px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nx-pop-reset {
+  0%,
+  99% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 70px, 0) scale(0.6);
+  }
+}
+
+.nx-pop {
   opacity: 0;
-  transform: translate3d(0, 40px, 0);
-  transition:
-    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 420ms ease-out;
-  transition-delay: var(--enter-delay, 0ms);
 }
 
-.nx-slide--entered .nx-enter {
-  opacity: 1;
-  transform: translate3d(0, 0, 0);
+.nx-slide--current .nx-pop {
+  animation: nx-pop-in 750ms cubic-bezier(0.22, 0.9, 0.3, 1) calc(500ms + var(--pop-i, 0) * 90ms) both;
+}
+
+.nx-slide:not(.nx-slide--current) .nx-pop {
+  animation: nx-pop-reset 1ms linear 1000ms both;
+}
+
+/* Pure-CSS Typewriter (tagline + slide headlines + hero terminal) */
+@keyframes nx-type-clip {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes nx-caret-move {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes nx-caret-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes nx-type-reset {
+  0%,
+  99% {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0;
+  }
+}
+
+.nx-type-wrap {
+  position: relative;
+  display: inline-block;
+  width: max-content;
+  max-width: 100%;
+  white-space: nowrap;
+  padding-right: 5px;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.nx-type-text {
+  display: inline-block;
+  width: max-content;
+  white-space: nowrap;
+  clip-path: inset(0 100% 0 0);
+}
+
+.nx-type-wrap::after {
+  content: '';
+  position: absolute;
+  top: 0.08em;
+  bottom: 0.08em;
+  left: 0;
+  width: 100%;
+  border-right: 3px solid var(--lp-accent);
+  pointer-events: none;
+  transform: translate3d(-100%, 0, 0);
+  opacity: 0;
+}
+
+.nx-slide--current .nx-type-wrap--tagline .nx-type-text {
+  animation: nx-type-clip 2.2s steps(var(--n, 40), end) 300ms both;
+}
+
+.nx-slide--current .nx-type-wrap--tagline::after {
+  animation:
+    nx-caret-move 2.2s steps(var(--n, 40), end) 300ms both,
+    nx-caret-blink 750ms steps(2, end) 2.5s infinite;
+}
+
+.nx-slide--current .nx-type-wrap--headline .nx-type-text {
+  animation: nx-type-clip 1.6s steps(var(--n, 32), end) 500ms both;
+}
+
+.nx-slide--current .nx-type-wrap--headline::after {
+  animation:
+    nx-caret-move 1.6s steps(var(--n, 32), end) 500ms both,
+    nx-caret-blink 750ms steps(2, end) 2.1s infinite;
+}
+
+.nx-slide:not(.nx-slide--current) .nx-type-text {
+  animation: nx-type-reset 1ms linear 1000ms both;
+}
+
+.nx-slide:not(.nx-slide--current) .nx-type-wrap::after {
+  opacity: 0;
+  animation: none;
+}
+
+/* Hero Terminal Box: 3 stacked lines, 12s loop (delays 4s, 8s, 12s) */
+@keyframes nx-term-loop {
+  0% {
+    clip-path: inset(0 100% 0 0);
+  }
+  20% {
+    clip-path: inset(0 0 0 0);
+  }
+  75% {
+    clip-path: inset(0 0 0 0);
+  }
+  92%,
+  100% {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+@keyframes nx-term-caret-loop {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 1;
+  }
+  20% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  75% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  92%,
+  100% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.nx-term-line-wrap {
+  position: relative;
+  display: inline-block;
+  width: max-content;
+  max-width: 100%;
+  white-space: nowrap;
+  padding-right: 9px;
+  overflow: hidden;
+}
+
+.nx-term-line-text {
+  display: inline-block;
+  width: max-content;
+  white-space: nowrap;
+  clip-path: inset(0 100% 0 0);
+}
+
+.nx-term-line-wrap::after {
+  content: '';
+  position: absolute;
+  top: 0.12em;
+  bottom: 0.12em;
+  left: 0;
+  width: 100%;
+  border-right: 7px solid var(--lp-accent);
+  pointer-events: none;
+  transform: translate3d(-100%, 0, 0);
+  opacity: 0;
+}
+
+.nx-slide--current .nx-term-line-text {
+  animation: nx-term-loop 12s steps(var(--n, 32), end) var(--term-delay, 4s) infinite;
+}
+
+.nx-slide--current .nx-term-line-wrap::after {
+  animation: nx-term-caret-loop 12s steps(var(--n, 32), end) var(--term-delay, 4s) infinite;
+}
+
+.nx-slide:not(.nx-slide--current) .nx-term-line-text,
+.nx-slide:not(.nx-slide--current) .nx-term-line-wrap::after {
+  animation: none;
+}
+
+@media (max-width: 759px) {
+  .nx-type-wrap,
+  .nx-type-text,
+  .nx-term-line-wrap,
+  .nx-term-line-text {
+    width: auto;
+    white-space: normal;
+    clip-path: none !important;
+    animation: none !important;
+    opacity: 1 !important;
+    padding-right: 0;
+  }
+  .nx-type-wrap::after,
+  .nx-term-line-wrap::after {
+    display: none;
+  }
 }
 
 /* Right vertical section navigation */
@@ -329,6 +594,125 @@ html {
   color: var(--lp-accent-tint);
 }
 
+/* First-slide SCROLL hint */
+@keyframes nx-scroll-hint-pulse {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translate3d(0, 4px, 0);
+    opacity: 1;
+  }
+}
+
+.nx-scroll-hint {
+  position: fixed;
+  right: 24px;
+  bottom: 20px;
+  z-index: 40;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 1px;
+  font-weight: 600;
+  color: var(--lp-accent-tint);
+  background-color: var(--lp-panel);
+  border: 1px solid var(--lp-border);
+  border-radius: 2px;
+  padding: 4px 10px;
+  animation: nx-scroll-hint-pulse 2s ease-in-out infinite;
+}
+
+/* Toast Notifications (top:60px, right:20px, z-index 70) */
+.nx-toast-container {
+  position: fixed;
+  top: 60px;
+  right: 20px;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 320px;
+  max-width: calc(100vw - 40px);
+  pointer-events: none;
+}
+
+@keyframes nx-toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(36px, 0, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nx-toast-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(36px, 0, 0) scale(0.96);
+  }
+}
+
+@keyframes nx-toast-progress {
+  from {
+    transform: scaleX(1) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scaleX(0) translate3d(0, 0, 0);
+  }
+}
+
+.nx-toast-card {
+  position: relative;
+  overflow: hidden;
+  pointer-events: auto;
+  cursor: pointer;
+  background-color: rgba(17, 17, 19, 0.94);
+  border: 1px solid var(--lp-border);
+  border-left: 2px solid var(--lp-accent);
+  border-radius: 2px;
+  padding: 10px 12px 12px;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 12px;
+  line-height: 17px;
+  animation: nx-toast-in 520ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.nx-toast-card--warn {
+  border-left-color: #F59E0B;
+}
+
+.nx-toast-card--closing {
+  animation: nx-toast-out 320ms ease-in forwards;
+}
+
+.nx-toast-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background-color: var(--lp-accent);
+  transform-origin: left center;
+  animation: nx-toast-progress 3.8s linear forwards;
+}
+
+.nx-toast-card--warn .nx-toast-progress {
+  background-color: #F59E0B;
+}
+
 @media (max-width: 767px) {
   .nx-side-nav {
     right: 10px;
@@ -340,24 +724,8 @@ html {
     left: 12px;
     bottom: 12px;
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-  .nx-slide--animated,
-  .nx-slide--animated .nx-slide-overlay,
-  .nx-side-nav-label,
-  .nx-side-nav-tick,
-  .nx-enter {
-    transition: none !important;
-  }
-  .nx-enter {
-    opacity: 1 !important;
-    transform: none !important;
-  }
-  .nx-slide--current .nx-corner-trace-flow {
-    animation: none !important;
+  .nx-scroll-hint {
+    right: 12px;
+    bottom: 12px;
   }
 }
