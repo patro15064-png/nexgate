@@ -1,0 +1,79 @@
+# NexGate — Digital Logic & 74xx TTL Simulator
+
+Browser-native hardware EDA workbench for university Digital Logic Design (DLD) labs. Built with a flat **Violet-Obsidian** engineering aesthetic, modular TypeScript architecture, and strict client-side security controls.
+
+- **Creator:** Suraj Patro — [Gmail](mailto:patro15064@gmail.com) | [GitHub](https://github.com/patro15064-png) | [LinkedIn](https://www.linkedin.com/in/suraj-patro-36188924b/)
+- **Repository:** `https://github.com/patro15064-png/nexgate`
+- **Current Status:** Phase 0 Complete (Repo, Modular Architecture, Violet-Obsidian Landing Page & 4-Panel Workspace Shell)
+
+---
+
+## Core Tech Stack
+- **Frontend:** Vite, React, TypeScript, Tailwind CSS
+- **State & History:** Zustand + Zundo
+- **Validation & Security:** Zod, prototype-pollution sanitization, XML-escaped exports, strict CSP headers
+- **Rendering:** HTML5 2D Canvas (`PredictiveArcCanvas`) + SVG Schematic Engine
+
+## Modular Architecture
+
+```text
+nexgate/
+├── AGENTS.md                 # Persistent engineering & security rules
+├── README.md                 # Synced project overview, setup & changelog
+├── ROADMAP.md                # Phased implementation tracker (Phases 0–7)
+├── vercel.json               # Production CSP & HTTP security headers
+├── public/_headers           # Static host CSP & HTTP security headers
+└── src/
+    ├── types/circuit.ts      # Core TypeScript interfaces
+    ├── store/useCircuitStore.ts # Zustand + Zundo state & history store
+    ├── data/components.ts    # IEEE gates, 74xx DIP pinouts & presets
+    ├── engine/
+    │   ├── simulator.ts      # Propagation loop & 64-iteration cycle guard
+    │   ├── booleanParser.ts  # Safe recursive-descent Boolean parser (no eval)
+    │   └── synthesizer.ts    # Quine-McCluskey simplifier & auto-wiring
+    ├── agent/
+    │   ├── keyVault.ts       # Ephemeral BYOK key manager (sessionStorage)
+    │   ├── circuitTools.ts   # Zod-validated declarative circuit tools
+    │   └── providerClient.ts # Direct HTTPS provider adapters
+    ├── utils/
+    │   ├── security.ts       # Prototype-pollution & XML escaping guards
+    │   ├── vaultStorage.ts   # Saved Circuits Vault adapter
+    │   ├── appBridge.ts      # Shareable URL & origin-checked postMessage bridge
+    │   └── export.ts         # PNG/SVG & Markdown export utilities
+    └── components/
+        ├── LandingPage.tsx   # PredictiveArc violet canvas, 74LS00 preview & creator links
+        ├── Workspace.tsx     # 4-panel flat EDA layout container
+        ├── Toolbar.tsx       # Top simulation & layout controls
+        ├── Sidebar.tsx       # Collapsible component drawer
+        └── Canvas.tsx        # 20px dot-grid canvas & coordinate readout
+```
+
+## Security Controls (Enforced From Day 1)
+- Zero `eval()`, `new Function()`, or `dangerouslySetInnerHTML`.
+- Production builds strip `console`/`debugger` and disable sourcemaps (`build.sourcemap: false`).
+- Strict CSP (`object-src 'none'; frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `rel="noopener noreferrer"` on external links.
+- Prototype-pollution key stripping (`__proto__`, `constructor`, `prototype`) and XML escaping helpers ready in `src/utils/security.ts`.
+
+## Local Development
+
+```bash
+npm install
+npm run dev
+```
+
+Type-check and production build:
+
+```bash
+npx tsc --noEmit
+npm run build
+```
+
+## Phase Checklist
+- [x] **Phase 0:** GitHub Repo, Vite + React + TS + Tailwind + Zustand + Zundo + Zod, Violet-Obsidian Landing Page & 4-Panel Workspace Shell
+- [ ] **Phase 1:** Infinite Canvas, 20px Snap, Orthogonal 90° Wiring & Net Highlighting
+- [ ] **Phase 2:** Simulation Engine, Basic Gates, Key-Bound Switches & Saved Circuits Vault
+- [ ] **Phase 3:** Pin-Accurate 74xx TTL DIP ICs & Bus Components
+- [ ] **Phase 4:** 8-Channel Logic Analyzer & Bidirectional Logic Converter
+- [ ] **Phase 5:** OpenCode-Style BYOK AI Circuit Agent
+- [ ] **Phase 6:** Sub-Circuits, 6 Lab Presets, Clean Print Export & Interlinked App Bridge
+- [ ] **Phase 7:** Full Security Hardening, Craftable AI Readiness & Launch

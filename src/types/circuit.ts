@@ -1,0 +1,74 @@
+export type LogicValue = 0 | 1 | 'Z' | 'X';
+
+export type PinDirection = 'input' | 'output' | 'bidirectional' | 'power';
+
+export type ComponentCategory =
+  | 'gates'
+  | 'io'
+  | 'ttl-74xx'
+  | 'plexers'
+  | 'displays'
+  | 'subcircuits';
+
+export interface PinDefinition {
+  id: string;
+  label: string;
+  direction: PinDirection;
+  pinNumber?: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+export interface CircuitNode {
+  id: string;
+  type: string;
+  label: string;
+  x: number;
+  y: number;
+  rotation: 0 | 90 | 180 | 270;
+  pins: PinDefinition[];
+  state?: Record<string, LogicValue>;
+  keyBind?: string;
+}
+
+export interface WirePoint {
+  x: number;
+  y: number;
+}
+
+export interface CircuitWire {
+  id: string;
+  fromNodeId: string;
+  fromPinId: string;
+  toNodeId: string;
+  toPinId: string;
+  waypoints?: WirePoint[];
+  value?: LogicValue;
+}
+
+export interface SavedCircuit {
+  id: string;
+  name: string;
+  schemaVersion: number;
+  createdAt: string;
+  updatedAt: string;
+  nodes: CircuitNode[];
+  wires: CircuitWire[];
+}
+
+export type AiProviderId = 'openai' | 'anthropic' | 'gemini' | 'openrouter';
+
+export interface AgentProposal {
+  id: string;
+  summary: string;
+  createdAt: string;
+  applied: boolean;
+}
+
+export interface ViewportState {
+  panX: number;
+  panY: number;
+  zoom: number;
+}
+
+export type SimulationStatus = 'idle' | 'running' | 'paused' | 'oscillation';

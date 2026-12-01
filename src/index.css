@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --nx-canvas: #08070C;
+  --nx-dot-grid: #1E1B2E;
+  --nx-panel: #0E0D15;
+  --nx-hover: #181624;
+  --nx-border: #231F35;
+  --nx-border-strong: #3B3558;
+  --nx-text: #F0EEF6;
+  --nx-text-muted: #8A84A3;
+  --nx-high: #A78BFA;
+  --nx-accent: #8B5CF6;
+  --nx-low: #2E2A42;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: #08070C;
+  color: #F0EEF6;
+}
+
+/* Flat EDA aesthetic: strict max 2px border radius, zero gradients/blur/glows */
+* {
+  box-sizing: border-box;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.threeui-background {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #08070C;
+}
+
+.threeui-background > canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.nx-dot-grid-bg {
+  background-color: #08070C;
+  background-image: radial-gradient(circle, #1E1B2E 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
