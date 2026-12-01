@@ -804,30 +804,17 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
               e.preventDefault();
               goToSlide(0, 'top');
             }}
-            className="group inline-flex items-center gap-gutter-sm focus-visible:outline focus-visible:outline-1"
+            aria-label="NexGate Home"
+            className="group inline-flex items-center focus-visible:outline focus-visible:outline-1"
             style={{ color: 'var(--lp-text)' }}
           >
-            <svg
-              className="transition-transform duration-state-change ease-state-change group-hover:scale-105"
-              width="18"
-              height="18"
-              viewBox="0 0 18 18"
-              fill="none"
-              aria-hidden="true"
-            >
-              <rect x="1" y="1" width="16" height="16" rx="1" stroke="#27272A" strokeWidth="1" />
-              <path
-                d="M4 5H9C11.7614 5 14 6.79086 14 9C14 11.2091 11.7614 13 9 13H4V5Z"
-                stroke="#FAFAFA"
-                strokeWidth="1.5"
-              />
-              <line x1="1" y1="7" x2="4" y2="7" stroke="#A1A1AA" strokeWidth="1" />
-              <line x1="1" y1="11" x2="4" y2="11" stroke="#A1A1AA" strokeWidth="1" />
-              <line x1="14" y1="9" x2="17" y2="9" stroke="#A78BFA" strokeWidth="1.5" />
-            </svg>
-            <span className="font-headline text-title-sm tracking-tight" style={{ color: 'var(--lp-text)' }}>
-              NexGate
-            </span>
+            <img
+              src="/nexgate-logo.png"
+              alt="NexGate"
+              width={392}
+              height={62}
+              className="h-6 sm:h-7 w-auto block select-none transition-transform duration-state-change ease-state-change group-hover:scale-[1.02]"
+            />
           </a>
 
           <nav aria-label="Primary navigation" className="flex items-center gap-gutter-lg">
