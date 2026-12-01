@@ -4,7 +4,8 @@ Browser-native hardware EDA workbench for university Digital Logic Design (DLD) 
 
 - **Creator:** Suraj Patro — [Gmail](mailto:patro15064@gmail.com) | [GitHub](https://github.com/patro15064-png) | [LinkedIn](https://www.linkedin.com/in/suraj-patro-36188924b/)
 - **Repository:** `https://github.com/patro15064-png/nexgate`
-- **Current Status:** Phase 7 Complete (Full Security Audit, Bounded Safe Boolean Parser, Sub-Circuit & Bridge Integrity Guards, Client-Side Per-Key BYOK Rate Limiter, `?` Keyboard Shortcuts Modal, Zero-Vulnerability `npm audit`, Craftable AI Readiness & Launch Sync)
+- **Live App (Cloudflare Workers):** `https://nexgate.patro15064.workers.dev`
+- **Current Status:** Phase 7 Complete & Live on Cloudflare Workers (Full Security Audit, Bounded Safe Boolean Parser, Sub-Circuit & Bridge Integrity Guards, Client-Side Per-Key BYOK Rate Limiter, `?` Keyboard Shortcuts Modal, Zero-Vulnerability `npm audit`, Craftable AI Readiness & Workers Static Assets Deployment)
 
 ---
 
@@ -21,8 +22,9 @@ nexgate/
 ├── AGENTS.md                 # Persistent engineering & security rules
 ├── README.md                 # Synced project overview, setup & changelog
 ├── ROADMAP.md                # Phased implementation tracker (Phases 0–7)
+├── cloudflare.config.ts      # Cloudflare Workers Static Assets & observability config
 ├── vercel.json               # Production CSP & HTTP security headers
-├── public/_headers           # Static host CSP & HTTP security headers
+├── public/_headers           # Static host & Workers Assets CSP & HTTP security headers
 └── src/
     ├── types/circuit.ts      # Core TypeScript interfaces
     ├── store/useCircuitStore.ts # Zustand + Zundo state & history store
@@ -85,6 +87,7 @@ Type-check, tests, and production build:
 npm test
 npx tsc --noEmit
 npm run build
+npm run deploy   # Deploy to Cloudflare Workers via cf CLI
 ```
 
 ## Phase Checklist

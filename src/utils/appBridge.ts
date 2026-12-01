@@ -22,6 +22,7 @@ export const ALLOWED_BRIDGE_ORIGINS: ReadonlySet<string> = new Set([
   'http://localhost:5173',
   'http://localhost:5174',
   'http://127.0.0.1:5173',
+  'https://nexgate.patro15064.workers.dev',
   'https://nexgate-eda.vercel.app',
   'https://patro15064-png.github.io',
 ]);
