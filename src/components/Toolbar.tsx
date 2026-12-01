@@ -6,16 +6,13 @@ import {
   PanelRight,
   Pause,
   Play,
-  Printer,
   Redo2,
   RotateCw,
   Save,
   StepForward,
-  Terminal,
   Trash2,
   Undo2,
 } from 'lucide-react';
-import { hasAnyStoredKey } from '../agent/keyVault';
 import { useCircuitStore } from '../store/useCircuitStore';
 import {
   buildSavedCircuitSnapshot,
@@ -39,14 +36,11 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const requirePower = useCircuitStore((s) => s.requirePower);
   const leftDrawerOpen = useCircuitStore((s) => s.leftDrawerOpen);
   const rightDockOpen = useCircuitStore((s) => s.rightDockOpen);
-  const agentMenuOpen = useCircuitStore((s) => s.agentMenuOpen);
-  const exportModalOpen = useCircuitStore((s) => s.exportModalOpen);
 
+  const setCircuitName = useCircuitStore((s) => s.setCircuitName);
   const setLeftDrawerOpen = useCircuitStore((s) => s.setLeftDrawerOpen);
   const setLeftDrawerTab = useCircuitStore((s) => s.setLeftDrawerTab);
   const setRightDockOpen = useCircuitStore((s) => s.setRightDockOpen);
-  const setAgentMenuOpen = useCircuitStore((s) => s.setAgentMenuOpen);
-  const setExportModalOpen = useCircuitStore((s) => s.setExportModalOpen);
   const setSimulationStatus = useCircuitStore((s) => s.setSimulationStatus);
   const setClockHz = useCircuitStore((s) => s.setClockHz);
   const setRequirePower = useCircuitStore((s) => s.setRequirePower);
@@ -94,13 +88,14 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   };
 
   return (
-    <header className="h-12 border-b border-outline bg-surface-container px-3 flex items-center justify-between gap-2 shrink-0 overflow-x-auto">
+    <header className="h-11 border-b border-outline bg-surface-container px-2.5 flex items-center justify-between gap-2 shrink-0 overflow-x-auto">
+      {/* Left: Back, Drawer Toggle, Editable Circuit Name & Entity Count */}
       <div className="flex items-center gap-2 shrink-0">
         <button
           type="button"
           onClick={onBackToLanding}
           title="Return to Landing Page"
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-surface border border-outline rounded-sm font-mono text-mono-sm text-on-surface-variant hover:text-on-surface hover:border-outline-strong transition-colors"
+          className="inline-flex items-center gap-1.5 px-2 py-1 bg-surface border border-outline rounded-sm font-mono text-mono-sm text-on-surface-variant hover:text-on-surface hover:border-outline-strong transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>NEXGATE</span>
@@ -109,18 +104,27 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
         <button
           type="button"
           onClick={() => setLeftDrawerOpen(!leftDrawerOpen)}
-          title="Toggle Component Drawer"
+          title="Toggle Left Drawer"
           aria-pressed={leftDrawerOpen}
-          className="inline-flex items-center justify-center w-7 h-7 bg-surface border border-outline rounded-sm text-on-surface-variant hover:text-on-surface hover:border-outline-strong transition-colors"
+          className={`inline-flex items-center justify-center w-7 h-7 bg-surface border rounded-sm transition-colors ${
+            leftDrawerOpen
+              ? 'border-primary text-accent'
+              : 'border-outline text-on-surface-variant hover:text-on-surface hover:border-outline-strong'
+          }`}
         >
           <PanelLeft className="w-3.5 h-3.5" />
         </button>
 
-        <div className="hidden xl:flex items-center gap-2 pl-2 border-l border-outline">
-          <span className="font-mono text-mono-sm text-on-surface max-w-[140px] truncate">
-            {circuitName}
-          </span>
-          <span className="font-mono text-mono-sm text-accent border border-outline px-1.5 py-0.5 rounded-sm tabular-nums">
+        <div className="hidden md:flex items-center gap-1.5 pl-2 border-l border-outline">
+          <input
+            type="text"
+            value={circuitName}
+            onChange={(e) => setCircuitName(e.target.value)}
+            maxLength={80}
+            aria-label="Circuit name"
+            className="w-36 px-1.5 py-0.5 bg-transparent hover:bg-surface focus:bg-surface border border-transparent hover:border-outline focus:border-primary rounded-sm font-mono text-mono-sm text-on-surface focus:outline-none truncate"
+          />
+          <span className="font-mono text-mono-sm text-accent border border-outline bg-surface px-1.5 py-0.5 rounded-sm tabular-nums whitespace-nowrap">
             {nodes.length}N • {wires.length}W
           </span>
         </div>
@@ -238,40 +242,6 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
 
         <button
           type="button"
-          onClick={() => setAgentMenuOpen(!agentMenuOpen)}
-          aria-pressed={agentMenuOpen}
-          title="OpenCode BYOK AI Circuit Agent (Ctrl+K)"
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 border rounded-sm font-mono text-mono-sm transition-colors ${
-            agentMenuOpen
-              ? 'bg-primary text-on-primary border-primary font-semibold'
-              : hasAnyStoredKey()
-                ? 'bg-surface-elevated border-primary text-accent hover:bg-surface-container'
-                : 'bg-surface border-outline text-on-surface hover:bg-surface-elevated hover:border-primary'
-          }`}
-        >
-          <Terminal className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">
-            {hasAnyStoredKey() ? 'AI AGENT • READY' : 'AI AGENT'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setExportModalOpen(!exportModalOpen)}
-          aria-pressed={exportModalOpen}
-          title="Export PNG/SVG, Markdown Truth Table & Share Link"
-          className={`inline-flex items-center gap-1 px-2.5 py-1 border rounded-sm font-mono text-mono-sm transition-colors ${
-            exportModalOpen
-              ? 'bg-primary text-on-primary border-primary font-semibold'
-              : 'bg-surface border-outline text-on-surface hover:bg-surface-elevated hover:border-primary'
-          }`}
-        >
-          <Printer className={`w-3.5 h-3.5 ${exportModalOpen ? 'text-on-primary' : 'text-accent'}`} />
-          <span className="hidden sm:inline">EXPORT</span>
-        </button>
-
-        <button
-          type="button"
           onClick={() => void handleQuickSave()}
           title="Save Circuit to Vault"
           className="inline-flex items-center gap-1 px-2.5 py-1 bg-surface border border-outline rounded-sm font-mono text-mono-sm text-on-surface hover:bg-surface-elevated hover:border-primary transition-colors"
@@ -283,9 +253,13 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
         <button
           type="button"
           onClick={() => setRightDockOpen(!rightDockOpen)}
-          title="Toggle Instruments Dock"
+          title="Toggle Right Dock"
           aria-pressed={rightDockOpen}
-          className="inline-flex items-center justify-center w-7 h-7 bg-surface border border-outline rounded-sm text-on-surface-variant hover:text-on-surface hover:border-outline-strong transition-colors"
+          className={`inline-flex items-center justify-center w-7 h-7 bg-surface border rounded-sm transition-colors ${
+            rightDockOpen
+              ? 'border-primary text-accent'
+              : 'border-outline text-on-surface-variant hover:text-on-surface hover:border-outline-strong'
+          }`}
         >
           <PanelRight className="w-3.5 h-3.5" />
         </button>

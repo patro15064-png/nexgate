@@ -30,6 +30,8 @@ export interface CircuitState {
   leftDrawerOpen: boolean;
   leftDrawerTab: 'components' | 'presets' | 'vault';
   rightDockOpen: boolean;
+  rightDockTab: 'converter' | 'agent';
+  bottomAnalyzerOpen: boolean;
   agentMenuOpen: boolean;
   exportModalOpen: boolean;
   cursorGridPos: { x: number; y: number };
@@ -43,6 +45,8 @@ export interface CircuitState {
   setLeftDrawerOpen: (open: boolean) => void;
   setLeftDrawerTab: (tab: 'components' | 'presets' | 'vault') => void;
   setRightDockOpen: (open: boolean) => void;
+  setRightDockTab: (tab: 'converter' | 'agent') => void;
+  setBottomAnalyzerOpen: (open: boolean) => void;
   setAgentMenuOpen: (open: boolean) => void;
   setExportModalOpen: (open: boolean) => void;
   setSimulationStatus: (status: SimulationStatus) => void;
@@ -151,6 +155,8 @@ export const useCircuitStore = create<CircuitState>()(
       leftDrawerOpen: true,
       leftDrawerTab: 'components',
       rightDockOpen: true,
+      rightDockTab: 'converter',
+      bottomAnalyzerOpen: true,
       agentMenuOpen: false,
       exportModalOpen: false,
       cursorGridPos: { x: 0, y: 0 },
@@ -171,10 +177,22 @@ export const useCircuitStore = create<CircuitState>()(
       setLeftDrawerOpen: (leftDrawerOpen) => set({ leftDrawerOpen }),
       setLeftDrawerTab: (leftDrawerTab) => set({ leftDrawerTab }),
       setRightDockOpen: (rightDockOpen) => set({ rightDockOpen }),
+      setRightDockTab: (rightDockTab) =>
+        set({
+          rightDockTab,
+          rightDockOpen: true,
+          agentMenuOpen: rightDockTab === 'agent',
+        }),
+      setBottomAnalyzerOpen: (bottomAnalyzerOpen) => set({ bottomAnalyzerOpen }),
       setAgentMenuOpen: (agentMenuOpen) =>
-        set({ agentMenuOpen, exportModalOpen: agentMenuOpen ? false : get().exportModalOpen }),
+        set((state) => ({
+          agentMenuOpen,
+          rightDockOpen: agentMenuOpen ? true : state.rightDockOpen,
+          rightDockTab: agentMenuOpen ? 'agent' : state.rightDockTab === 'agent' ? 'converter' : state.rightDockTab,
+          exportModalOpen: agentMenuOpen ? false : state.exportModalOpen,
+        })),
       setExportModalOpen: (exportModalOpen) =>
-        set({ exportModalOpen, agentMenuOpen: exportModalOpen ? false : get().agentMenuOpen }),
+        set({ exportModalOpen }),
 
       setSimulationStatus: (simulationStatus) => {
         if (simulationStatus === 'idle') {

@@ -48,16 +48,16 @@ nexgate/
     │   └── export.ts         # Auto-cropped Dark/Print PNG/SVG & Markdown Truth Table exporter
     └── components/
         ├── LandingPage.tsx   # PredictiveArc violet canvas, sliding pages, pop-in/typewriter & creator links
-        ├── Workspace.tsx     # 4-panel flat EDA layout container + Ctrl+K Agent & postMessage bridge
-        ├── Toolbar.tsx       # Top CAD/simulation, AI Agent, Export Modal & VCC/GND controls
-        ├── Sidebar.tsx       # Searchable component drawer, 6 Lab Presets & Saved Vault
+        ├── Workspace.tsx     # Option 2 EDA layout (Toolbar, Activity Rail+Drawer, Canvas+Bottom Scope, Right Dock)
+        ├── Toolbar.tsx       # Compact 44px top bar (editable circuitName, Undo/Redo/Rotate/Del, Run/Step/CLK, VCC/GND, Save)
+        ├── Sidebar.tsx       # 44px vertical Activity Rail + 224px collapsible drawer (Parts accordion, 6 Labs, Vault, AI/Export triggers)
         ├── GateSymbol.tsx    # Vector gate/I/O schematic symbols & interactive pins
         ├── DipIcRenderer.tsx # Pin-accurate DIP-14/16/20 package & VCC/GND status badge
         ├── Phase3Blocks.tsx  # Discrete Flip-Flops, 7-Segment, Hex Display, MUX/DEMUX, Bus & Sub-Circuit UI
-        ├── Instruments.tsx   # Right Virtual Instruments dock (8-CH Analyzer / Logic Conv tabs)
-        ├── LogicAnalyzer.tsx # 8-channel 60fps scrolling waveform canvas, time zoom & crosshair
+        ├── Instruments.tsx   # Dedicated 320px/440px Right Dock (LOGIC CONV / KMAP & AI AGENT tabs)
+        ├── LogicAnalyzer.tsx # Collapsible 156px full-width bottom 8-CH 60fps waveform oscilloscope drawer
         ├── LogicConverter.tsx# Circuit scanner, interactive 0/1/X table, K-Map & ELKjs circuit builder
-        ├── AgentMenu.tsx     # OpenCode-style BYOK AI circuit agent & Plan/Diff Apply/Reject modal
+        ├── AgentMenu.tsx     # Embedded OpenCode-style BYOK AI chat session & inline Plan Diff Apply/Reject card
         ├── ExportModal.tsx   # Dark Studio / Clean Print PNG/SVG preview, Truth Table & Share URL modal
         └── Canvas.tsx        # Infinite pan/zoom SVG canvas, marquee drag-select, Pack IC HUD & 90° routing
 ```

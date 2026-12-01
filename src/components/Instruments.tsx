@@ -1,60 +1,68 @@
 import { useState } from 'react';
 import { Maximize2, Minimize2 } from 'lucide-react';
-import { LogicAnalyzer } from './LogicAnalyzer';
+import { hasAnyStoredKey } from '../agent/keyVault';
+import { useCircuitStore } from '../store/useCircuitStore';
+import { AgentMenu } from './AgentMenu';
 import { LogicConverter } from './LogicConverter';
 
 export function Instruments() {
-  const [activeTab, setActiveTab] = useState<'analyzer' | 'converter'>('analyzer');
+  const rightDockTab = useCircuitStore((s) => s.rightDockTab);
+  const setRightDockTab = useCircuitStore((s) => s.setRightDockTab);
   const [expanded, setExpanded] = useState(false);
+  const hasKey = hasAnyStoredKey();
 
   return (
     <aside
-      aria-label="Virtual Instruments Dock"
+      aria-label="Right Workbench Dock"
       className={`${
         expanded ? 'w-[440px]' : 'w-80'
-      } border-l border-outline bg-surface-container flex flex-col shrink-0 transition-[width] duration-150`}
+      } border-l border-outline bg-surface-container flex flex-col shrink-0 transition-[width] duration-150 min-h-0`}
     >
-      <div className="px-3 py-2 border-b border-outline flex items-center justify-between bg-surface">
-        <span className="font-mono text-mono-sm text-accent uppercase tracking-wider">
-          INSTRUMENTS
-        </span>
+      {/* Top-Level Dock Tabs + Compact/Expand Toggle */}
+      <div className="border-b border-outline bg-surface flex items-stretch justify-between shrink-0">
+        <div className="flex-1 grid grid-cols-2">
+          <button
+            type="button"
+            onClick={() => setRightDockTab('converter')}
+            className={`py-2 px-2 font-mono text-[10px] uppercase tracking-wider border-r border-outline border-b-2 transition-colors ${
+              rightDockTab === 'converter'
+                ? 'bg-surface-container text-accent font-semibold border-b-primary'
+                : 'text-on-surface-variant border-b-transparent hover:text-on-surface hover:bg-surface-elevated'
+            }`}
+          >
+            LOGIC CONV / KMAP
+          </button>
+          <button
+            type="button"
+            onClick={() => setRightDockTab('agent')}
+            className={`py-2 px-2 font-mono text-[10px] uppercase tracking-wider border-r border-outline border-b-2 inline-flex items-center justify-center gap-1.5 transition-colors ${
+              rightDockTab === 'agent'
+                ? 'bg-surface-container text-accent font-semibold border-b-primary'
+                : 'text-on-surface-variant border-b-transparent hover:text-on-surface hover:bg-surface-elevated'
+            }`}
+          >
+            <span>AI AGENT</span>
+            {hasKey && (
+              <span
+                className="w-1.5 h-1.5 bg-primary rounded-[1px] shrink-0"
+                title="BYOK key connected"
+              />
+            )}
+          </button>
+        </div>
+
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
-          title={expanded ? 'Compact Instruments Dock' : 'Expand Instruments Dock'}
-          className="inline-flex items-center justify-center w-6 h-6 bg-surface-container border border-outline rounded-sm text-on-surface-variant hover:text-on-surface hover:border-primary transition-colors"
+          title={expanded ? 'Compact Right Dock (320px)' : 'Expand Right Dock (440px)'}
+          aria-label={expanded ? 'Compact Right Dock' : 'Expand Right Dock'}
+          className="w-8 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated transition-colors shrink-0"
         >
-          {expanded ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+          {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
         </button>
       </div>
 
-      {/* Instrument Tabs */}
-      <div className="grid grid-cols-2 border-b border-outline bg-surface">
-        <button
-          type="button"
-          onClick={() => setActiveTab('analyzer')}
-          className={`py-2 font-mono text-mono-sm uppercase tracking-wider border-r border-outline transition-colors ${
-            activeTab === 'analyzer'
-              ? 'bg-surface-container text-accent font-semibold'
-              : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
-          }`}
-        >
-          8-CH ANALYZER
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('converter')}
-          className={`py-2 font-mono text-mono-sm uppercase tracking-wider transition-colors ${
-            activeTab === 'converter'
-              ? 'bg-surface-container text-accent font-semibold'
-              : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
-          }`}
-        >
-          LOGIC CONV / KMAP
-        </button>
-      </div>
-
-      {activeTab === 'analyzer' ? <LogicAnalyzer /> : <LogicConverter />}
+      {rightDockTab === 'converter' ? <LogicConverter /> : <AgentMenu />}
     </aside>
   );
 }

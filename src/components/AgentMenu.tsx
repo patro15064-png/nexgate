@@ -11,7 +11,6 @@ import {
   Square,
   Terminal,
   Trash2,
-  X,
 } from 'lucide-react';
 import {
   buildCircuitContextPrompt,
@@ -50,8 +49,6 @@ interface ConversationEntry {
 }
 
 export function AgentMenu() {
-  const agentMenuOpen = useCircuitStore((s) => s.agentMenuOpen);
-  const setAgentMenuOpen = useCircuitStore((s) => s.setAgentMenuOpen);
   const nodes = useCircuitStore((s) => s.nodes);
   const wires = useCircuitStore((s) => s.wires);
   const requirePower = useCircuitStore((s) => s.requirePower);
@@ -126,21 +123,6 @@ export function AgentMenu() {
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: 'auto' });
   }, [messages.length, busy]);
-
-  // Global Esc to close when open
-  useEffect(() => {
-    if (!agentMenuOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setAgentMenuOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [agentMenuOpen, setAgentMenuOpen]);
-
-  if (!agentMenuOpen) return null;
 
   const handleConnectKey = () => {
     setKeyError(null);
@@ -296,112 +278,99 @@ export function AgentMenu() {
 
   return (
     <div
-      role="dialog"
       aria-label="OpenCode BYOK AI Circuit Agent"
-      className="fixed inset-x-0 top-14 z-40 mx-auto w-[min(780px,calc(100vw-24px))] max-h-[calc(100vh-76px)] bg-surface-container border border-outline-strong rounded-sm flex flex-col overflow-hidden"
+      className="flex-1 flex flex-col min-h-0 overflow-hidden bg-surface-container"
     >
-      {/* Top OpenCode-style Header */}
-      <div className="px-3 py-2 border-b border-outline bg-surface flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+      {/* Top OpenCode-style Status Header */}
+      <div className="px-2.5 py-2 border-b border-outline bg-surface flex items-center justify-between gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0">
           <Terminal className="w-3.5 h-3.5 text-accent shrink-0" />
-          <span className="font-mono text-mono-sm text-on-surface uppercase tracking-wider truncate">
-            NEXGATE // OPENCODE AGENT
-          </span>
           {isKeyConnected ? (
-            <span className="font-mono text-[10px] px-1.5 py-0.5 bg-surface-elevated border border-primary rounded-sm text-accent uppercase whitespace-nowrap">
+            <span className="font-mono text-[10px] px-1.5 py-0.5 bg-surface-elevated border border-primary rounded-sm text-accent uppercase truncate">
               {getProviderMeta(provider).label} • {maskedPreview} ({storageMode === 'local' ? 'LOCAL' : 'SESSION'})
             </span>
           ) : (
-            <span className="font-mono text-[10px] px-1.5 py-0.5 bg-surface-container border border-outline rounded-sm text-amber-400 uppercase whitespace-nowrap">
+            <span className="font-mono text-[10px] px-1.5 py-0.5 bg-surface-container border border-outline rounded-sm text-amber-400 uppercase truncate">
               LOCKED — BYOK REQUIRED
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          {isKeyConnected && (
-            <>
-              <button
-                type="button"
-                onClick={() => setShowKeySetup((prev) => !prev)}
-                className="inline-flex items-center gap-1 px-2 py-1 bg-surface-container border border-outline rounded-sm font-mono text-[10px] text-on-surface-variant hover:text-on-surface hover:border-primary transition-colors"
-              >
-                <KeyRound className="w-3 h-3" />
-                <span>{showKeySetup ? 'AGENT' : 'KEY SETTINGS'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleDisconnectKey}
-                title="Disconnect & Wipe API Key Immediately"
-                className="inline-flex items-center gap-1 px-2 py-1 bg-surface-container border border-outline rounded-sm font-mono text-[10px] text-amber-400 hover:border-amber-400 transition-colors"
-              >
-                <Trash2 className="w-3 h-3" />
-                <span>DISCONNECT KEY</span>
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => setAgentMenuOpen(false)}
-            title="Close Agent Menu (Esc)"
-            className="inline-flex items-center justify-center w-6 h-6 bg-surface-container border border-outline rounded-sm text-on-surface-variant hover:text-on-surface hover:border-primary transition-colors"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        {isKeyConnected && (
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowKeySetup((prev) => !prev)}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-surface-container border border-outline rounded-sm font-mono text-[9px] text-on-surface-variant hover:text-on-surface hover:border-primary transition-colors"
+              title="Key Settings"
+            >
+              <KeyRound className="w-2.5 h-2.5" />
+              <span>{showKeySetup ? 'CHAT' : 'KEY SETTINGS'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDisconnectKey}
+              title="Disconnect & Wipe API Key Immediately"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-surface-container border border-outline rounded-sm font-mono text-[9px] text-amber-400 hover:border-amber-400 transition-colors"
+            >
+              <Trash2 className="w-2.5 h-2.5" />
+              <span>DISCONNECT KEY</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Diagnostic Telemetry Strip */}
-      <div className="px-3 py-1.5 border-b border-outline bg-surface-container flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums shrink-0 overflow-x-auto">
-        <div className="flex items-center gap-2 text-on-surface-variant whitespace-nowrap">
+      <div className="px-2.5 py-1 border-b border-outline bg-surface-container flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums shrink-0 overflow-x-auto">
+        <div className="flex items-center gap-1.5 text-on-surface-variant whitespace-nowrap">
           <span>
-            NETLIST: {diagnostics.nodeCount} NODES / {diagnostics.wireCount} WIRES
+            {diagnostics.nodeCount} nodes • {diagnostics.wireCount} wires
           </span>
           <span className="text-outline-strong">|</span>
-          <span>MODEL: {modelsByProvider[provider]}</span>
+          <span className="truncate max-w-[120px]">{modelsByProvider[provider]}</span>
         </div>
-        <div className="flex items-center gap-2 whitespace-nowrap">
+        <div className="flex items-center gap-1.5 whitespace-nowrap">
           {diagnostics.oscillationDetected && (
             <span className="text-amber-400 flex items-center gap-1">
-              <AlertTriangle className="w-3 h-3" /> OSCILLATION
+              <AlertTriangle className="w-3 h-3" /> OSC
             </span>
           )}
           {diagnostics.unpoweredIcLabels.length > 0 && (
             <span className="text-amber-400">
-              {diagnostics.unpoweredIcLabels.length} UNPOWERED DIP
+              {diagnostics.unpoweredIcLabels.length} UNPOWERED
             </span>
           )}
           {diagnostics.floatingInputs.length > 0 ? (
             <span className="text-on-surface-variant">
-              {diagnostics.floatingInputs.length} FLOATING IN
+              {diagnostics.floatingInputs.length} FLOAT
             </span>
           ) : (
-            <span className="text-accent">INPUTS TERMINATED</span>
+            <span className="text-accent">TERMINATED</span>
           )}
         </div>
       </div>
 
-      {/* Main Content: Either BYOK Key Gate OR Interactive OpenCode Session */}
+      {/* Main Content: Either BYOK Key Gate OR Interactive OpenCode Chat Session */}
       {gateActive ? (
-        <div className="p-4 flex flex-col gap-3 overflow-y-auto">
-          <div className="p-3 bg-surface border border-outline rounded-sm flex items-start gap-2.5">
-            <Lock className="w-4 h-4 text-accent shrink-0 mt-0.5" />
+        <div className="flex-1 p-3 flex flex-col gap-3 overflow-y-auto">
+          <div className="p-2.5 bg-surface border border-outline rounded-sm flex items-start gap-2">
+            <Lock className="w-3.5 h-3.5 text-accent shrink-0 mt-0.5" />
             <div>
-              <h2 className="font-display text-title-sm text-on-surface">
+              <h2 className="font-display text-body-sm font-semibold text-on-surface">
                 Connect Your Own AI Provider Key (BYOK)
               </h2>
-              <p className="text-body-sm text-on-surface-variant mt-0.5">
-                AI schematic synthesis, debugging, and optimization unlock strictly with your own API key. All requests run directly from your browser over HTTPS and all schematic edits require explicit Apply confirmation.
+              <p className="text-[12px] text-on-surface-variant mt-0.5 leading-snug">
+                AI schematic synthesis, debugging, and optimization unlock strictly with your own API key. Requests run directly over HTTPS and edits wait for your Apply confirmation.
               </p>
             </div>
           </div>
 
           {/* Provider Selection */}
           <div>
-            <label className="block font-mono text-mono-sm text-on-surface-variant uppercase mb-1.5">
+            <label className="block font-mono text-[10px] text-on-surface-variant uppercase mb-1.5">
               1. Select AI Provider
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
               {SUPPORTED_AI_PROVIDERS.map((p) => {
                 const selected = provider === p.id;
                 const pHasKey = (() => {
@@ -423,14 +392,14 @@ export function AgentMenu() {
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="font-mono text-mono-sm font-semibold">{p.label}</span>
+                      <span className="font-mono text-[11px] font-semibold">{p.label}</span>
                       {pHasKey && (
                         <span className="font-mono text-[9px] text-accent border border-primary px-1 rounded-sm">
                           SET
                         </span>
                       )}
                     </div>
-                    <div className="font-mono text-[10px] text-on-surface-variant truncate mt-0.5">
+                    <div className="font-mono text-[9px] text-on-surface-variant truncate mt-0.5">
                       {p.endpointHint}
                     </div>
                   </button>
@@ -440,11 +409,11 @@ export function AgentMenu() {
           </div>
 
           {/* Model + Masked Key Fields */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="flex flex-col gap-2.5">
             <div>
               <label
                 htmlFor="agent-model-input"
-                className="block font-mono text-mono-sm text-on-surface-variant uppercase mb-1"
+                className="block font-mono text-[10px] text-on-surface-variant uppercase mb-1"
               >
                 2. Model ID
               </label>
@@ -459,14 +428,14 @@ export function AgentMenu() {
                   }))
                 }
                 spellCheck={false}
-                className="w-full px-2.5 py-1.5 bg-surface border border-outline rounded-sm font-mono text-mono-md text-on-surface focus:outline-none focus:border-primary"
+                className="w-full px-2 py-1.5 bg-surface border border-outline rounded-sm font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary"
               />
             </div>
 
             <div>
               <label
                 htmlFor="agent-key-input"
-                className="block font-mono text-mono-sm text-on-surface-variant uppercase mb-1"
+                className="block font-mono text-[10px] text-on-surface-variant uppercase mb-1"
               >
                 3. {getProviderMeta(provider).label} API Key
               </label>
@@ -484,87 +453,86 @@ export function AgentMenu() {
                   }}
                   placeholder={
                     isKeyConnected
-                      ? `Connected (${maskedPreview}) — paste new key to replace`
+                      ? `Connected (${maskedPreview}) — paste new key`
                       : 'Paste secret API key...'
                   }
                   autoComplete="off"
                   spellCheck={false}
-                  className="flex-1 px-2.5 py-1.5 bg-surface border border-outline rounded-sm font-mono text-mono-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary"
+                  className="flex-1 min-w-0 px-2 py-1.5 bg-surface border border-outline rounded-sm font-mono text-mono-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary"
                 />
                 <button
                   type="button"
                   onClick={() => setShowRawKey((v) => !v)}
                   title={showRawKey ? 'Mask Key' : 'Reveal Key Temporarily'}
-                  className="px-2 py-1.5 bg-surface border border-outline rounded-sm text-on-surface-variant hover:text-on-surface"
+                  className="px-2 py-1.5 bg-surface border border-outline rounded-sm text-on-surface-variant hover:text-on-surface shrink-0"
                 >
-                  {showRawKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showRawKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 </button>
               </div>
             </div>
           </div>
 
           {/* Ephemeral Session vs Opt-In LocalStorage */}
-          <label className="flex items-start gap-2 p-2.5 bg-surface border border-outline rounded-sm cursor-pointer">
+          <label className="flex items-start gap-2 p-2 bg-surface border border-outline rounded-sm cursor-pointer">
             <input
               type="checkbox"
               checked={persistLocalOptIn}
               onChange={(e) => setPersistLocalOptIn(e.target.checked)}
               className="mt-0.5 accent-[#A78BFA]"
             />
-            <span className="text-body-sm text-on-surface-variant">
+            <span className="text-[11px] text-on-surface-variant leading-snug">
               <strong className="text-on-surface font-medium">
                 Remember key in localStorage (opt-in)
               </strong>{' '}
-              — Unchecked by default: your key lives strictly in{' '}
-              <code className="font-mono text-accent">sessionStorage</code> and is wiped automatically when this browser tab closes.
+              — Unchecked by default: key stays in{' '}
+              <code className="font-mono text-accent">sessionStorage</code> and clears on tab close.
             </span>
           </label>
 
           {keyError && (
-            <div className="px-2.5 py-1.5 bg-surface border border-amber-500 rounded-sm font-mono text-mono-sm text-amber-400">
+            <div className="px-2 py-1.5 bg-surface border border-amber-500 rounded-sm font-mono text-[11px] text-amber-400">
               {keyError}
             </div>
           )}
 
           <div className="flex items-center justify-between gap-2 pt-1">
-            <div className="flex items-center gap-1.5 font-mono text-[10px] text-on-surface-variant">
-              <ShieldCheck className="w-3.5 h-3.5 text-accent" />
-              <span>ZERO PROXY SERVER • ZOD SCHEMA TOOL GUARD • DIFF CONFIRMATION</span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {isKeyConnected && (
-                <button
-                  type="button"
-                  onClick={() => setShowKeySetup(false)}
-                  className="px-3 py-1.5 bg-surface border border-outline rounded-sm font-mono text-mono-sm text-on-surface-variant hover:text-on-surface"
-                >
-                  BACK TO AGENT
-                </button>
-              )}
+            {isKeyConnected ? (
               <button
                 type="button"
-                onClick={handleConnectKey}
-                className="px-3.5 py-1.5 bg-primary border border-primary rounded-sm font-mono text-mono-sm text-on-primary font-semibold hover:bg-primary-strong transition-colors"
+                onClick={() => setShowKeySetup(false)}
+                className="px-2.5 py-1.5 bg-surface border border-outline rounded-sm font-mono text-[10px] text-on-surface-variant hover:text-on-surface"
               >
-                CONNECT KEY
+                BACK TO CHAT
               </button>
-            </div>
+            ) : (
+              <span className="inline-flex items-center gap-1 font-mono text-[9px] text-on-surface-variant">
+                <ShieldCheck className="w-3 h-3 text-accent shrink-0" />
+                <span>ZERO PROXY • ZOD GUARD</span>
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={handleConnectKey}
+              className="px-3 py-1.5 bg-primary-strong border border-primary rounded-sm font-mono text-[11px] text-on-surface font-semibold hover:bg-primary hover:text-on-primary transition-colors"
+            >
+              CONNECT KEY
+            </button>
           </div>
         </div>
       ) : (
         <>
-          {/* Conversation & Plan Diff Feed */}
-          <div className="flex-1 min-h-[220px] max-h-[380px] overflow-y-auto p-3 flex flex-col gap-2.5 bg-surface">
+          {/* Scrollable Multi-Turn OpenCode Chat Feed */}
+          <div className="flex-1 min-h-0 overflow-y-auto p-2.5 flex flex-col gap-2 bg-surface">
             {messages.length === 0 ? (
-              <div className="p-3 border border-outline bg-surface-container rounded-sm">
-                <div className="font-mono text-mono-sm text-accent uppercase mb-1">
+              <div className="p-2.5 border border-outline bg-surface-container rounded-sm">
+                <div className="font-mono text-[10px] text-accent uppercase mb-1">
                   READY — SELECT A SLASH COMMAND OR DESCRIBE A CIRCUIT
                 </div>
-                <p className="text-body-sm text-on-surface-variant mb-2">
-                  All proposed node additions, removals, and 74xx DIP wiring pass through strict Zod validation and wait in a Diff Preview before modifying your schematic.
+                <p className="text-[12px] text-on-surface-variant mb-2 leading-snug">
+                  Proposed gates, 74xx ICs, and wires pass strict Zod validation and appear in an inline Diff Preview before mutating your schematic.
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <div className="flex flex-col gap-1.5">
                   {AGENT_SLASH_COMMANDS.map((item) => (
                     <button
                       key={item.command}
@@ -572,10 +540,10 @@ export function AgentMenu() {
                       onClick={() => handleSelectSlashCommand(item.template)}
                       className="p-2 text-left bg-surface border border-outline rounded-sm hover:border-primary hover:bg-surface-elevated transition-colors"
                     >
-                      <div className="font-mono text-mono-sm text-accent font-semibold">
+                      <div className="font-mono text-[11px] text-accent font-semibold">
                         {item.command}
                       </div>
-                      <div className="text-[12px] text-on-surface-variant mt-0.5">
+                      <div className="text-[11px] text-on-surface-variant mt-0.5 leading-snug">
                         {item.description}
                       </div>
                     </button>
@@ -588,17 +556,17 @@ export function AgentMenu() {
                   return (
                     <div
                       key={entry.id}
-                      className="self-end max-w-[90%] px-3 py-2 bg-surface-elevated border border-outline-strong rounded-sm"
+                      className="self-end max-w-[92%] px-2.5 py-2 bg-surface-elevated border border-outline-strong rounded-sm"
                     >
-                      <div className="flex items-center justify-between gap-3 mb-1">
-                        <span className="font-mono text-[10px] text-accent uppercase">
+                      <div className="flex items-center justify-between gap-2 mb-0.5">
+                        <span className="font-mono text-[9px] text-accent uppercase">
                           YOU {entry.command ? `• ${entry.command}` : ''}
                         </span>
-                        <span className="font-mono text-[10px] text-on-surface-variant tabular-nums">
+                        <span className="font-mono text-[9px] text-on-surface-variant tabular-nums">
                           {entry.createdAt}
                         </span>
                       </div>
-                      <p className="font-mono text-[12px] text-on-surface whitespace-pre-wrap break-words">
+                      <p className="font-mono text-[11px] text-on-surface whitespace-pre-wrap break-words">
                         {entry.text}
                       </p>
                     </div>
@@ -609,12 +577,12 @@ export function AgentMenu() {
                   return (
                     <div
                       key={entry.id}
-                      className="px-3 py-2 bg-surface-container border border-amber-500 rounded-sm"
+                      className="px-2.5 py-2 bg-surface-container border border-amber-500 rounded-sm"
                     >
-                      <div className="font-mono text-[10px] text-amber-400 uppercase mb-1">
+                      <div className="font-mono text-[9px] text-amber-400 uppercase mb-0.5">
                         AGENT REJECTED / REQUEST ERROR
                       </div>
-                      <p className="font-mono text-[12px] text-amber-300 whitespace-pre-wrap break-words">
+                      <p className="font-mono text-[11px] text-amber-300 whitespace-pre-wrap break-words">
                         {entry.text}
                       </p>
                     </div>
@@ -625,66 +593,71 @@ export function AgentMenu() {
                 return (
                   <div
                     key={entry.id}
-                    className="px-3 py-2.5 bg-surface-container border border-outline rounded-sm flex flex-col gap-2"
+                    className="px-2.5 py-2 bg-surface-container border border-outline rounded-sm flex flex-col gap-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] text-accent uppercase">
-                        AGENT {entry.command ? `• ${entry.command}` : ''} — {plan?.summary}
+                      <span className="font-mono text-[9px] text-accent uppercase truncate">
+                        AGENT {entry.command ? `• ${entry.command}` : ''}
                       </span>
-                      <span className="font-mono text-[10px] text-on-surface-variant tabular-nums">
+                      <span className="font-mono text-[9px] text-on-surface-variant tabular-nums shrink-0">
                         {entry.createdAt}
                       </span>
                     </div>
 
-                    <p className="text-body-sm text-on-surface whitespace-pre-wrap break-words">
+                    {plan?.summary && (
+                      <div className="font-mono text-[10px] text-on-surface font-semibold">
+                        {plan.summary}
+                      </div>
+                    )}
+
+                    <p className="text-[12px] text-on-surface-variant whitespace-pre-wrap break-words leading-snug">
                       {entry.text}
                     </p>
 
                     {plan && plan.hasMutations && (
-                      <div className="p-2.5 bg-surface border border-outline-strong rounded-sm flex flex-col gap-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline pb-1.5">
-                          <span className="font-mono text-[10px] text-accent uppercase font-semibold">
-                            PLAN & DIFF PREVIEW (ZOD VALIDATED)
+                      <div className="p-2 bg-surface border border-outline-strong rounded-sm flex flex-col gap-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-1 border-b border-outline pb-1">
+                          <span className="font-mono text-[9px] text-accent uppercase font-semibold">
+                            PLAN DIFF PREVIEW
                           </span>
-                          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] tabular-nums">
+                          <div className="flex flex-wrap items-center gap-1 font-mono text-[9px] tabular-nums">
                             {plan.diff.clearedExisting && (
-                              <span className="px-1.5 py-0.5 border border-amber-500 text-amber-400 rounded-sm">
-                                CLEAR CANVAS
+                              <span className="px-1 py-0.5 border border-amber-500 text-amber-400 rounded-sm">
+                                CLEAR
                               </span>
                             )}
                             {plan.diff.addedNodes.length > 0 && (
-                              <span className="px-1.5 py-0.5 border border-primary text-accent rounded-sm">
-                                +{plan.diff.addedNodes.length} NODES
+                              <span className="px-1 py-0.5 border border-primary text-accent rounded-sm">
+                                +{plan.diff.addedNodes.length}N
                               </span>
                             )}
                             {plan.diff.addedWires.length > 0 && (
-                              <span className="px-1.5 py-0.5 border border-primary text-accent rounded-sm">
-                                +{plan.diff.addedWires.length} WIRES
+                              <span className="px-1 py-0.5 border border-primary text-accent rounded-sm">
+                                +{plan.diff.addedWires.length}W
                               </span>
                             )}
                             {plan.diff.removedNodes.length > 0 && (
-                              <span className="px-1.5 py-0.5 border border-amber-500 text-amber-400 rounded-sm">
-                                -{plan.diff.removedNodes.length} NODES
+                              <span className="px-1 py-0.5 border border-amber-500 text-amber-400 rounded-sm">
+                                -{plan.diff.removedNodes.length}N
                               </span>
                             )}
                             {plan.diff.removedWires.length > 0 && (
-                              <span className="px-1.5 py-0.5 border border-amber-500 text-amber-400 rounded-sm">
-                                -{plan.diff.removedWires.length} WIRES
+                              <span className="px-1 py-0.5 border border-amber-500 text-amber-400 rounded-sm">
+                                -{plan.diff.removedWires.length}W
                               </span>
                             )}
                           </div>
                         </div>
 
-                        {/* Diff Lines */}
-                        <div className="max-h-32 overflow-y-auto font-mono text-[11px] flex flex-col gap-0.5 tabular-nums">
+                        <div className="max-h-28 overflow-y-auto font-mono text-[10px] flex flex-col gap-0.5 tabular-nums">
                           {plan.diff.addedNodes.map((n) => (
                             <div key={n.id} className="text-accent">
-                              + NODE [{n.type}] {n.label} @ ({n.x}, {n.y})
+                              + {n.type} {n.label} @ ({n.x},{n.y})
                             </div>
                           ))}
                           {plan.diff.removedNodes.map((n) => (
                             <div key={`rm_${n.id}`} className="text-amber-400">
-                              - NODE [{n.type}] {n.label}
+                              - {n.type} {n.label}
                             </div>
                           ))}
                           {plan.diff.addedWires.map((w) => {
@@ -692,48 +665,47 @@ export function AgentMenu() {
                             const dst = plan.nextNodes.find((n) => n.id === w.toNodeId);
                             return (
                               <div key={w.id} className="text-on-surface">
-                                + WIRE {src?.label ?? w.fromNodeId}.{w.fromPinId} -&gt;{' '}
+                                + {src?.label ?? w.fromNodeId}.{w.fromPinId} -&gt;{' '}
                                 {dst?.label ?? w.toNodeId}.{w.toPinId}
                               </div>
                             );
                           })}
                           {plan.diff.updatedSwitches.map((sw) => (
                             <div key={`sw_${sw.nodeId}`} className="text-sky-400">
-                              ~ SWITCH {sw.label} = {sw.value}
+                              ~ {sw.label} = {sw.value}
                             </div>
                           ))}
                         </div>
 
-                        {/* Explicit Apply / Reject Controls */}
-                        <div className="flex items-center justify-end gap-2 pt-1 border-t border-outline">
+                        <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-outline">
                           {entry.proposalState === 'pending' ? (
                             <>
                               <button
                                 type="button"
                                 onClick={() => handleRejectPlan(entry.id)}
-                                className="px-2.5 py-1 bg-surface-container border border-outline rounded-sm font-mono text-mono-sm text-on-surface-variant hover:text-on-surface hover:border-amber-400 transition-colors"
+                                className="px-2 py-1 bg-surface-container border border-outline rounded-sm font-mono text-[10px] text-on-surface-variant hover:text-on-surface hover:border-amber-400 transition-colors"
                               >
                                 REJECT
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleApplyPlan(entry.id)}
-                                className="inline-flex items-center gap-1 px-3 py-1 bg-primary border border-primary rounded-sm font-mono text-mono-sm text-on-primary font-semibold hover:bg-primary-strong transition-colors"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-primary-strong border border-primary rounded-sm font-mono text-[10px] text-on-surface font-semibold hover:bg-primary hover:text-on-primary transition-colors"
                               >
                                 <Check className="w-3 h-3" />
-                                <span>APPLY CHANGES</span>
+                                <span>APPLY DIFF</span>
                               </button>
                             </>
                           ) : (
                             <span
-                              className={`font-mono text-[10px] uppercase px-2 py-0.5 border rounded-sm ${
+                              className={`font-mono text-[9px] uppercase px-1.5 py-0.5 border rounded-sm ${
                                 entry.proposalState === 'applied'
                                   ? 'border-primary text-accent'
                                   : 'border-outline text-on-surface-variant'
                               }`}
                             >
                               {entry.proposalState === 'applied'
-                                ? 'APPLIED TO CANVAS (CTRL+Z TO UNDO)'
+                                ? 'APPLIED (CTRL+Z TO UNDO)'
                                 : 'REJECTED'}
                             </span>
                           )}
@@ -747,10 +719,10 @@ export function AgentMenu() {
             <div ref={feedEndRef} />
           </div>
 
-          {/* Slash Command Bar + Prompt Composer */}
-          <div className="p-2.5 border-t border-outline bg-surface-container relative shrink-0">
+          {/* Slash Command Chips + Multi-Line Prompt Composer */}
+          <div className="p-2 border-t border-outline bg-surface-container relative shrink-0">
             {matchingSlashSuggestions.length > 0 && (
-              <div className="absolute left-2.5 right-2.5 bottom-full mb-1 bg-surface border border-primary rounded-sm p-1 flex flex-col gap-0.5 z-10">
+              <div className="absolute left-2 right-2 bottom-full mb-1 bg-surface border border-primary rounded-sm p-1 flex flex-col gap-0.5 z-10">
                 {matchingSlashSuggestions.map((cmd) => (
                   <button
                     key={cmd.command}
@@ -758,10 +730,10 @@ export function AgentMenu() {
                     onClick={() => handleSelectSlashCommand(cmd.template)}
                     className="flex items-center justify-between gap-2 px-2 py-1 text-left hover:bg-surface-elevated rounded-sm"
                   >
-                    <span className="font-mono text-mono-sm text-accent font-semibold">
+                    <span className="font-mono text-[11px] text-accent font-semibold">
                       {cmd.command}
                     </span>
-                    <span className="font-mono text-[11px] text-on-surface-variant truncate">
+                    <span className="font-mono text-[10px] text-on-surface-variant truncate">
                       {cmd.description}
                     </span>
                   </button>
@@ -775,14 +747,14 @@ export function AgentMenu() {
                   key={cmd.command}
                   type="button"
                   onClick={() => handleSelectSlashCommand(cmd.template)}
-                  className="px-2 py-0.5 bg-surface border border-outline rounded-sm font-mono text-[10px] text-on-surface-variant hover:text-accent hover:border-primary transition-colors"
+                  className="px-1.5 py-0.5 bg-surface border border-outline rounded-sm font-mono text-[10px] text-on-surface-variant hover:text-accent hover:border-primary transition-colors"
                 >
                   {cmd.command}
                 </button>
               ))}
             </div>
 
-            <div className="flex items-stretch gap-2">
+            <div className="flex flex-col gap-1.5">
               <textarea
                 rows={2}
                 value={promptInput}
@@ -798,30 +770,35 @@ export function AgentMenu() {
                     void handleSubmitPrompt();
                   }
                 }}
-                placeholder="Type /build, /debug, /explain, /optimize or describe your schematic..."
-                className="flex-1 px-2.5 py-1.5 bg-surface border border-outline rounded-sm font-mono text-mono-md text-on-surface placeholder:text-on-surface-variant resize-none focus:outline-none focus:border-primary"
+                placeholder="Type /build, /debug, /explain, /optimize or describe your circuit..."
+                className="w-full px-2 py-1.5 bg-surface border border-outline rounded-sm font-mono text-[11px] text-on-surface placeholder:text-on-surface-variant resize-none focus:outline-none focus:border-primary"
               />
 
-              {busy ? (
-                <button
-                  type="button"
-                  onClick={handleCancelRequest}
-                  className="px-3 bg-surface border border-amber-500 rounded-sm font-mono text-mono-sm text-amber-400 hover:bg-surface-elevated inline-flex items-center gap-1.5 shrink-0"
-                >
-                  <Square className="w-3 h-3" />
-                  <span>ABORT</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void handleSubmitPrompt()}
-                  disabled={!promptInput.trim()}
-                  className="px-3.5 bg-primary border border-primary rounded-sm font-mono text-mono-sm text-on-primary font-semibold hover:bg-primary-strong disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1.5 shrink-0 transition-colors"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  <span>RUN</span>
-                </button>
-              )}
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[9px] text-on-surface-variant">
+                  Enter: send • Shift+Enter: newline
+                </span>
+                {busy ? (
+                  <button
+                    type="button"
+                    onClick={handleCancelRequest}
+                    className="px-2.5 py-1 bg-surface border border-amber-500 rounded-sm font-mono text-[10px] text-amber-400 hover:bg-surface-elevated inline-flex items-center gap-1 shrink-0"
+                  >
+                    <Square className="w-2.5 h-2.5" />
+                    <span>ABORT</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleSubmitPrompt()}
+                    disabled={!promptInput.trim()}
+                    className="px-3 py-1 bg-primary-strong border border-primary rounded-sm font-mono text-[10px] text-on-surface font-semibold hover:bg-primary hover:text-on-primary disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 shrink-0 transition-colors"
+                  >
+                    <Play className="w-2.5 h-2.5" />
+                    <span>SEND</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </>

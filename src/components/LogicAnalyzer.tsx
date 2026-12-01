@@ -5,7 +5,7 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
-import { Pause, Play, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Pause, Play, Trash2 } from 'lucide-react';
 import { useCircuitStore } from '../store/useCircuitStore';
 import type { CircuitNode, LogicValue } from '../types/circuit';
 
@@ -91,6 +91,8 @@ function readNodeSignalValue(node: CircuitNode | undefined, pinId: string): Logi
 export function LogicAnalyzer() {
   const nodes = useCircuitStore((s) => s.nodes);
   const simulationStatus = useCircuitStore((s) => s.simulationStatus);
+  const bottomAnalyzerOpen = useCircuitStore((s) => s.bottomAnalyzerOpen);
+  const setBottomAnalyzerOpen = useCircuitStore((s) => s.setBottomAnalyzerOpen);
 
   const [paused, setPaused] = useState(false);
   const [windowMs, setWindowMs] = useState(4000); // visible time window in ms
@@ -373,10 +375,76 @@ export function LogicAnalyzer() {
   }, [nodes, windowMs, paused]);
 
   return (
-    <div className="flex-1 flex flex-col min-h-0">
-      {/* Controls Bar */}
-      <div className="p-2.5 border-b border-outline bg-surface flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
+    <section
+      aria-label="8-Channel Logic Analyzer"
+      className={`${
+        bottomAnalyzerOpen ? 'h-[156px]' : 'h-7'
+      } border-t border-outline bg-surface-container flex flex-col shrink-0`}
+    >
+      {/* Compact Horizontal Oscilloscope Header */}
+      <div className="h-7 px-2.5 border-b border-outline bg-surface flex items-center justify-between gap-2 shrink-0 overflow-x-auto">
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setBottomAnalyzerOpen(!bottomAnalyzerOpen)}
+            title={bottomAnalyzerOpen ? 'Collapse Logic Analyzer' : 'Expand Logic Analyzer'}
+            aria-expanded={bottomAnalyzerOpen}
+            className="inline-flex items-center gap-1 font-mono text-[10px] text-accent uppercase tracking-wider hover:text-on-surface transition-colors"
+          >
+            {bottomAnalyzerOpen ? (
+              <ChevronDown className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronUp className="w-3.5 h-3.5" />
+            )}
+            <span>8-CH LOGIC ANALYZER</span>
+          </button>
+
+          <span className="font-mono text-[10px] text-on-surface-variant tabular-nums">
+            {availableSignals.length === 0
+              ? 'NO SIGNALS'
+              : `${availableSignals.length} SIG • 60FPS`}
+          </span>
+
+          {hoverInfo && bottomAnalyzerOpen && (
+            <span className="px-1.5 py-0.5 bg-surface-container border border-outline-strong rounded-sm font-mono text-[10px] text-accent tabular-nums">
+              T={hoverInfo.timeMs}ms
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {paused && maxHistorySpan > 0 && bottomAnalyzerOpen && (
+            <div className="flex items-center gap-1.5 font-mono text-[10px] text-on-surface-variant tabular-nums">
+              <label htmlFor="la-scroll">SCROLL -{Math.round(scrollOffsetMs)}ms</label>
+              <input
+                id="la-scroll"
+                type="range"
+                min={0}
+                max={maxHistorySpan}
+                step={50}
+                value={scrollOffsetMs}
+                onChange={(e) => setScrollOffsetMs(Number(e.target.value))}
+                className="w-20 accent-[#A78BFA] cursor-pointer"
+              />
+            </div>
+          )}
+
+          {bottomAnalyzerOpen && (
+            <div className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] text-on-surface-variant tabular-nums">
+              <label htmlFor="la-timescale">WINDOW {(windowMs / 1000).toFixed(1)}s</label>
+              <input
+                id="la-timescale"
+                type="range"
+                min={500}
+                max={10000}
+                step={500}
+                value={windowMs}
+                onChange={(e) => setWindowMs(Number(e.target.value))}
+                className="w-20 accent-[#A78BFA] cursor-pointer"
+              />
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => {
@@ -384,121 +452,82 @@ export function LogicAnalyzer() {
               setPaused(next);
               if (!next) setScrollOffsetMs(0);
             }}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 border rounded-sm font-mono text-mono-sm uppercase transition-colors ${
+            className={`inline-flex items-center gap-1 px-2 py-0.5 border rounded-sm font-mono text-[10px] uppercase transition-colors ${
               paused
                 ? 'bg-surface-elevated border-primary text-accent'
                 : 'bg-primary text-on-primary border-primary font-semibold'
             }`}
           >
-            {paused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+            {paused ? <Play className="w-2.5 h-2.5" /> : <Pause className="w-2.5 h-2.5" />}
             <span>{paused ? 'RESUME' : 'CAPTURING'}</span>
           </button>
 
           <button
             type="button"
             onClick={handleClear}
-            className="inline-flex items-center gap-1 px-2 py-1 bg-surface-container border border-outline rounded-sm font-mono text-mono-sm text-on-surface-variant hover:text-on-surface hover:border-outline-strong transition-colors"
+            title="Clear waveform buffer"
+            className="inline-flex items-center gap-1 px-2 py-0.5 bg-surface-container border border-outline rounded-sm font-mono text-[10px] text-on-surface-variant hover:text-on-surface hover:border-outline-strong transition-colors"
           >
-            <Trash2 className="w-3 h-3" />
+            <Trash2 className="w-2.5 h-2.5" />
             <span>CLEAR</span>
           </button>
         </div>
-
-        <div className="flex items-center justify-between gap-2 font-mono text-mono-sm text-on-surface-variant tabular-nums">
-          <label htmlFor="la-timescale">WINDOW {(windowMs / 1000).toFixed(1)}s</label>
-          <input
-            id="la-timescale"
-            type="range"
-            min={500}
-            max={10000}
-            step={500}
-            value={windowMs}
-            onChange={(e) => setWindowMs(Number(e.target.value))}
-            className="w-28 accent-[#A78BFA] cursor-pointer"
-          />
-        </div>
-
-        {paused && maxHistorySpan > 0 && (
-          <div className="flex items-center justify-between gap-2 font-mono text-mono-sm text-on-surface-variant tabular-nums">
-            <label htmlFor="la-scroll">SCROLL -{Math.round(scrollOffsetMs)}ms</label>
-            <input
-              id="la-scroll"
-              type="range"
-              min={0}
-              max={maxHistorySpan}
-              step={50}
-              value={scrollOffsetMs}
-              onChange={(e) => setScrollOffsetMs(Number(e.target.value))}
-              className="w-28 accent-[#A78BFA] cursor-pointer"
-            />
-          </div>
-        )}
       </div>
 
-      {/* 8-Channel Selector + Live 60fps Canvas */}
-      <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* Left Channel Column */}
-        <div className="w-28 border-r border-outline bg-surface-container flex flex-col divide-y divide-outline shrink-0">
-          {channelBindings.map((binding, idx) => (
-            <div
-              key={idx}
-              className="flex-1 px-1.5 flex flex-col justify-center gap-0.5 min-h-[32px]"
-            >
-              <div className="flex items-center justify-between font-mono text-[10px] leading-none">
-                <span style={{ color: CHANNEL_COLORS[idx] }} className="font-semibold">
+      {/* Expanded Body: Compact CH1-CH8 Source Column + Wide Waveform Canvas */}
+      {bottomAnalyzerOpen && (
+        <div className="flex-1 flex min-h-0 overflow-hidden">
+          <div className="w-44 border-r border-outline bg-surface-container flex flex-col divide-y divide-outline shrink-0">
+            {channelBindings.map((binding, idx) => (
+              <div
+                key={idx}
+                className="flex-1 px-1.5 flex items-center gap-1.5 min-h-0"
+              >
+                <span
+                  style={{ color: CHANNEL_COLORS[idx] }}
+                  className="font-mono text-[9px] font-semibold w-5 shrink-0 leading-none"
+                >
                   CH{idx + 1}
                 </span>
+                <select
+                  aria-label={`Channel ${idx + 1} probe source`}
+                  value={binding ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value || null;
+                    setChannelBindings((prev) => {
+                      const next = [...prev];
+                      next[idx] = val;
+                      return next;
+                    });
+                  }}
+                  className="flex-1 min-w-0 bg-surface border border-outline rounded-sm px-1 py-0 font-mono text-[9px] text-on-surface leading-tight focus:outline-none focus:border-primary"
+                >
+                  <option value="">-- NONE --</option>
+                  {availableSignals.map((sig) => (
+                    <option key={sig.key} value={sig.key}>
+                      {sig.label}
+                    </option>
+                  ))}
+                </select>
                 {hoverInfo && (
-                  <span className="text-on-surface tabular-nums">
+                  <span className="font-mono text-[9px] text-on-surface tabular-nums w-2.5 text-right shrink-0">
                     {hoverInfo.values[idx]}
                   </span>
                 )}
               </div>
-              <select
-                aria-label={`Channel ${idx + 1} probe source`}
-                value={binding ?? ''}
-                onChange={(e) => {
-                  const val = e.target.value || null;
-                  setChannelBindings((prev) => {
-                    const next = [...prev];
-                    next[idx] = val;
-                    return next;
-                  });
-                }}
-                className="w-full bg-surface border border-outline rounded-sm px-1 py-0.5 font-mono text-[10px] text-on-surface focus:outline-none focus:border-primary"
-              >
-                <option value="">-- NONE --</option>
-                {availableSignals.map((sig) => (
-                  <option key={sig.key} value={sig.key}>
-                    {sig.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
 
-        {/* Right Waveform Canvas */}
-        <div className="relative flex-1 min-w-0 bg-canvas">
-          <canvas
-            ref={canvasRef}
-            onMouseMove={handleCanvasMouseMove}
-            onMouseLeave={handleCanvasMouseLeave}
-            className="w-full h-full block cursor-crosshair"
-          />
-          {hoverInfo && (
-            <div className="absolute top-1.5 right-1.5 border border-outline-strong bg-surface-container px-2 py-0.5 rounded-sm font-mono text-[10px] text-accent tabular-nums pointer-events-none">
-              T={hoverInfo.timeMs}ms
-            </div>
-          )}
+          <div className="relative flex-1 min-w-0 bg-canvas">
+            <canvas
+              ref={canvasRef}
+              onMouseMove={handleCanvasMouseMove}
+              onMouseLeave={handleCanvasMouseLeave}
+              className="w-full h-full block cursor-crosshair"
+            />
+          </div>
         </div>
-      </div>
-
-      <div className="px-3 py-1.5 border-t border-outline bg-surface font-mono text-[10px] text-on-surface-variant tabular-nums">
-        {availableSignals.length === 0
-          ? 'Place a Clock, Switch, Flip-Flop, or Probe to trace signals.'
-          : `${availableSignals.length} live signals discovered • 60fps waveform scope`}
-      </div>
-    </div>
+      )}
+    </section>
   );
 }

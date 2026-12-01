@@ -5,8 +5,8 @@ import { buildSavedCircuitSnapshot } from '../utils/vaultStorage';
 import { Toolbar } from './Toolbar';
 import { Sidebar } from './Sidebar';
 import { Canvas } from './Canvas';
+import { LogicAnalyzer } from './LogicAnalyzer';
 import { Instruments } from './Instruments';
-import { AgentMenu } from './AgentMenu';
 import { ExportModal } from './ExportModal';
 
 interface WorkspaceProps {
@@ -15,20 +15,25 @@ interface WorkspaceProps {
 
 export function Workspace({ onBackToLanding }: WorkspaceProps) {
   const rightDockOpen = useCircuitStore((s) => s.rightDockOpen);
-  const agentMenuOpen = useCircuitStore((s) => s.agentMenuOpen);
   const exportModalOpen = useCircuitStore((s) => s.exportModalOpen);
-  const setAgentMenuOpen = useCircuitStore((s) => s.setAgentMenuOpen);
+  const setRightDockTab = useCircuitStore((s) => s.setRightDockTab);
+  const setRightDockOpen = useCircuitStore((s) => s.setRightDockOpen);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setAgentMenuOpen(!useCircuitStore.getState().agentMenuOpen);
+        const st = useCircuitStore.getState();
+        if (st.rightDockOpen && st.rightDockTab === 'agent') {
+          setRightDockOpen(false);
+        } else {
+          setRightDockTab('agent');
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setAgentMenuOpen]);
+  }, [setRightDockTab, setRightDockOpen]);
 
   // Origin-checked & Zod-validated postMessage bridge
   useEffect(() => {
@@ -78,9 +83,11 @@ export function Workspace({ onBackToLanding }: WorkspaceProps) {
 
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
         <Sidebar />
-        <Canvas />
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+          <Canvas />
+          <LogicAnalyzer />
+        </div>
         {rightDockOpen && <Instruments />}
-        {agentMenuOpen && <AgentMenu />}
         {exportModalOpen && <ExportModal />}
       </div>
     </div>
