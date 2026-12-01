@@ -19,15 +19,18 @@ Each phase is implemented, verified (`npx tsc --noEmit`, `npm run build`, live b
 - [x] Drag-and-drop placement, rotate (`R`), delete (`Delete`)
 - [x] Orthogonal 90° wire routing with junction dots, electrical net highlighting, and pin hover tooltips
 
-## Phase 2 — Engine, Gates & Saved Vault (`PENDING`)
-- [ ] Propagation loop in `src/engine/simulator.ts` (Run/Pause/Step, multi-state logic, 64-iteration cycle guard & oscillation detection)
-- [ ] Basic gates (`AND`, `OR`, `NOT`, `NAND`, `NOR`, `XOR`, `XNOR` 2/3-input, `VCC`, `GND`)
-- [ ] Key-bound switches (`A–Z`, `Space`), adjustable Hz Clock, Undo/Redo (`Ctrl+Z`/`Ctrl+Y`)
-- [ ] Saved Circuits Vault (IndexedDB/localStorage save, rename, delete, click-to-open + `.nexgate.json` export/import)
+## Phase 2 — Engine, Gates, NI Multisim I/O & Saved Vault (`COMPLETE`)
+- [x] Propagation loop in `src/engine/simulator.ts` (Run/Pause/Step, 4-state `0/1/Z/X`, bus contention & pull-up/down resolution, 64-iteration cycle guard & amber `OSCILLATION DETECTED` badge)
+- [x] Full basic gates (`AND`, `OR`, `NOT`, `NAND`, `NOR`, `XOR`, `XNOR` 2/3-input + 4-input `AND4`/`OR4`/`NAND4`/`NOR4`), `BUFFER`, `TRI_BUF`, `VCC`, `GND`, `PULL_UP`, `PULL_DOWN`
+- [x] Interactive NI Multisim I/O & Indicators: key-bound `SWITCH` (`A–Z`, `Space`), momentary `PUSH_BTN`, 4-bit `DIP_SW4`, adjustable Hz `CLK`, `PROBE`, `LED_BAR4`
+- [x] Undo/Redo (`Ctrl+Z` / `Ctrl+Y`) via Zundo
+- [x] Saved Circuits Vault (IndexedDB/localStorage save, rename, delete, click-to-open + `.nexgate.json` export/import with Zod & prototype-pollution validation)
 
-## Phase 3 — 74xx TTL ICs & Bus (`PENDING`)
-- [ ] `DipIcRenderer.tsx` (DIP-14/16 notch, counter-clockwise pins, optional Require VCC/GND badge)
-- [ ] ICs: `74LS00`, `74LS02`, `74LS04`, `74LS08`, `74LS32`, `74LS73N`, `74LS74`, `74LS47D` + 7-Segment Display, `74LS83`, `74LS138`, `74LS151`, `4x1 MUX`, 4-bit Hex/Dec Display, 4-bit Bus Splitter/Combiner
+## Phase 3 — 74xx TTL ICs, Flip-Flops, Counters & Bus (`PENDING`)
+- [ ] `DipIcRenderer.tsx` (DIP-14/16/20 notch, counter-clockwise pins, optional Require VCC/GND badge)
+- [ ] Discrete Flip-Flops & Latches (`SR_LATCH`, `D_FF`, `JK_FF`, `T_FF` with `PRE`/`CLR`)
+- [ ] Core & NI Multisim 74xx TTL ICs: `74LS00`, `74LS02`, `74LS04`, `74LS08`, `74LS10`, `74LS20`, `74LS32`, `74LS47D`, `74LS48`, `74LS73N`, `74LS74`, `74LS83`, `74LS85`, `74LS86`, `74LS90`, `74LS93`, `74LS138`, `74LS139`, `74LS148`, `74LS151`, `74LS153`, `74LS157`, `74LS161`, `74LS193`, `74LS194`, `74LS245`
+- [ ] Displays, Plexers & Bus: `7-Segment Display`, `4x1 MUX`, `1x4 DEMUX`, `1x8 DEMUX`, `4-bit Hex/Dec Display`, `4-bit Bus Splitter/Combiner`
 
 ## Phase 4 — Virtual Instruments (`PENDING`)
 - [ ] 8-Channel Logic Analyzer (60fps scrolling square waves, CH1–CH8 color probes, pause/scroll, time-scale zoom, hover cursor)

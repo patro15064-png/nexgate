@@ -1,12 +1,62 @@
-import { useState, type DragEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+} from 'react';
+import { Download, FolderOpen, Pencil, Save, Trash2, Upload } from 'lucide-react';
 import { COMPONENT_CATALOG, snapToGrid } from '../data/components';
 import { useCircuitStore } from '../store/useCircuitStore';
+import type { SavedCircuit } from '../types/circuit';
+import {
+  buildSavedCircuitSnapshot,
+  deleteVaultCircuit,
+  downloadCircuitJsonFile,
+  importCircuitJsonFile,
+  listVaultCircuits,
+  renameVaultCircuit,
+  saveVaultCircuit,
+} from '../utils/vaultStorage';
 
 export function Sidebar() {
   const leftDrawerOpen = useCircuitStore((s) => s.leftDrawerOpen);
+  const leftDrawerTab = useCircuitStore((s) => s.leftDrawerTab);
+  const setLeftDrawerTab = useCircuitStore((s) => s.setLeftDrawerTab);
+
   const viewport = useCircuitStore((s) => s.viewport);
+  const activeCircuitId = useCircuitStore((s) => s.activeCircuitId);
+  const activeCreatedAt = useCircuitStore((s) => s.activeCreatedAt);
+  const circuitName = useCircuitStore((s) => s.circuitName);
+  const nodes = useCircuitStore((s) => s.nodes);
+  const wires = useCircuitStore((s) => s.wires);
+
   const addNode = useCircuitStore((s) => s.addNode);
+  const setCircuitName = useCircuitStore((s) => s.setCircuitName);
+  const setActiveCircuitMeta = useCircuitStore((s) => s.setActiveCircuitMeta);
+  const loadCircuit = useCircuitStore((s) => s.loadCircuit);
+
   const [query, setQuery] = useState('');
+  const [vaultItems, setVaultItems] = useState<SavedCircuit[]>([]);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [vaultMessage, setVaultMessage] = useState<{
+    kind: 'info' | 'error';
+    text: string;
+  } | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const refreshVault = async () => {
+    const list = await listVaultCircuits();
+    setVaultItems(list);
+  };
+
+  useEffect(() => {
+    if (leftDrawerTab === 'vault') {
+      void refreshVault();
+    }
+  }, [leftDrawerTab]);
 
   if (!leftDrawerOpen) {
     return null;
@@ -21,6 +71,7 @@ export function Sidebar() {
   );
 
   const gates = filtered.filter((c) => c.category === 'gates');
+  const buffers = filtered.filter((c) => c.category === 'buffers');
   const ioBlocks = filtered.filter((c) => c.category === 'io');
 
   const handleDragStart = (event: DragEvent<HTMLButtonElement>, type: string) => {
@@ -35,95 +86,349 @@ export function Sidebar() {
     addNode(type, centerX, centerY);
   };
 
+  const handleSaveToVault = async () => {
+    const snapshot = buildSavedCircuitSnapshot(
+      circuitName,
+      nodes,
+      wires,
+      activeCircuitId ?? undefined,
+      activeCreatedAt ?? undefined,
+    );
+    await saveVaultCircuit(snapshot);
+    setActiveCircuitMeta(snapshot.id, snapshot.createdAt);
+    setCircuitName(snapshot.name);
+    await refreshVault();
+    setVaultMessage({ kind: 'info', text: `Saved "${snapshot.name}" to Vault.` });
+  };
+
+  const handleExportJson = () => {
+    const snapshot = buildSavedCircuitSnapshot(
+      circuitName,
+      nodes,
+      wires,
+      activeCircuitId ?? undefined,
+      activeCreatedAt ?? undefined,
+    );
+    downloadCircuitJsonFile(snapshot);
+    setVaultMessage({ kind: 'info', text: 'Exported .nexgate.json file.' });
+  };
+
+  const handleImportChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const result = await importCircuitJsonFile(file);
+    if (!result.ok) {
+      setVaultMessage({ kind: 'error', text: result.error });
+      return;
+    }
+
+    await saveVaultCircuit(result.circuit);
+    loadCircuit(result.circuit);
+    await refreshVault();
+    setVaultMessage({
+      kind: 'info',
+      text: `Imported "${result.circuit.name}" cleanly.`,
+    });
+  };
+
+  const handleCommitRename = async (id: string) => {
+    const updated = await renameVaultCircuit(id, renameDraft);
+    setRenamingId(null);
+    if (updated) {
+      if (activeCircuitId === id) {
+        setCircuitName(updated.name);
+      }
+      await refreshVault();
+      setVaultMessage({ kind: 'info', text: `Renamed to "${updated.name}".` });
+    }
+  };
+
+  const handleDeleteVaultItem = async (id: string, name: string) => {
+    await deleteVaultCircuit(id);
+    if (activeCircuitId === id) {
+      setActiveCircuitMeta(null, null);
+    }
+    await refreshVault();
+    setVaultMessage({ kind: 'info', text: `Deleted "${name}".` });
+  };
+
   return (
     <aside
-      aria-label="Component Drawer"
-      className="w-60 border-r border-outline bg-surface-container flex flex-col shrink-0 select-none"
+      aria-label="Component Drawer and Saved Vault"
+      className="w-64 border-r border-outline bg-surface-container flex flex-col shrink-0 select-none"
     >
-      <div className="px-3 py-2.5 border-b border-outline flex items-center justify-between">
-        <span className="font-mono text-mono-sm text-accent uppercase tracking-wider">
+      {/* Top Tabs */}
+      <div className="grid grid-cols-2 border-b border-outline bg-surface">
+        <button
+          type="button"
+          onClick={() => setLeftDrawerTab('components')}
+          className={`py-2.5 font-mono text-mono-sm uppercase tracking-wider border-r border-outline transition-colors ${
+            leftDrawerTab === 'components'
+              ? 'bg-surface-container text-accent font-semibold'
+              : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
+          }`}
+        >
           COMPONENTS
-        </span>
-        <span className="font-mono text-mono-sm text-on-surface-variant">DRAG / CLICK</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setLeftDrawerTab('vault')}
+          className={`py-2.5 font-mono text-mono-sm uppercase tracking-wider transition-colors ${
+            leftDrawerTab === 'vault'
+              ? 'bg-surface-container text-accent font-semibold'
+              : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
+          }`}
+        >
+          SAVED VAULT
+        </button>
       </div>
 
-      <div className="p-2.5 border-b border-outline">
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search gates & I/O..."
-          aria-label="Search components"
-          className="w-full px-2.5 py-1.5 bg-surface border border-outline rounded-sm font-mono text-mono-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary"
-        />
-      </div>
-
-      <div className="flex-1 overflow-y-auto divide-y divide-outline">
-        {/* Logic Gates */}
-        <div>
-          <div className="px-3 py-2 bg-surface font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider">
-            LOGIC GATES ({gates.length})
+      {leftDrawerTab === 'components' ? (
+        <>
+          <div className="p-2.5 border-b border-outline">
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search gates, buffers, I/O..."
+              aria-label="Search components"
+              className="w-full px-2.5 py-1.5 bg-surface border border-outline rounded-sm font-mono text-mono-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary"
+            />
           </div>
-          <div className="divide-y divide-outline">
-            {gates.map((item) => (
+
+          <div className="flex-1 overflow-y-auto divide-y divide-outline">
+            <div>
+              <div className="px-3 py-2 bg-surface font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider">
+                LOGIC GATES ({gates.length})
+              </div>
+              <div className="divide-y divide-outline">
+                {gates.map((item) => (
+                  <button
+                    key={item.type}
+                    type="button"
+                    draggable
+                    onDragStart={(e) => handleDragStart(e, item.type)}
+                    onClick={() => handleQuickPlace(item.type)}
+                    title={item.description}
+                    className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-surface-elevated transition-colors cursor-grab active:cursor-grabbing"
+                  >
+                    <span className="font-mono text-mono-sm text-on-surface">{item.name}</span>
+                    <span className="font-mono text-mono-sm text-accent">{item.shortLabel}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="px-3 py-2 bg-surface font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider">
+                BUFFERS &amp; PULL ({buffers.length})
+              </div>
+              <div className="divide-y divide-outline">
+                {buffers.map((item) => (
+                  <button
+                    key={item.type}
+                    type="button"
+                    draggable
+                    onDragStart={(e) => handleDragStart(e, item.type)}
+                    onClick={() => handleQuickPlace(item.type)}
+                    title={item.description}
+                    className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-surface-elevated transition-colors cursor-grab active:cursor-grabbing"
+                  >
+                    <span className="font-mono text-mono-sm text-on-surface">{item.name}</span>
+                    <span className="font-mono text-mono-sm text-accent">{item.shortLabel}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="px-3 py-2 bg-surface font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider">
+                I/O, CLOCKS &amp; RAILS ({ioBlocks.length})
+              </div>
+              <div className="divide-y divide-outline">
+                {ioBlocks.map((item) => (
+                  <button
+                    key={item.type}
+                    type="button"
+                    draggable
+                    onDragStart={(e) => handleDragStart(e, item.type)}
+                    onClick={() => handleQuickPlace(item.type)}
+                    title={item.description}
+                    className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-surface-elevated transition-colors cursor-grab active:cursor-grabbing"
+                  >
+                    <span className="font-mono text-mono-sm text-on-surface">{item.name}</span>
+                    <span className="font-mono text-mono-sm text-accent">{item.shortLabel}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="px-3 py-2 bg-surface font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider">
+                UPCOMING
+              </div>
+              <div className="px-3 py-2 flex items-center justify-between opacity-60">
+                <span className="font-mono text-mono-sm text-on-surface-variant">
+                  74XX TTL &amp; FLIP-FLOPS
+                </span>
+                <span className="font-mono text-mono-sm text-on-surface-variant">Phase 3</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="px-3 py-2 border-t border-outline font-mono text-mono-sm text-on-surface-variant">
+            Drag/click to place. Click pins to wire.
+          </div>
+        </>
+      ) : (
+        /* SAVED CIRCUITS VAULT TAB */
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="p-2.5 border-b border-outline flex flex-col gap-2">
+            <input
+              type="text"
+              value={circuitName}
+              onChange={(e) => setCircuitName(e.target.value)}
+              maxLength={80}
+              placeholder="Circuit name..."
+              aria-label="Circuit name"
+              className="w-full px-2.5 py-1.5 bg-surface border border-outline rounded-sm font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary"
+            />
+            <button
+              type="button"
+              onClick={() => void handleSaveToVault()}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 bg-primary text-on-primary rounded-sm font-mono text-mono-sm font-semibold uppercase tracking-wider hover:bg-accent-strong hover:text-on-surface transition-colors"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>SAVE TO VAULT</span>
+            </button>
+
+            <div className="grid grid-cols-2 gap-1.5">
               <button
-                key={item.type}
                 type="button"
-                draggable
-                onDragStart={(e) => handleDragStart(e, item.type)}
-                onClick={() => handleQuickPlace(item.type)}
-                title={`Drag onto canvas or click to place ${item.name}`}
-                className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-surface-elevated transition-colors cursor-grab active:cursor-grabbing"
+                onClick={handleExportJson}
+                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 bg-surface border border-outline rounded-sm font-mono text-mono-sm text-on-surface hover:bg-surface-elevated hover:border-primary transition-colors"
               >
-                <span className="font-mono text-mono-sm text-on-surface">{item.name}</span>
-                <span className="font-mono text-mono-sm text-accent">{item.shortLabel}</span>
+                <Download className="w-3 h-3" />
+                <span>EXPORT</span>
               </button>
-            ))}
-          </div>
-        </div>
-
-        {/* I/O & Power */}
-        <div>
-          <div className="px-3 py-2 bg-surface font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider">
-            I/O &amp; POWER ({ioBlocks.length})
-          </div>
-          <div className="divide-y divide-outline">
-            {ioBlocks.map((item) => (
               <button
-                key={item.type}
                 type="button"
-                draggable
-                onDragStart={(e) => handleDragStart(e, item.type)}
-                onClick={() => handleQuickPlace(item.type)}
-                title={`Drag onto canvas or click to place ${item.name}`}
-                className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-surface-elevated transition-colors cursor-grab active:cursor-grabbing"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 bg-surface border border-outline rounded-sm font-mono text-mono-sm text-on-surface hover:bg-surface-elevated hover:border-primary transition-colors"
               >
-                <span className="font-mono text-mono-sm text-on-surface">{item.name}</span>
-                <span className="font-mono text-mono-sm text-accent">{item.shortLabel}</span>
+                <Upload className="w-3 h-3" />
+                <span>IMPORT</span>
               </button>
-            ))}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,.nexgate.json,application/json"
+                onChange={(e) => void handleImportChange(e)}
+                className="hidden"
+              />
+            </div>
+          </div>
+
+          {vaultMessage && (
+            <div
+              className={`px-3 py-2 border-b border-outline font-mono text-mono-sm ${
+                vaultMessage.kind === 'error'
+                  ? 'bg-surface-elevated text-amber-400'
+                  : 'bg-surface text-accent'
+              }`}
+            >
+              {vaultMessage.text}
+            </div>
+          )}
+
+          <div className="flex-1 overflow-y-auto divide-y divide-outline">
+            {vaultItems.length === 0 ? (
+              <div className="p-4 font-mono text-mono-sm text-on-surface-variant text-center">
+                No saved circuits yet. Build a schematic and click SAVE TO VAULT.
+              </div>
+            ) : (
+              vaultItems.map((item) => (
+                <div
+                  key={item.id}
+                  className={`p-2.5 flex flex-col gap-1.5 hover:bg-surface-elevated transition-colors ${
+                    activeCircuitId === item.id ? 'bg-surface-elevated' : ''
+                  }`}
+                >
+                  {renamingId === item.id ? (
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        value={renameDraft}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void handleCommitRename(item.id);
+                          if (e.key === 'Escape') setRenamingId(null);
+                        }}
+                        autoFocus
+                        className="flex-1 px-2 py-1 bg-surface border border-primary rounded-sm font-mono text-mono-sm text-on-surface focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleCommitRename(item.id)}
+                        className="px-2 py-1 bg-primary text-on-primary rounded-sm font-mono text-mono-sm font-semibold"
+                      >
+                        OK
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          loadCircuit(item);
+                          setVaultMessage({
+                            kind: 'info',
+                            text: `Loaded "${item.name}".`,
+                          });
+                        }}
+                        className="flex-1 flex items-center gap-1.5 text-left min-w-0 group"
+                      >
+                        <FolderOpen className="w-3.5 h-3.5 text-accent shrink-0" />
+                        <span className="font-mono text-mono-sm text-on-surface truncate group-hover:text-accent">
+                          {item.name}
+                        </span>
+                      </button>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          title="Rename circuit"
+                          onClick={() => {
+                            setRenamingId(item.id);
+                            setRenameDraft(item.name);
+                          }}
+                          className="p-1 text-on-surface-variant hover:text-on-surface"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Delete circuit"
+                          onClick={() => void handleDeleteVaultItem(item.id, item.name)}
+                          className="p-1 text-on-surface-variant hover:text-amber-400"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
+                    {item.nodes.length} nodes • {item.wires.length} wires
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
-
-        {/* Upcoming Phases Preview */}
-        <div>
-          <div className="px-3 py-2 bg-surface font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider">
-            UPCOMING
-          </div>
-          <div className="px-3 py-2 flex items-center justify-between opacity-60">
-            <span className="font-mono text-mono-sm text-on-surface-variant">74XX TTL ICS</span>
-            <span className="font-mono text-mono-sm text-on-surface-variant">Phase 3</span>
-          </div>
-          <div className="px-3 py-2 flex items-center justify-between opacity-60 border-t border-outline">
-            <span className="font-mono text-mono-sm text-on-surface-variant">SAVED VAULT</span>
-            <span className="font-mono text-mono-sm text-on-surface-variant">Phase 2</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="px-3 py-2 border-t border-outline font-mono text-mono-sm text-on-surface-variant">
-        Click pins to route 90° wires.
-      </div>
+      )}
     </aside>
   );
 }

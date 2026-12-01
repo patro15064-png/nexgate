@@ -14,6 +14,7 @@ import {
   snapToGrid,
 } from '../data/components';
 import { useCircuitStore } from '../store/useCircuitStore';
+import type { LogicValue } from '../types/circuit';
 import {
   computeJunctionDots,
   computeOrthogonalRoute,
@@ -41,6 +42,38 @@ function isEditableElement(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
 }
 
+function normalizeBindKey(e: KeyboardEvent): string | null {
+  if (e.code === 'Space' || e.key === ' ') return 'Space';
+  if (/^[a-zA-Z]$/.test(e.key)) return e.key.toUpperCase();
+  return null;
+}
+
+function resolveWireStroke(
+  value: LogicValue | undefined,
+  simActive: boolean,
+  isHighlighted: boolean,
+): { color: string; width: number; dash?: string } {
+  if (isHighlighted) {
+    return {
+      color: simActive ? '#F0EEF6' : '#A78BFA',
+      width: 2.75,
+    };
+  }
+  if (!simActive || value === undefined) {
+    return { color: '#3B3558', width: 1.75 };
+  }
+  if (value === 1) {
+    return { color: '#A78BFA', width: 2.25 };
+  }
+  if (value === 'X') {
+    return { color: '#F59E0B', width: 2 };
+  }
+  if (value === 'Z') {
+    return { color: '#524C70', width: 1.5, dash: '4 3' };
+  }
+  return { color: '#2E2A42', width: 1.75 };
+}
+
 export function Canvas() {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -50,6 +83,8 @@ export function Canvas() {
   const selectedWireId = useCircuitStore((s) => s.selectedWireId);
   const viewport = useCircuitStore((s) => s.viewport);
   const cursorGridPos = useCircuitStore((s) => s.cursorGridPos);
+  const simulationStatus = useCircuitStore((s) => s.simulationStatus);
+  const clockHz = useCircuitStore((s) => s.clockHz);
 
   const setViewport = useCircuitStore((s) => s.setViewport);
   const resetViewport = useCircuitStore((s) => s.resetViewport);
@@ -62,14 +97,23 @@ export function Canvas() {
   const selectNode = useCircuitStore((s) => s.selectNode);
   const selectWire = useCircuitStore((s) => s.selectWire);
   const clearSelection = useCircuitStore((s) => s.clearSelection);
+  const toggleSwitchNode = useCircuitStore((s) => s.toggleSwitchNode);
+  const setSwitchNodeValue = useCircuitStore((s) => s.setSwitchNodeValue);
+  const toggleDipBit = useCircuitStore((s) => s.toggleDipBit);
+  const setNodeKeyBind = useCircuitStore((s) => s.setNodeKeyBind);
+  const pulseClocksAndEvaluate = useCircuitStore((s) => s.pulseClocksAndEvaluate);
+  const evaluateSimulation = useCircuitStore((s) => s.evaluateSimulation);
 
   const [spacePressed, setSpacePressed] = useState(false);
   const [panSession, setPanSession] = useState<PanSession | null>(null);
   const [dragSession, setDragSession] = useState<DragSession | null>(null);
   const [wireDraft, setWireDraft] = useState<{ nodeId: string; pinId: string } | null>(null);
   const [hoveredPin, setHoveredPin] = useState<HoveredPinInfo | null>(null);
+  const [awaitingKeyBindNodeId, setAwaitingKeyBindNodeId] = useState<string | null>(null);
 
   const pinchRef = useRef<{ dist: number; midX: number; midY: number } | null>(null);
+
+  const simActive = simulationStatus !== 'idle';
 
   const screenToWorld = (clientX: number, clientY: number) => {
     const rect = containerRef.current?.getBoundingClientRect();
@@ -81,7 +125,17 @@ export function Canvas() {
     };
   };
 
-  // Non-passive wheel listener for smooth cursor-anchored zoom
+  // Clock generator loop while simulation is running
+  useEffect(() => {
+    if (simulationStatus !== 'running') return;
+    const halfPeriodMs = Math.max(25, Math.round(500 / clockHz));
+    const timer = window.setInterval(() => {
+      pulseClocksAndEvaluate();
+    }, halfPeriodMs);
+    return () => window.clearInterval(timer);
+  }, [simulationStatus, clockHz, pulseClocksAndEvaluate]);
+
+  // Non-passive wheel listener for cursor-anchored zoom
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -114,10 +168,74 @@ export function Canvas() {
     };
   }, []);
 
-  // Keyboard shortcuts: Space (pan), R (rotate), Delete/Backspace (delete), Escape (cancel)
+  // Keyboard shortcuts: Undo/Redo, Switch KeyBinds, Space Pan, R Rotate, Delete, Escape
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isEditableElement(e.target)) return;
+
+      // Capture key bind if user clicked "BIND KEY"
+      if (awaitingKeyBindNodeId) {
+        e.preventDefault();
+        if (e.key === 'Escape') {
+          setAwaitingKeyBindNodeId(null);
+          return;
+        }
+        const bound = normalizeBindKey(e);
+        if (bound) {
+          setNodeKeyBind(awaitingKeyBindNodeId, bound);
+          setAwaitingKeyBindNodeId(null);
+        }
+        return;
+      }
+
+      // Undo / Redo (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z)
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const lower = e.key.toLowerCase();
+        if (lower === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          useCircuitStore.temporal.getState().undo();
+          if (useCircuitStore.getState().simulationStatus !== 'idle') {
+            evaluateSimulation();
+          }
+          return;
+        }
+        if (lower === 'y' || (lower === 'z' && e.shiftKey)) {
+          e.preventDefault();
+          useCircuitStore.temporal.getState().redo();
+          if (useCircuitStore.getState().simulationStatus !== 'idle') {
+            evaluateSimulation();
+          }
+          return;
+        }
+      }
+
+      // Bound Switch / Push Button keys (A-Z, Space)
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        const keyToken = normalizeBindKey(e);
+        if (keyToken) {
+          const matchingSwitches = useCircuitStore
+            .getState()
+            .nodes.filter(
+              (n) =>
+                (n.type === 'SWITCH' || n.type === 'PUSH_BTN') &&
+                n.keyBind === keyToken,
+            );
+
+          if (matchingSwitches.length > 0) {
+            e.preventDefault();
+            if (!e.repeat) {
+              for (const sw of matchingSwitches) {
+                if (sw.type === 'SWITCH') {
+                  toggleSwitchNode(sw.id);
+                } else {
+                  setSwitchNodeValue(sw.id, 1);
+                }
+              }
+            }
+            return;
+          }
+        }
+      }
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -125,7 +243,7 @@ export function Canvas() {
         return;
       }
 
-      if (e.key === 'r' || e.key === 'R') {
+      if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         rotateSelectedNodes();
         return;
@@ -147,6 +265,20 @@ export function Canvas() {
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
+      if (isEditableElement(e.target)) return;
+
+      const keyToken = normalizeBindKey(e);
+      if (keyToken) {
+        const matchingPushBtns = useCircuitStore
+          .getState()
+          .nodes.filter(
+            (n) => n.type === 'PUSH_BTN' && n.keyBind === keyToken,
+          );
+        for (const btn of matchingPushBtns) {
+          setSwitchNodeValue(btn.id, 0);
+        }
+      }
+
       if (e.code === 'Space') {
         setSpacePressed(false);
       }
@@ -156,6 +288,7 @@ export function Canvas() {
       setSpacePressed(false);
       setPanSession(null);
       setDragSession(null);
+      setAwaitingKeyBindNodeId(null);
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -166,7 +299,17 @@ export function Canvas() {
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);
     };
-  }, [rotateSelectedNodes, deleteSelection, clearSelection, wireDraft]);
+  }, [
+    awaitingKeyBindNodeId,
+    setNodeKeyBind,
+    evaluateSimulation,
+    toggleSwitchNode,
+    setSwitchNodeValue,
+    rotateSelectedNodes,
+    deleteSelection,
+    clearSelection,
+    wireDraft,
+  ]);
 
   // Global pointer tracking during pan or component drag
   useEffect(() => {
@@ -208,7 +351,6 @@ export function Canvas() {
   }, [panSession, dragSession, setViewport, moveNodes]);
 
   const handleCanvasPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
-    // Middle mouse OR Space+Left OR Alt+Left starts infinite panning
     if (e.button === 1 || ((spacePressed || e.altKey) && e.button === 0)) {
       e.preventDefault();
       setPanSession({
@@ -227,6 +369,7 @@ export function Canvas() {
     }
 
     if (e.button === 0) {
+      setAwaitingKeyBindNodeId(null);
       if (wireDraft) {
         setWireDraft(null);
       } else {
@@ -254,6 +397,7 @@ export function Canvas() {
     if (e.button !== 0) return;
 
     e.stopPropagation();
+    setAwaitingKeyBindNodeId(null);
 
     const currentlySelected = selectedNodeIds.includes(nodeId);
     if (!currentlySelected && !e.shiftKey) {
@@ -314,31 +458,33 @@ export function Canvas() {
     addNode(type, world.x - spec.width / 2, world.y - spec.height / 2);
   };
 
-  // Connected electrical net highlighting
   const highlightedNetWireIds = useMemo(
     () => getConnectedNetWireIds(selectedWireId, wires),
     [selectedWireId, wires],
   );
 
-  // Junction dots where 3+ wire branches meet
   const junctionDots = useMemo(
     () => computeJunctionDots(wires, nodes),
     [wires, nodes],
   );
 
-  const junctionScreenSet = useMemo(() => {
-    const highlightedPts = new Set<string>();
+  const junctionMetaMap = useMemo(() => {
+    const map = new Map<string, { highlighted: boolean; value: LogicValue | undefined }>();
     for (const wire of wires) {
-      if (!highlightedNetWireIds.has(wire.id)) continue;
+      const isHighlighted = highlightedNetWireIds.has(wire.id);
       const pts = getWirePoints(wire, nodes);
       for (const pt of pts) {
-        highlightedPts.add(`${pt.x},${pt.y}`);
+        const key = `${pt.x},${pt.y}`;
+        const prev = map.get(key);
+        map.set(key, {
+          highlighted: Boolean(prev?.highlighted || isHighlighted),
+          value: wire.value ?? prev?.value,
+        });
       }
     }
-    return highlightedPts;
+    return map;
   }, [wires, nodes, highlightedNetWireIds]);
 
-  // Live 90-degree wire preview while drawing
   const draftPreviewPoints = useMemo(() => {
     if (!wireDraft) return null;
     const srcNode = nodes.find((n) => n.id === wireDraft.nodeId);
@@ -354,6 +500,17 @@ export function Canvas() {
         : { dx: 0, dy: dy >= 0 ? -1 : 1 };
     return computeOrthogonalRoute(start, startDir, cursorGridPos, endDir);
   }, [wireDraft, nodes, cursorGridPos]);
+
+  const selectedBindableSwitch = useMemo(() => {
+    if (selectedNodeIds.length !== 1) return null;
+    const node = nodes.find((n) => n.id === selectedNodeIds[0]);
+    if (!node || (node.type !== 'SWITCH' && node.type !== 'PUSH_BTN')) return null;
+    return node;
+  }, [selectedNodeIds, nodes]);
+
+  const hoveredPinValue = hoveredPin
+    ? nodes.find((n) => n.id === hoveredPin.nodeId)?.state?.[hoveredPin.pin.id]
+    : undefined;
 
   const gridSpacing = GRID_SIZE * viewport.zoom;
   const halfGrid = gridSpacing / 2;
@@ -430,10 +587,8 @@ export function Canvas() {
           </pattern>
         </defs>
 
-        {/* Infinite Background Dot Grid */}
         <rect width="100%" height="100%" fill="url(#nexgate-infinite-dot-grid)" />
 
-        {/* World Space Layer */}
         <g transform={`translate(${viewport.panX}, ${viewport.panY}) scale(${viewport.zoom})`}>
           {/* Orthogonal 90-degree Wires */}
           {wires.map((wire) => {
@@ -441,6 +596,7 @@ export function Canvas() {
             if (pts.length < 2) return null;
             const pointsAttr = pts.map((p) => `${p.x},${p.y}`).join(' ');
             const isHighlighted = highlightedNetWireIds.has(wire.id);
+            const strokeStyle = resolveWireStroke(wire.value, simActive, isHighlighted);
 
             return (
               <g
@@ -455,7 +611,6 @@ export function Canvas() {
                 }}
                 className="cursor-pointer"
               >
-                {/* Wide invisible hit target for easy net clicking */}
                 <polyline
                   points={pointsAttr}
                   fill="none"
@@ -466,8 +621,9 @@ export function Canvas() {
                 <polyline
                   points={pointsAttr}
                   fill="none"
-                  stroke={isHighlighted ? '#A78BFA' : '#3B3558'}
-                  strokeWidth={isHighlighted ? 2.5 : 1.75}
+                  stroke={strokeStyle.color}
+                  strokeWidth={strokeStyle.width}
+                  strokeDasharray={strokeStyle.dash}
                   strokeLinejoin="miter"
                 />
               </g>
@@ -489,7 +645,12 @@ export function Canvas() {
           {/* Junction Dots */}
           {junctionDots.map((pt) => {
             const key = `${pt.x},${pt.y}`;
-            const isHighlighted = junctionScreenSet.has(key);
+            const meta = junctionMetaMap.get(key);
+            const fillColor = meta?.highlighted
+              ? '#F0EEF6'
+              : simActive && meta?.value === 1
+                ? '#A78BFA'
+                : '#8A84A3';
             return (
               <rect
                 key={key}
@@ -498,7 +659,7 @@ export function Canvas() {
                 width="6"
                 height="6"
                 rx="1"
-                fill={isHighlighted ? '#A78BFA' : '#8A84A3'}
+                fill={fillColor}
                 pointerEvents="none"
               />
             );
@@ -510,11 +671,15 @@ export function Canvas() {
               key={node.id}
               node={node}
               selected={selectedNodeIds.includes(node.id)}
+              simActive={simActive}
               activeWireStart={wireDraft}
               hoveredPinId={hoveredPin?.nodeId === node.id ? hoveredPin.pin.id : null}
               onNodePointerDown={handleNodePointerDown}
               onPinClick={handlePinClick}
               onPinHover={setHoveredPin}
+              onToggleSwitch={toggleSwitchNode}
+              onSetSwitchValue={setSwitchNodeValue}
+              onToggleDipBit={toggleDipBit}
             />
           ))}
         </g>
@@ -528,9 +693,45 @@ export function Canvas() {
               EMPTY SCHEMATIC CANVAS
             </div>
             <p className="font-body text-body-sm text-on-surface-variant">
-              Drag or click a gate from the left drawer to place it on the 20px grid. Click any two pins to route a 90° orthogonal trace.
+              Drag or click gates, switches, or probes from the left drawer, wire pins at 90°, and hit RUN in the toolbar to simulate live 4-state logic.
             </p>
           </div>
+        </div>
+      )}
+
+      {/* Selected Switch Key-Bind Bar */}
+      {selectedBindableSwitch && (
+        <div className="absolute top-3 right-3 border border-outline-strong bg-surface-container px-3 py-1.5 rounded-sm flex items-center gap-2 font-mono text-mono-sm">
+          <span className="text-on-surface-variant">
+            {selectedBindableSwitch.label} KEY:
+          </span>
+          <span className="text-accent font-semibold">
+            {awaitingKeyBindNodeId === selectedBindableSwitch.id
+              ? 'PRESS A-Z OR SPACE...'
+              : selectedBindableSwitch.keyBind ?? 'NONE'}
+          </span>
+          <button
+            type="button"
+            onClick={() =>
+              setAwaitingKeyBindNodeId(
+                awaitingKeyBindNodeId === selectedBindableSwitch.id
+                  ? null
+                  : selectedBindableSwitch.id,
+              )
+            }
+            className="px-2 py-0.5 bg-surface border border-outline rounded-sm text-on-surface hover:border-primary transition-colors"
+          >
+            {awaitingKeyBindNodeId === selectedBindableSwitch.id ? 'CANCEL' : 'BIND KEY'}
+          </button>
+          {selectedBindableSwitch.keyBind && (
+            <button
+              type="button"
+              onClick={() => setNodeKeyBind(selectedBindableSwitch.id, undefined)}
+              className="px-1.5 py-0.5 bg-surface border border-outline rounded-sm text-on-surface-variant hover:text-on-surface transition-colors"
+            >
+              CLEAR
+            </button>
+          )}
         </div>
       )}
 
@@ -546,7 +747,9 @@ export function Canvas() {
           <span className="text-accent">{hoveredPin.pin.label}</span>
           <span className="text-on-surface-variant">
             {' '}
-            • {hoveredPin.pin.direction.toUpperCase()} ({hoveredPin.worldX}, {hoveredPin.worldY})
+            • {hoveredPin.pin.direction.toUpperCase()}
+            {simActive && hoveredPinValue !== undefined ? ` • VAL=${hoveredPinValue}` : ''} (
+            {hoveredPin.worldX}, {hoveredPin.worldY})
           </span>
         </div>
       )}
@@ -575,10 +778,10 @@ export function Canvas() {
 
       {/* Bottom-right Controls Legend */}
       <div className="hidden lg:flex absolute right-3 bottom-3 border border-outline bg-surface-container px-2.5 py-1 rounded-sm items-center gap-3 font-mono text-mono-sm text-on-surface-variant">
-        <span>SPACE+DRAG / MID-MOUSE: PAN</span>
-        <span>WHEEL: ZOOM</span>
+        <span>CTRL+Z/Y: UNDO/REDO</span>
         <span>R: ROTATE</span>
         <span>DEL: DELETE</span>
+        <span>SPACE+DRAG: PAN</span>
       </div>
     </main>
   );

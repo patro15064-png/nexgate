@@ -1,8 +1,12 @@
+import { z } from 'zod';
+import type { SavedCircuit } from '../types/circuit';
+
 /**
- * Baseline security utilities enforcing PRD Section 6 controls from Day 1:
+ * Security utilities enforcing PRD Section 6 controls from Day 1:
  * - Prototype-pollution key stripping (__proto__, constructor, prototype)
  * - XML entity escaping for safe SVG exports
- * - Import size and entity count limits
+ * - Import size (2 MB) and entity count limits (500 nodes / 1,500 wires)
+ * - Strict Zod schema validation on imported .nexgate.json circuits
  */
 
 export const MAX_IMPORT_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -43,4 +47,111 @@ export function escapeXml(raw: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+const LogicValueSchema = z.union([
+  z.literal(0),
+  z.literal(1),
+  z.literal('Z'),
+  z.literal('X'),
+]);
+
+const PinDefinitionSchema = z.object({
+  id: z.string().min(1).max(32),
+  label: z.string().min(1).max(32),
+  direction: z.enum(['input', 'output', 'bidirectional', 'power']),
+  pinNumber: z.number().int().min(1).max(64).optional(),
+  offsetX: z.number().finite().min(-2000).max(2000),
+  offsetY: z.number().finite().min(-2000).max(2000),
+});
+
+const CircuitNodeSchema = z.object({
+  id: z.string().min(1).max(64),
+  type: z.string().min(1).max(40),
+  label: z.string().min(1).max(64),
+  x: z.number().finite().min(-100000).max(100000),
+  y: z.number().finite().min(-100000).max(100000),
+  rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
+  pins: z.array(PinDefinitionSchema).min(1).max(40),
+  state: z.record(z.string(), LogicValueSchema).optional(),
+  switchValue: z.union([z.literal(0), z.literal(1)]).optional(),
+  dipValues: z
+    .tuple([
+      z.union([z.literal(0), z.literal(1)]),
+      z.union([z.literal(0), z.literal(1)]),
+      z.union([z.literal(0), z.literal(1)]),
+      z.union([z.literal(0), z.literal(1)]),
+    ])
+    .optional(),
+  keyBind: z
+    .string()
+    .regex(/^(?:[A-Z]|Space)$/)
+    .optional(),
+});
+
+const WirePointSchema = z.object({
+  x: z.number().finite().min(-100000).max(100000),
+  y: z.number().finite().min(-100000).max(100000),
+});
+
+const CircuitWireSchema = z.object({
+  id: z.string().min(1).max(64),
+  fromNodeId: z.string().min(1).max(64),
+  fromPinId: z.string().min(1).max(32),
+  toNodeId: z.string().min(1).max(64),
+  toPinId: z.string().min(1).max(32),
+  waypoints: z.array(WirePointSchema).max(64).optional(),
+  value: LogicValueSchema.optional(),
+});
+
+export const SavedCircuitSchema = z.object({
+  id: z.string().min(1).max(64),
+  name: z.string().min(1).max(80),
+  schemaVersion: z.number().int().min(1).max(10),
+  createdAt: z.string().max(64),
+  updatedAt: z.string().max(64),
+  nodes: z.array(CircuitNodeSchema).max(MAX_CIRCUIT_NODES),
+  wires: z.array(CircuitWireSchema).max(MAX_CIRCUIT_WIRES),
+});
+
+export function parseSafeCircuitJson(
+  rawText: string,
+  byteSize: number,
+): { ok: true; circuit: SavedCircuit } | { ok: false; error: string } {
+  if (byteSize > MAX_IMPORT_BYTES) {
+    return {
+      ok: false,
+      error: `Import rejected: file exceeds ${MAX_IMPORT_BYTES / (1024 * 1024)} MB limit.`,
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return { ok: false, error: 'Import rejected: invalid JSON syntax.' };
+  }
+
+  const sanitized = sanitizeJsonValue(parsed);
+  const result = SavedCircuitSchema.safeParse(sanitized);
+
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    return {
+      ok: false,
+      error: `Import rejected: ${issue?.path.join('.') || 'schema'} ${issue?.message || 'validation failed'}.`,
+    };
+  }
+
+  const nodeIds = new Set(result.data.nodes.map((n) => n.id));
+  for (const wire of result.data.wires) {
+    if (!nodeIds.has(wire.fromNodeId) || !nodeIds.has(wire.toNodeId)) {
+      return {
+        ok: false,
+        error: 'Import rejected: wire references non-existent component node.',
+      };
+    }
+  }
+
+  return { ok: true, circuit: result.data as SavedCircuit };
 }

@@ -4,6 +4,7 @@ export type PinDirection = 'input' | 'output' | 'bidirectional' | 'power';
 
 export type ComponentCategory =
   | 'gates'
+  | 'buffers'
   | 'io'
   | 'ttl-74xx'
   | 'plexers'
@@ -28,6 +29,8 @@ export interface CircuitNode {
   rotation: 0 | 90 | 180 | 270;
   pins: PinDefinition[];
   state?: Record<string, LogicValue>;
+  switchValue?: 0 | 1;
+  dipValues?: [0 | 1, 0 | 1, 0 | 1, 0 | 1];
   keyBind?: string;
 }
 

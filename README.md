@@ -4,7 +4,7 @@ Browser-native hardware EDA workbench for university Digital Logic Design (DLD) 
 
 - **Creator:** Suraj Patro — [Gmail](mailto:patro15064@gmail.com) | [GitHub](https://github.com/patro15064-png) | [LinkedIn](https://www.linkedin.com/in/suraj-patro-36188924b/)
 - **Repository:** `https://github.com/patro15064-png/nexgate`
-- **Current Status:** Phase 1 Complete (Infinite Pan/Zoom Canvas, 20px Snap, Drag/Rotate/Delete, 90° Orthogonal Routing, Junction Dots, Net Highlighting & Pin Tooltips + Landing Falling/Arc Animations)
+- **Current Status:** Phase 2 Complete (4-State `0/1/Z/X` Simulation Engine, 64-Iteration Oscillation Guard, 2/3/4-Input Gates, Buffers/Tri-State/Pulls, Key-Bound Switches, DIP Switch, Push Button, Adjustable Hz Clock, Undo/Redo & Saved Circuits Vault)
 
 ---
 
@@ -73,9 +73,9 @@ npm run build
 ## Phase Checklist
 - [x] **Phase 0:** GitHub Repo, Vite + React + TS + Tailwind + Zustand + Zundo + Zod, Violet-Obsidian Landing Page & 4-Panel Workspace Shell
 - [x] **Phase 1:** Infinite Canvas, 20px Snap, Cursor-Accurate Zoom Dragging, Rotate (`R`), Delete (`Del`), Orthogonal 90° Wiring, Junction Dots, Net Highlighting & Pin Hover Tooltips
-- [ ] **Phase 2:** Simulation Engine, Basic Gates, Key-Bound Switches & Saved Circuits Vault
-- [ ] **Phase 3:** Pin-Accurate 74xx TTL DIP ICs & Bus Components
-- [ ] **Phase 4:** 8-Channel Logic Analyzer & Bidirectional Logic Converter
+- [x] **Phase 2:** 4-State (`0/1/Z/X`) Engine, 64-Iteration Cycle Guard, Basic/3-In/4-In Gates, Buffers & Pulls, Key-Bound Switches, Push Button, 4-Bit DIP Switch, Adjustable Hz Clock, Undo/Redo & Saved Circuits Vault (`.nexgate.json` + IndexedDB/localStorage)
+- [ ] **Phase 3:** Pin-Accurate 74xx TTL DIP ICs, Discrete Flip-Flops, Counters, Comparators, Encoders & Bus Components
+- [ ] **Phase 4:** 8-Channel Logic Analyzer, K-Map Solver & Bidirectional Logic Converter
 - [ ] **Phase 5:** OpenCode-Style BYOK AI Circuit Agent
 - [ ] **Phase 6:** Sub-Circuits, 6 Lab Presets, Clean Print Export & Interlinked App Bridge
 - [ ] **Phase 7:** Full Security Hardening, Craftable AI Readiness & Launch

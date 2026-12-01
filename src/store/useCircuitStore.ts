@@ -3,13 +3,17 @@ import { temporal } from 'zundo';
 import type {
   CircuitNode,
   CircuitWire,
+  SavedCircuit,
   SimulationStatus,
   ViewportState,
 } from '../types/circuit';
 import { getComponentSpec, snapToGrid } from '../data/components';
+import { runSimulationTick } from '../engine/simulator';
 import { recomputeWireWaypoints } from '../utils/wireRouter';
 
 export interface CircuitState {
+  activeCircuitId: string | null;
+  activeCreatedAt: string | null;
   circuitName: string;
   nodes: CircuitNode[];
   wires: CircuitWire[];
@@ -19,15 +23,18 @@ export interface CircuitState {
   simulationStatus: SimulationStatus;
   clockHz: number;
   leftDrawerOpen: boolean;
+  leftDrawerTab: 'components' | 'vault';
   rightDockOpen: boolean;
   cursorGridPos: { x: number; y: number };
   nextInstanceIndex: number;
 
   setCircuitName: (name: string) => void;
+  setActiveCircuitMeta: (id: string | null, createdAt: string | null) => void;
   setViewport: (partial: Partial<ViewportState>) => void;
   resetViewport: () => void;
   setCursorGridPos: (pos: { x: number; y: number }) => void;
   setLeftDrawerOpen: (open: boolean) => void;
+  setLeftDrawerTab: (tab: 'components' | 'vault') => void;
   setRightDockOpen: (open: boolean) => void;
   setSimulationStatus: (status: SimulationStatus) => void;
   setClockHz: (hz: number) => void;
@@ -45,6 +52,16 @@ export interface CircuitState {
   selectNode: (id: string | null, additive?: boolean) => void;
   selectWire: (id: string | null) => void;
   clearSelection: () => void;
+
+  toggleSwitchNode: (nodeId: string) => void;
+  setSwitchNodeValue: (nodeId: string, value: 0 | 1) => void;
+  toggleDipBit: (nodeId: string, bitIndex: 0 | 1 | 2 | 3) => void;
+  setNodeKeyBind: (nodeId: string, keyBind: string | undefined) => void;
+  pulseClocksAndEvaluate: () => void;
+  evaluateSimulation: () => void;
+  stepSimulation: () => void;
+  loadCircuit: (circuit: SavedCircuit) => void;
+  clearCircuit: () => void;
 }
 
 function createId(prefix: string): string {
@@ -54,9 +71,45 @@ function createId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function applySimulationToGraph(
+  nodes: CircuitNode[],
+  wires: CircuitWire[],
+): {
+  nodes: CircuitNode[];
+  wires: CircuitWire[];
+  oscillationDetected: boolean;
+} {
+  const result = runSimulationTick(nodes, wires);
+  const nextNodes = nodes.map((n) => ({
+    ...n,
+    state: result.nodeStates[n.id] ?? n.state,
+  }));
+  const nextWires = wires.map((w) => ({
+    ...w,
+    value: result.wireValues[w.id] ?? 'Z',
+  }));
+  return {
+    nodes: nextNodes,
+    wires: nextWires,
+    oscillationDetected: result.oscillationDetected,
+  };
+}
+
+function clearSimulationFromGraph(
+  nodes: CircuitNode[],
+  wires: CircuitWire[],
+): { nodes: CircuitNode[]; wires: CircuitWire[] } {
+  return {
+    nodes: nodes.map((n) => ({ ...n, state: undefined })),
+    wires: wires.map((w) => ({ ...w, value: undefined })),
+  };
+}
+
 export const useCircuitStore = create<CircuitState>()(
   temporal(
     (set, get) => ({
+      activeCircuitId: null,
+      activeCreatedAt: null,
       circuitName: 'untitled-circuit',
       nodes: [],
       wires: [],
@@ -68,13 +121,16 @@ export const useCircuitStore = create<CircuitState>()(
         zoom: 1,
       },
       simulationStatus: 'idle',
-      clockHz: 1,
+      clockHz: 2,
       leftDrawerOpen: true,
+      leftDrawerTab: 'components',
       rightDockOpen: true,
       cursorGridPos: { x: 0, y: 0 },
       nextInstanceIndex: 1,
 
       setCircuitName: (circuitName) => set({ circuitName }),
+      setActiveCircuitMeta: (activeCircuitId, activeCreatedAt) =>
+        set({ activeCircuitId, activeCreatedAt }),
       setViewport: (partial) =>
         set((state) => ({
           viewport: { ...state.viewport, ...partial },
@@ -85,9 +141,33 @@ export const useCircuitStore = create<CircuitState>()(
         }),
       setCursorGridPos: (cursorGridPos) => set({ cursorGridPos }),
       setLeftDrawerOpen: (leftDrawerOpen) => set({ leftDrawerOpen }),
+      setLeftDrawerTab: (leftDrawerTab) => set({ leftDrawerTab }),
       setRightDockOpen: (rightDockOpen) => set({ rightDockOpen }),
-      setSimulationStatus: (simulationStatus) => set({ simulationStatus }),
-      setClockHz: (clockHz) => set({ clockHz }),
+
+      setSimulationStatus: (simulationStatus) => {
+        if (simulationStatus === 'idle') {
+          const cleared = clearSimulationFromGraph(get().nodes, get().wires);
+          set({
+            simulationStatus: 'idle',
+            nodes: cleared.nodes,
+            wires: cleared.wires,
+          });
+          return;
+        }
+        if (simulationStatus === 'running') {
+          const sim = applySimulationToGraph(get().nodes, get().wires);
+          set({
+            simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+            nodes: sim.nodes,
+            wires: sim.wires,
+          });
+          return;
+        }
+        set({ simulationStatus });
+      },
+
+      setClockHz: (clockHz) =>
+        set({ clockHz: Math.min(20, Math.max(0.5, clockHz)) }),
 
       addNode: (type, x, y) => {
         const spec = getComponentSpec(type);
@@ -104,14 +184,33 @@ export const useCircuitStore = create<CircuitState>()(
           y: snapToGrid(y),
           rotation: 0,
           pins: spec.pins.map((pin) => ({ ...pin })),
+          switchValue:
+            spec.type === 'SWITCH' || spec.type === 'PUSH_BTN' || spec.type === 'CLK'
+              ? 0
+              : undefined,
+          dipValues: spec.type === 'DIP_SW4' ? [0, 0, 0, 0] : undefined,
         };
 
-        set((state) => ({
-          nodes: [...state.nodes, newNode],
-          selectedNodeIds: [id],
-          selectedWireId: null,
-          nextInstanceIndex: state.nextInstanceIndex + 1,
-        }));
+        set((state) => {
+          const nextNodes = [...state.nodes, newNode];
+          if (state.simulationStatus === 'running' || state.simulationStatus === 'oscillation') {
+            const sim = applySimulationToGraph(nextNodes, state.wires);
+            return {
+              nodes: sim.nodes,
+              wires: sim.wires,
+              simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+              selectedNodeIds: [id],
+              selectedWireId: null,
+              nextInstanceIndex: state.nextInstanceIndex + 1,
+            };
+          }
+          return {
+            nodes: nextNodes,
+            selectedNodeIds: [id],
+            selectedWireId: null,
+            nextInstanceIndex: state.nextInstanceIndex + 1,
+          };
+        });
 
         return id;
       },
@@ -167,17 +266,33 @@ export const useCircuitStore = create<CircuitState>()(
         if (selectedNodeIds.length === 0 && !selectedWireId) return;
 
         const removeSet = new Set(selectedNodeIds);
-        set((state) => ({
-          nodes: state.nodes.filter((n) => !removeSet.has(n.id)),
-          wires: state.wires.filter(
+        set((state) => {
+          const nextNodes = state.nodes.filter((n) => !removeSet.has(n.id));
+          const nextWires = state.wires.filter(
             (w) =>
               w.id !== selectedWireId &&
               !removeSet.has(w.fromNodeId) &&
               !removeSet.has(w.toNodeId),
-          ),
-          selectedNodeIds: [],
-          selectedWireId: null,
-        }));
+          );
+
+          if (state.simulationStatus === 'running' || state.simulationStatus === 'oscillation') {
+            const sim = applySimulationToGraph(nextNodes, nextWires);
+            return {
+              nodes: sim.nodes,
+              wires: sim.wires,
+              simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+              selectedNodeIds: [],
+              selectedWireId: null,
+            };
+          }
+
+          return {
+            nodes: nextNodes,
+            wires: nextWires,
+            selectedNodeIds: [],
+            selectedWireId: null,
+          };
+        });
       },
 
       addWire: (fromNodeId, fromPinId, toNodeId, toPinId) => {
@@ -206,11 +321,24 @@ export const useCircuitStore = create<CircuitState>()(
         };
         const routedWire = recomputeWireWaypoints(baseWire, nodes);
 
-        set((state) => ({
-          wires: [...state.wires, routedWire],
-          selectedWireId: routedWire.id,
-          selectedNodeIds: [],
-        }));
+        set((state) => {
+          const nextWires = [...state.wires, routedWire];
+          if (state.simulationStatus === 'running' || state.simulationStatus === 'oscillation') {
+            const sim = applySimulationToGraph(state.nodes, nextWires);
+            return {
+              nodes: sim.nodes,
+              wires: sim.wires,
+              simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+              selectedWireId: routedWire.id,
+              selectedNodeIds: [],
+            };
+          }
+          return {
+            wires: nextWires,
+            selectedWireId: routedWire.id,
+            selectedNodeIds: [],
+          };
+        });
 
         return routedWire.id;
       },
@@ -245,12 +373,199 @@ export const useCircuitStore = create<CircuitState>()(
           selectedNodeIds: [],
           selectedWireId: null,
         }),
+
+      toggleSwitchNode: (nodeId) => {
+        set((state) => {
+          const nextNodes = state.nodes.map((n) =>
+            n.id === nodeId
+              ? { ...n, switchValue: (n.switchValue === 1 ? 0 : 1) as 0 | 1 }
+              : n,
+          );
+          if (state.simulationStatus === 'running' || state.simulationStatus === 'oscillation') {
+            const sim = applySimulationToGraph(nextNodes, state.wires);
+            return {
+              nodes: sim.nodes,
+              wires: sim.wires,
+              simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+            };
+          }
+          return { nodes: nextNodes };
+        });
+      },
+
+      setSwitchNodeValue: (nodeId, value) => {
+        set((state) => {
+          const nextNodes = state.nodes.map((n) =>
+            n.id === nodeId ? { ...n, switchValue: value } : n,
+          );
+          if (state.simulationStatus === 'running' || state.simulationStatus === 'oscillation') {
+            const sim = applySimulationToGraph(nextNodes, state.wires);
+            return {
+              nodes: sim.nodes,
+              wires: sim.wires,
+              simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+            };
+          }
+          return { nodes: nextNodes };
+        });
+      },
+
+      toggleDipBit: (nodeId, bitIndex) => {
+        set((state) => {
+          const nextNodes = state.nodes.map((n) => {
+            if (n.id !== nodeId) return n;
+            const current: [0 | 1, 0 | 1, 0 | 1, 0 | 1] = n.dipValues
+              ? [...n.dipValues]
+              : [0, 0, 0, 0];
+            current[bitIndex] = current[bitIndex] === 1 ? 0 : 1;
+            return { ...n, dipValues: current };
+          });
+          if (state.simulationStatus === 'running' || state.simulationStatus === 'oscillation') {
+            const sim = applySimulationToGraph(nextNodes, state.wires);
+            return {
+              nodes: sim.nodes,
+              wires: sim.wires,
+              simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+            };
+          }
+          return { nodes: nextNodes };
+        });
+      },
+
+      setNodeKeyBind: (nodeId, keyBind) => {
+        set((state) => ({
+          nodes: state.nodes.map((n) => {
+            if (n.id === nodeId) {
+              return { ...n, keyBind };
+            }
+            // Keep key bindings unique across switches
+            if (keyBind && n.keyBind === keyBind) {
+              return { ...n, keyBind: undefined };
+            }
+            return n;
+          }),
+        }));
+      },
+
+      pulseClocksAndEvaluate: () => {
+        set((state) => {
+          const hasClock = state.nodes.some((n) => n.type === 'CLK');
+          const nextNodes = hasClock
+            ? state.nodes.map((n) =>
+                n.type === 'CLK'
+                  ? { ...n, switchValue: (n.switchValue === 1 ? 0 : 1) as 0 | 1 }
+                  : n,
+              )
+            : state.nodes;
+
+          const sim = applySimulationToGraph(nextNodes, state.wires);
+          return {
+            nodes: sim.nodes,
+            wires: sim.wires,
+            simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+          };
+        });
+      },
+
+      evaluateSimulation: () => {
+        set((state) => {
+          const sim = applySimulationToGraph(state.nodes, state.wires);
+          return {
+            nodes: sim.nodes,
+            wires: sim.wires,
+            simulationStatus: sim.oscillationDetected
+              ? 'oscillation'
+              : state.simulationStatus === 'idle'
+                ? 'paused'
+                : state.simulationStatus,
+          };
+        });
+      },
+
+      stepSimulation: () => {
+        set((state) => {
+          const nextNodes = state.nodes.map((n) =>
+            n.type === 'CLK'
+              ? { ...n, switchValue: (n.switchValue === 1 ? 0 : 1) as 0 | 1 }
+              : n,
+          );
+          const sim = applySimulationToGraph(nextNodes, state.wires);
+          return {
+            nodes: sim.nodes,
+            wires: sim.wires,
+            simulationStatus: sim.oscillationDetected ? 'oscillation' : 'paused',
+          };
+        });
+      },
+
+      loadCircuit: (circuit) => {
+        const routedWires = circuit.wires.map((w) =>
+          recomputeWireWaypoints(w, circuit.nodes),
+        );
+        const maxNum = circuit.nodes.reduce((acc, n) => {
+          const match = n.label.match(/(\d+)$/);
+          return match ? Math.max(acc, Number(match[1])) : acc;
+        }, 0);
+
+        const wasActive =
+          get().simulationStatus === 'running' || get().simulationStatus === 'oscillation';
+
+        if (wasActive) {
+          const sim = applySimulationToGraph(circuit.nodes, routedWires);
+          set({
+            activeCircuitId: circuit.id,
+            activeCreatedAt: circuit.createdAt,
+            circuitName: circuit.name,
+            nodes: sim.nodes,
+            wires: sim.wires,
+            simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+            selectedNodeIds: [],
+            selectedWireId: null,
+            nextInstanceIndex: maxNum + 1,
+          });
+        } else {
+          set({
+            activeCircuitId: circuit.id,
+            activeCreatedAt: circuit.createdAt,
+            circuitName: circuit.name,
+            nodes: circuit.nodes,
+            wires: routedWires,
+            simulationStatus: 'idle',
+            selectedNodeIds: [],
+            selectedWireId: null,
+            nextInstanceIndex: maxNum + 1,
+          });
+        }
+
+        useCircuitStore.temporal.getState().clear();
+      },
+
+      clearCircuit: () => {
+        set({
+          activeCircuitId: null,
+          activeCreatedAt: null,
+          circuitName: 'untitled-circuit',
+          nodes: [],
+          wires: [],
+          selectedNodeIds: [],
+          selectedWireId: null,
+          simulationStatus: 'idle',
+          nextInstanceIndex: 1,
+        });
+        useCircuitStore.temporal.getState().clear();
+      },
     }),
     {
       limit: 50,
       partialize: (state) => ({
-        nodes: state.nodes,
-        wires: state.wires,
+        nodes: state.nodes.map((n) => ({
+          ...n,
+          state: undefined,
+        })),
+        wires: state.wires.map((w) => ({
+          ...w,
+          value: undefined,
+        })),
       }),
     },
   ),
