@@ -9,6 +9,10 @@ import type {
 } from '../types/circuit';
 import { getComponentSpec, snapToGrid } from '../data/components';
 import { runSimulationTick } from '../engine/simulator';
+import {
+  packSelectionIntoSubCircuit,
+  unpackSubCircuitNode,
+} from '../utils/subCircuit';
 import { recomputeWireWaypoints } from '../utils/wireRouter';
 
 export interface CircuitState {
@@ -24,9 +28,10 @@ export interface CircuitState {
   clockHz: number;
   requirePower: boolean;
   leftDrawerOpen: boolean;
-  leftDrawerTab: 'components' | 'vault';
+  leftDrawerTab: 'components' | 'presets' | 'vault';
   rightDockOpen: boolean;
   agentMenuOpen: boolean;
+  exportModalOpen: boolean;
   cursorGridPos: { x: number; y: number };
   nextInstanceIndex: number;
 
@@ -36,9 +41,10 @@ export interface CircuitState {
   resetViewport: () => void;
   setCursorGridPos: (pos: { x: number; y: number }) => void;
   setLeftDrawerOpen: (open: boolean) => void;
-  setLeftDrawerTab: (tab: 'components' | 'vault') => void;
+  setLeftDrawerTab: (tab: 'components' | 'presets' | 'vault') => void;
   setRightDockOpen: (open: boolean) => void;
   setAgentMenuOpen: (open: boolean) => void;
+  setExportModalOpen: (open: boolean) => void;
   setSimulationStatus: (status: SimulationStatus) => void;
   setClockHz: (hz: number) => void;
   setRequirePower: (requirePower: boolean) => void;
@@ -54,8 +60,11 @@ export interface CircuitState {
     toPinId: string,
   ) => string | null;
   selectNode: (id: string | null, additive?: boolean) => void;
+  selectNodes: (ids: string[]) => void;
   selectWire: (id: string | null) => void;
   clearSelection: () => void;
+  packSelectedAsSubCircuit: (name: string) => { ok: boolean; error?: string };
+  unpackSelectedSubCircuit: () => { ok: boolean; error?: string };
 
   toggleSwitchNode: (nodeId: string) => void;
   setSwitchNodeValue: (nodeId: string, value: 0 | 1) => void;
@@ -143,6 +152,7 @@ export const useCircuitStore = create<CircuitState>()(
       leftDrawerTab: 'components',
       rightDockOpen: true,
       agentMenuOpen: false,
+      exportModalOpen: false,
       cursorGridPos: { x: 0, y: 0 },
       nextInstanceIndex: 1,
 
@@ -161,7 +171,10 @@ export const useCircuitStore = create<CircuitState>()(
       setLeftDrawerOpen: (leftDrawerOpen) => set({ leftDrawerOpen }),
       setLeftDrawerTab: (leftDrawerTab) => set({ leftDrawerTab }),
       setRightDockOpen: (rightDockOpen) => set({ rightDockOpen }),
-      setAgentMenuOpen: (agentMenuOpen) => set({ agentMenuOpen }),
+      setAgentMenuOpen: (agentMenuOpen) =>
+        set({ agentMenuOpen, exportModalOpen: agentMenuOpen ? false : get().exportModalOpen }),
+      setExportModalOpen: (exportModalOpen) =>
+        set({ exportModalOpen, agentMenuOpen: exportModalOpen ? false : get().agentMenuOpen }),
 
       setSimulationStatus: (simulationStatus) => {
         if (simulationStatus === 'idle') {
@@ -399,6 +412,12 @@ export const useCircuitStore = create<CircuitState>()(
         });
       },
 
+      selectNodes: (ids) =>
+        set({
+          selectedNodeIds: Array.from(new Set(ids)),
+          selectedWireId: null,
+        }),
+
       selectWire: (id) =>
         set({
           selectedWireId: id,
@@ -410,6 +429,90 @@ export const useCircuitStore = create<CircuitState>()(
           selectedNodeIds: [],
           selectedWireId: null,
         }),
+
+      packSelectedAsSubCircuit: (name) => {
+        const state = get();
+        const packed = packSelectionIntoSubCircuit({
+          selectedNodeIds: state.selectedNodeIds,
+          allNodes: state.nodes,
+          allWires: state.wires,
+          name,
+        });
+        if (!packed.ok) return { ok: false, error: packed.error };
+
+        const shouldSim =
+          state.simulationStatus === 'running' ||
+          state.simulationStatus === 'oscillation' ||
+          state.simulationStatus === 'paused';
+
+        if (shouldSim) {
+          const sim = applySimulationToGraph(
+            packed.nextNodes,
+            packed.nextWires,
+            state.requirePower,
+          );
+          set({
+            nodes: sim.nodes,
+            wires: sim.wires,
+            simulationStatus: sim.oscillationDetected
+              ? 'oscillation'
+              : state.simulationStatus,
+            selectedNodeIds: [packed.subNode.id],
+            selectedWireId: null,
+          });
+        } else {
+          set({
+            nodes: packed.nextNodes,
+            wires: packed.nextWires,
+            selectedNodeIds: [packed.subNode.id],
+            selectedWireId: null,
+          });
+        }
+        return { ok: true };
+      },
+
+      unpackSelectedSubCircuit: () => {
+        const state = get();
+        if (state.selectedNodeIds.length !== 1) {
+          return { ok: false, error: 'Select a single Sub-Circuit block to unpack.' };
+        }
+        const unpacked = unpackSubCircuitNode(
+          state.selectedNodeIds[0],
+          state.nodes,
+          state.wires,
+        );
+        if (!unpacked.ok) return { ok: false, error: unpacked.error };
+
+        const shouldSim =
+          state.simulationStatus === 'running' ||
+          state.simulationStatus === 'oscillation' ||
+          state.simulationStatus === 'paused';
+
+        if (shouldSim) {
+          const sim = applySimulationToGraph(
+            unpacked.nextNodes,
+            unpacked.nextWires,
+            state.requirePower,
+          );
+          set({
+            nodes: sim.nodes,
+            wires: sim.wires,
+            simulationStatus: sim.oscillationDetected
+              ? 'oscillation'
+              : state.simulationStatus,
+            selectedNodeIds: [],
+            selectedWireId: null,
+          });
+        } else {
+          set({
+            nodes: unpacked.nextNodes,
+            wires: unpacked.nextWires,
+            selectedNodeIds: [],
+            selectedWireId: null,
+          });
+        }
+        return { ok: true };
+      },
 
       toggleSwitchNode: (nodeId) => {
         set((state) => {

@@ -72,7 +72,40 @@ const BusTupleSchema = z.tuple([
   LogicValueSchema,
 ]);
 
-const CircuitNodeSchema = z.object({
+const WirePointSchema = z.object({
+  x: z.number().finite().min(-100000).max(100000),
+  y: z.number().finite().min(-100000).max(100000),
+});
+
+const CircuitWireSchema = z.object({
+  id: z.string().min(1).max(64),
+  fromNodeId: z.string().min(1).max(64),
+  fromPinId: z.string().min(1).max(32),
+  toNodeId: z.string().min(1).max(64),
+  toPinId: z.string().min(1).max(32),
+  waypoints: z.array(WirePointSchema).max(64).optional(),
+  value: LogicValueSchema.optional(),
+  busValue: BusTupleSchema.optional(),
+});
+
+const SubCircuitPortMappingSchema = z.object({
+  pinId: z.string().min(1).max(32),
+  label: z.string().min(1).max(32),
+  direction: z.enum(['input', 'output']),
+  internalNodeId: z.string().min(1).max(64),
+  internalPinId: z.string().min(1).max(32),
+  extraTargets: z
+    .array(
+      z.object({
+        nodeId: z.string().min(1).max(64),
+        pinId: z.string().min(1).max(32),
+      }),
+    )
+    .max(32)
+    .optional(),
+});
+
+const BaseCircuitNodeFields = {
   id: z.string().min(1).max(64),
   type: z.string().min(1).max(40),
   label: z.string().min(1).max(64),
@@ -96,22 +129,20 @@ const CircuitNodeSchema = z.object({
     .string()
     .regex(/^(?:[A-Z]|Space)$/)
     .optional(),
+};
+
+const InnerSubCircuitNodeSchema = z.object(BaseCircuitNodeFields);
+
+const SubCircuitDefinitionSchema = z.object({
+  name: z.string().min(1).max(64),
+  nodes: z.array(InnerSubCircuitNodeSchema).max(200),
+  wires: z.array(CircuitWireSchema).max(500),
+  ports: z.array(SubCircuitPortMappingSchema).min(1).max(40),
 });
 
-const WirePointSchema = z.object({
-  x: z.number().finite().min(-100000).max(100000),
-  y: z.number().finite().min(-100000).max(100000),
-});
-
-const CircuitWireSchema = z.object({
-  id: z.string().min(1).max(64),
-  fromNodeId: z.string().min(1).max(64),
-  fromPinId: z.string().min(1).max(32),
-  toNodeId: z.string().min(1).max(64),
-  toPinId: z.string().min(1).max(32),
-  waypoints: z.array(WirePointSchema).max(64).optional(),
-  value: LogicValueSchema.optional(),
-  busValue: BusTupleSchema.optional(),
+export const CircuitNodeSchema = z.object({
+  ...BaseCircuitNodeFields,
+  subCircuit: SubCircuitDefinitionSchema.optional(),
 });
 
 export const SavedCircuitSchema = z.object({

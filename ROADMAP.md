@@ -40,11 +40,11 @@ Each phase is implemented, verified (`npx tsc --noEmit`, `npm run build`, live b
 - [x] OpenCode-style `AgentMenu.tsx` gated behind user-supplied API key (OpenAI / Anthropic / Gemini / OpenRouter)
 - [x] Ephemeral `keyVault.ts`, slash commands (`/build`, `/debug`, `/explain`, `/optimize`), Zod-validated `circuitTools.ts`, Plan & Diff Preview (Apply / Reject)
 
-## Phase 6 — Sub-Circuits, Presets & Bridge (`PENDING`)
-- [ ] Drag-select & Pack into Sub-Circuit
-- [ ] 6 pre-wired DLD Lab Presets
-- [ ] Export Modal (Dark Studio & Clean Print auto-cropped PNG/SVG + Markdown Truth Table)
-- [ ] Interlinked App Bridge (`lz-string` shareable URLs + origin-checked `postMessage` API)
+## Phase 6 — Sub-Circuits, Presets & Bridge (`COMPLETE`)
+- [x] Drag-select & Pack into Sub-Circuit
+- [x] 6 pre-wired DLD Lab Presets
+- [x] Export Modal (Dark Studio & Clean Print auto-cropped PNG/SVG + Markdown Truth Table)
+- [x] Interlinked App Bridge (`lz-string` shareable URLs + origin-checked `postMessage` API)
 
 ## Phase 7 — Security Hardening, Craftable & Launch (`PENDING`)
 - [ ] Full security audit (`security.ts`, safe Boolean parser, prototype-pollution guards, XML-escaped SVG export, `npm audit`)

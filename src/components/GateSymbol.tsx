@@ -1,6 +1,10 @@
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { CircuitNode, LogicValue, PinDefinition } from '../types/circuit';
-import { getComponentSpec, rotateLocalPoint } from '../data/components';
+import {
+  getComponentSpec,
+  getNodeDimensions,
+  rotateLocalPoint,
+} from '../data/components';
 import { DipIcRenderer } from './DipIcRenderer';
 import { renderPhase3Block } from './Phase3Blocks';
 
@@ -678,8 +682,7 @@ export function GateSymbol({
   onToggleSevenSegPolarity,
 }: GateSymbolProps) {
   const spec = getComponentSpec(node.type);
-  const width = spec?.width ?? 80;
-  const height = spec?.height ?? 80;
+  const { width, height } = getNodeDimensions(node);
   const cx = width / 2;
   const cy = height / 2;
   const stroke = selected ? '#A78BFA' : '#8A84A3';

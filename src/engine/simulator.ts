@@ -5,9 +5,12 @@ import {
 } from './icEvaluator';
 
 export const MAX_PROPAGATION_DEPTH = 64;
+export const MAX_SUBCIRCUIT_DEPTH = 8;
 
 export interface SimulationTickOptions {
   requirePower?: boolean;
+  pinOverrides?: Record<string, Record<string, LogicValue>>;
+  subDepth?: number;
 }
 
 export interface SimulationTickResult {
@@ -271,20 +274,25 @@ export function runSimulationTick(
   options: SimulationTickOptions = {},
 ): SimulationTickResult {
   const requirePower = Boolean(options.requirePower);
+  const pinOverrides = options.pinOverrides;
+  const subDepth = options.subDepth ?? 0;
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   const { nets, pinToNetIndex } = buildElectricalNets(wires);
 
   const workingStates: Record<string, Record<string, LogicValue>> = {};
   const drivenOutputs: Record<string, Record<string, LogicValue>> = {};
   const workingInternal: Record<string, Record<string, number>> = {};
+  const preTickInternal: Record<string, Record<string, number>> = {};
   const drivenBus: Record<string, Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>> = {};
   const workingBus: Record<string, Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>> = {};
+  const subLastInputKey = new Map<string, string>();
 
   for (const node of nodes) {
     const initialIn: Record<string, LogicValue> = {};
     const initialOut: Record<string, LogicValue> = {};
     for (const pin of node.pins) {
-      const prev = node.state?.[pin.id];
+      const overridden = pinOverrides?.[node.id]?.[pin.id];
+      const prev = overridden !== undefined ? overridden : node.state?.[pin.id];
       if (pin.direction === 'input' || pin.direction === 'power') {
         initialIn[pin.id] = prev ?? 'Z';
         if (node.type === 'VCC' || node.type === 'GND' || isWeakPull(node)) {
@@ -301,6 +309,7 @@ export function runSimulationTick(
     workingStates[node.id] = initialIn;
     drivenOutputs[node.id] = initialOut;
     workingInternal[node.id] = { ...(node.internalState ?? {}) };
+    preTickInternal[node.id] = { ...(node.internalState ?? {}) };
     drivenBus[node.id] = { ...(node.busState ?? {}) };
     workingBus[node.id] = { ...(node.busState ?? {}) };
   }
@@ -351,7 +360,7 @@ export function runSimulationTick(
       }
     }
 
-    // Any unconnected input/power pins read as 'Z'
+    // Any unconnected input/power pins read as 'Z' (unless pinned by Sub-Circuit overrides)
     for (const node of nodes) {
       for (const pin of node.pins) {
         const isInputLike =
@@ -361,7 +370,22 @@ export function runSimulationTick(
             node.type !== 'GND' &&
             !isWeakPull(node));
 
-        if (!isInputLike) continue;
+        const overrideVal = pinOverrides?.[node.id]?.[pin.id];
+        if (!isInputLike) {
+          if (overrideVal !== undefined && drivenOutputs[node.id][pin.id] !== overrideVal) {
+            drivenOutputs[node.id][pin.id] = overrideVal;
+            workingStates[node.id][pin.id] = overrideVal;
+            changed = true;
+          }
+          continue;
+        }
+        if (overrideVal !== undefined) {
+          if (workingStates[node.id][pin.id] !== overrideVal) {
+            workingStates[node.id][pin.id] = overrideVal;
+            changed = true;
+          }
+          continue;
+        }
         if (!pinToNetIndex.has(pinKey(node.id, pin.id))) {
           if (workingStates[node.id][pin.id] !== 'Z') {
             workingStates[node.id][pin.id] = 'Z';
@@ -387,6 +411,81 @@ export function runSimulationTick(
 
     // 1. Combinational & asynchronous settle sweep (Gauss-Seidel)
     for (const node of nodes) {
+      if ((node.type === 'SUB_CIRCUIT' || node.subCircuit) && node.subCircuit) {
+        if (subDepth >= MAX_SUBCIRCUIT_DEPTH) {
+          oscillationDetected = true;
+          continue;
+        }
+
+        const sub = node.subCircuit;
+        const inputKey = sub.ports
+          .filter((p) => p.direction === 'input')
+          .map((p) => `${p.pinId}=${String(workingStates[node.id]?.[p.pinId] ?? 'Z')}`)
+          .join('|');
+
+        if (subLastInputKey.get(node.id) !== inputKey) {
+          subLastInputKey.set(node.id, inputKey);
+          const innerOverrides: Record<string, Record<string, LogicValue>> = {};
+          for (const port of sub.ports) {
+            if (port.direction !== 'input') continue;
+            const extVal = workingStates[node.id]?.[port.pinId] ?? 'Z';
+            if (!innerOverrides[port.internalNodeId]) {
+              innerOverrides[port.internalNodeId] = {};
+            }
+            innerOverrides[port.internalNodeId][port.internalPinId] = extVal;
+            for (const extra of port.extraTargets ?? []) {
+              if (!innerOverrides[extra.nodeId]) innerOverrides[extra.nodeId] = {};
+              innerOverrides[extra.nodeId][extra.pinId] = extVal;
+            }
+          }
+
+          const preMap = preTickInternal[node.id] ?? {};
+          const innerNodes: CircuitNode[] = sub.nodes.map((inner) => {
+            const restored: Record<string, number> = { ...(inner.internalState ?? {}) };
+            const prefix = `sub:${inner.id}:`;
+            for (const [k, v] of Object.entries(preMap)) {
+              if (k.startsWith(prefix)) {
+                restored[k.slice(prefix.length)] = v;
+              }
+            }
+            return {
+              ...inner,
+              internalState: restored,
+            };
+          });
+
+          const innerSim = runSimulationTick(innerNodes, sub.wires, {
+            requirePower,
+            pinOverrides: innerOverrides,
+            subDepth: subDepth + 1,
+          });
+
+          if (innerSim.oscillationDetected) {
+            oscillationDetected = true;
+          }
+
+          const nextPackedInternal: Record<string, number> = {};
+          for (const [innerId, st] of Object.entries(innerSim.internalStates)) {
+            for (const [k, v] of Object.entries(st)) {
+              nextPackedInternal[`sub:${innerId}:${k}`] = v;
+            }
+          }
+          workingInternal[node.id] = nextPackedInternal;
+
+          for (const port of sub.ports) {
+            if (port.direction !== 'output') continue;
+            const val = innerSim.nodeStates[port.internalNodeId]?.[port.internalPinId] ?? 'Z';
+            if (drivenOutputs[node.id][port.pinId] !== val) {
+              drivenOutputs[node.id][port.pinId] = val;
+              workingStates[node.id][port.pinId] = val;
+              changed = true;
+              syncAllNets();
+            }
+          }
+        }
+        continue;
+      }
+
       const p3 = evaluatePhase3Combinational(
         node,
         workingStates[node.id],
@@ -430,6 +529,7 @@ export function runSimulationTick(
       } else {
         const nextOut = evaluateBaseOutputs(node, workingStates);
         for (const [pId, val] of Object.entries(nextOut)) {
+          if (pinOverrides?.[node.id]?.[pId] !== undefined) continue;
           const pin = node.pins.find((p) => p.id === pId);
           if (!pin || pin.direction === 'input') continue;
           if (drivenOutputs[node.id][pId] !== val) {

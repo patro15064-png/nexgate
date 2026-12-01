@@ -423,6 +423,19 @@ const BASE_CATALOG: ComponentSpec[] = [
       { id: 'GND', label: '0V', direction: 'power', offsetX: 40, offsetY: 0 },
     ],
   },
+  {
+    type: 'SUB_CIRCUIT',
+    name: 'Packed Sub-Circuit IC',
+    shortLabel: 'SUB',
+    category: 'subcircuits',
+    description: 'Custom hierarchical sub-circuit block packed from canvas selection',
+    width: 160,
+    height: 80,
+    pins: [
+      { id: 'IN1', label: 'IN1', direction: 'input', offsetX: 0, offsetY: 40 },
+      { id: 'OUT1', label: 'OUT1', direction: 'output', offsetX: 160, offsetY: 40 },
+    ],
+  },
 ];
 
 export const COMPONENT_CATALOG: ComponentSpec[] = [
@@ -468,15 +481,32 @@ export function rotateLocalPoint(
   }
 }
 
+export function getNodeDimensions(node: CircuitNode): {
+  width: number;
+  height: number;
+} {
+  if (node.type === 'SUB_CIRCUIT' || node.subCircuit) {
+    const maxPinX = node.pins.reduce((m, p) => Math.max(m, p.offsetX), 160);
+    const maxPinY = node.pins.reduce((m, p) => Math.max(m, p.offsetY), 40);
+    return {
+      width: Math.max(160, snapToGrid(maxPinX)),
+      height: Math.max(80, snapToGrid(maxPinY + 20)),
+    };
+  }
+  const spec = getComponentSpec(node.type);
+  return {
+    width: spec?.width ?? 80,
+    height: spec?.height ?? 80,
+  };
+}
+
 export function getPinWorldPos(
   node: CircuitNode,
   pinId: string,
 ): { x: number; y: number } | null {
   const pin = node.pins.find((p) => p.id === pinId);
   if (!pin) return null;
-  const spec = getComponentSpec(node.type);
-  const width = spec?.width ?? 80;
-  const height = spec?.height ?? 80;
+  const { width, height } = getNodeDimensions(node);
   const rotated = rotateLocalPoint(pin.offsetX, pin.offsetY, width, height, node.rotation);
   return {
     x: snapToGrid(node.x + rotated.x),
@@ -493,16 +523,16 @@ export function getPinExitVector(
   pinId: string,
 ): { dx: number; dy: number } {
   const pin = node.pins.find((p) => p.id === pinId);
-  const spec = getComponentSpec(node.type);
-  if (!pin || !spec) return { dx: 1, dy: 0 };
+  if (!pin) return { dx: 1, dy: 0 };
+  const { width, height } = getNodeDimensions(node);
 
   let baseDx = 0;
   let baseDy = 0;
 
   if (pin.offsetX === 0) baseDx = -1;
-  else if (pin.offsetX === spec.width) baseDx = 1;
+  else if (pin.offsetX === width) baseDx = 1;
   else if (pin.offsetY === 0) baseDy = -1;
-  else if (pin.offsetY === spec.height) baseDy = 1;
+  else if (pin.offsetY === height) baseDy = 1;
   else baseDx = pin.direction === 'input' ? -1 : 1;
 
   switch (node.rotation) {

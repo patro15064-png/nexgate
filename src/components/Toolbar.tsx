@@ -6,6 +6,7 @@ import {
   PanelRight,
   Pause,
   Play,
+  Printer,
   Redo2,
   RotateCw,
   Save,
@@ -39,11 +40,13 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const leftDrawerOpen = useCircuitStore((s) => s.leftDrawerOpen);
   const rightDockOpen = useCircuitStore((s) => s.rightDockOpen);
   const agentMenuOpen = useCircuitStore((s) => s.agentMenuOpen);
+  const exportModalOpen = useCircuitStore((s) => s.exportModalOpen);
 
   const setLeftDrawerOpen = useCircuitStore((s) => s.setLeftDrawerOpen);
   const setLeftDrawerTab = useCircuitStore((s) => s.setLeftDrawerTab);
   const setRightDockOpen = useCircuitStore((s) => s.setRightDockOpen);
   const setAgentMenuOpen = useCircuitStore((s) => s.setAgentMenuOpen);
+  const setExportModalOpen = useCircuitStore((s) => s.setExportModalOpen);
   const setSimulationStatus = useCircuitStore((s) => s.setSimulationStatus);
   const setClockHz = useCircuitStore((s) => s.setClockHz);
   const setRequirePower = useCircuitStore((s) => s.setRequirePower);
@@ -250,6 +253,21 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
           <span className="hidden sm:inline">
             {hasAnyStoredKey() ? 'AI AGENT • READY' : 'AI AGENT'}
           </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setExportModalOpen(!exportModalOpen)}
+          aria-pressed={exportModalOpen}
+          title="Export PNG/SVG, Markdown Truth Table & Share Link"
+          className={`inline-flex items-center gap-1 px-2.5 py-1 border rounded-sm font-mono text-mono-sm transition-colors ${
+            exportModalOpen
+              ? 'bg-primary text-on-primary border-primary font-semibold'
+              : 'bg-surface border-outline text-on-surface hover:bg-surface-elevated hover:border-primary'
+          }`}
+        >
+          <Printer className={`w-3.5 h-3.5 ${exportModalOpen ? 'text-on-primary' : 'text-accent'}`} />
+          <span className="hidden sm:inline">EXPORT</span>
         </button>
 
         <button

@@ -1,5 +1,5 @@
 import type { CircuitNode, LogicValue } from '../types/circuit';
-import type { ComponentSpec } from '../data/components';
+import { getNodeDimensions, type ComponentSpec } from '../data/components';
 
 interface Phase3BlockProps {
   node: CircuitNode;
@@ -480,6 +480,73 @@ export function renderPhase3Block({
           >
             {simActive && busTuple ? busTuple.join('') : '4-BIT'}
           </text>
+        </>
+      );
+    }
+
+    case 'SUB_CIRCUIT': {
+      const { width: w, height: h } = getNodeDimensions(node);
+      const innerCount = node.subCircuit?.nodes.length ?? 0;
+      const title = (node.subCircuit?.name ?? node.label).slice(0, 14);
+      return (
+        <>
+          <rect
+            x="16"
+            y="8"
+            width={w - 32}
+            height={h - 16}
+            rx="2"
+            fill="#0E0D15"
+            stroke={stroke}
+            strokeWidth="1.5"
+          />
+          <line
+            x1="16"
+            y1="26"
+            x2={w - 16}
+            y2="26"
+            stroke="#231F35"
+            strokeWidth="1"
+          />
+          <text
+            x={w / 2}
+            y="20"
+            textAnchor="middle"
+            fill="#A78BFA"
+            fontFamily="JetBrains Mono, monospace"
+            fontSize="8.5"
+            fontWeight="700"
+          >
+            IC:{title} ({innerCount})
+          </text>
+          {node.pins.map((pin) => {
+            const isLeft = pin.offsetX === 0;
+            const val = states[pin.id];
+            const leadColor = simActive && val === 1 ? '#A78BFA' : stroke;
+            return (
+              <g key={pin.id}>
+                <line
+                  x1={isLeft ? 0 : w - 16}
+                  y1={pin.offsetY}
+                  x2={isLeft ? 16 : w}
+                  y2={pin.offsetY}
+                  stroke={leadColor}
+                  strokeWidth="1.5"
+                />
+                <text
+                  x={isLeft ? 21 : w - 21}
+                  y={pin.offsetY + 3}
+                  textAnchor={isLeft ? 'start' : 'end'}
+                  fill={simActive && val === 1 ? '#F0EEF6' : '#8A84A3'}
+                  fontFamily="JetBrains Mono, monospace"
+                  fontSize="8.5"
+                  fontWeight="600"
+                >
+                  {pin.label}
+                </text>
+              </g>
+            );
+          })}
         </>
       );
     }

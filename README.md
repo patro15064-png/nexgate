@@ -4,14 +4,14 @@ Browser-native hardware EDA workbench for university Digital Logic Design (DLD) 
 
 - **Creator:** Suraj Patro — [Gmail](mailto:patro15064@gmail.com) | [GitHub](https://github.com/patro15064-png) | [LinkedIn](https://www.linkedin.com/in/suraj-patro-36188924b/)
 - **Repository:** `https://github.com/patro15064-png/nexgate`
-- **Current Status:** Phase 5 Complete (OpenCode-Style BYOK AI Circuit Agent gated behind user-supplied API keys for OpenAI / Anthropic / Google Gemini / OpenRouter, slash commands `/build`, `/debug`, `/explain`, `/optimize`, strict Zod schema validation, and explicit Apply/Reject Diff Previews)
+- **Current Status:** Phase 6 Complete (Marquee Drag-Select & Hierarchical Sub-Circuit Pack/Unpack, 6 Pre-Wired 74xx DLD Lab Presets, Auto-Cropped Dark Studio & Clean Print SVG/PNG Export, Markdown Truth Tables, `lz-string` URL Sharing & Origin-Checked `postMessage` Bridge)
 
 ---
 
 ## Core Tech Stack
 - **Frontend & Layout:** Vite, React, TypeScript, Tailwind CSS, ELKjs (`elk.bundled.js`)
 - **State & History:** Zustand + Zundo
-- **Validation & Security:** Zod, prototype-pollution sanitization, XML-escaped exports, strict CSP headers
+- **Validation & Security:** Zod, `lz-string`, prototype-pollution sanitization, XML-escaped exports, origin allowlist bridge, strict CSP headers
 - **Rendering:** HTML5 2D Canvas (`PredictiveArcCanvas`) + SVG Schematic Engine
 
 ## Modular Architecture
@@ -27,10 +27,11 @@ nexgate/
     ├── types/circuit.ts      # Core TypeScript interfaces
     ├── store/useCircuitStore.ts # Zustand + Zundo state & history store
     ├── data/
-    │   ├── components.ts     # Base gates, I/O catalog & 20px grid rotation math
-    │   └── icCatalog.ts      # 26 datasheet-verified 74xx DIP ICs, Flip-Flops, Plexers & Displays
+    │   ├── components.ts     # Base gates, I/O catalog, SUB_CIRCUIT dims & 20px grid rotation math
+    │   ├── icCatalog.ts      # 26 datasheet-verified 74xx DIP ICs, Flip-Flops, Plexers & Displays
+    │   └── presets.ts        # 6 pre-wired DLD lab circuits (Full Adder, 74LS83/90+48/73N/194/85)
     ├── engine/
-    │   ├── simulator.ts      # Two-phase delta-cycle propagation & 64-iteration cycle guard
+    │   ├── simulator.ts      # Two-phase delta-cycle & recursive Sub-Circuit evaluator (64-iter guard)
     │   ├── icEvaluator.ts    # 74xx combinational, edge-triggered & 4-bit bus evaluator
     │   ├── booleanParser.ts  # Safe recursive-descent Boolean parser (no eval)
     │   └── synthesizer.ts    # Quine-McCluskey simplifier, 2-4 var K-Map & ELKjs auto-wiring
@@ -41,22 +42,24 @@ nexgate/
     ├── utils/
     │   ├── security.ts       # Prototype-pollution & XML escaping guards
     │   ├── wireRouter.ts     # 90° orthogonal router, junction dots & BFS net finder
+    │   ├── subCircuit.ts     # Hierarchical Sub-Circuit pack/unpack & port boundary mapper
     │   ├── vaultStorage.ts   # Saved Circuits Vault adapter
-    │   ├── appBridge.ts      # Shareable URL & origin-checked postMessage bridge
-    │   └── export.ts         # PNG/SVG & Markdown export utilities
+    │   ├── appBridge.ts      # lz-string shareable URL & origin-checked postMessage bridge
+    │   └── export.ts         # Auto-cropped Dark/Print PNG/SVG & Markdown Truth Table exporter
     └── components/
         ├── LandingPage.tsx   # PredictiveArc violet canvas, sliding pages, pop-in/typewriter & creator links
-        ├── Workspace.tsx     # 4-panel flat EDA layout container + Ctrl+K Agent shortcut
-        ├── Toolbar.tsx       # Top CAD/simulation, AI Agent button, VCC/GND toggle & layout controls
-        ├── Sidebar.tsx       # Searchable drag-and-drop component drawer + Saved Vault
+        ├── Workspace.tsx     # 4-panel flat EDA layout container + Ctrl+K Agent & postMessage bridge
+        ├── Toolbar.tsx       # Top CAD/simulation, AI Agent, Export Modal & VCC/GND controls
+        ├── Sidebar.tsx       # Searchable component drawer, 6 Lab Presets & Saved Vault
         ├── GateSymbol.tsx    # Vector gate/I/O schematic symbols & interactive pins
         ├── DipIcRenderer.tsx # Pin-accurate DIP-14/16/20 package & VCC/GND status badge
-        ├── Phase3Blocks.tsx  # Discrete Flip-Flops, 7-Segment, Hex Display, MUX/DEMUX & Bus UI
+        ├── Phase3Blocks.tsx  # Discrete Flip-Flops, 7-Segment, Hex Display, MUX/DEMUX, Bus & Sub-Circuit UI
         ├── Instruments.tsx   # Right Virtual Instruments dock (8-CH Analyzer / Logic Conv tabs)
         ├── LogicAnalyzer.tsx # 8-channel 60fps scrolling waveform canvas, time zoom & crosshair
         ├── LogicConverter.tsx# Circuit scanner, interactive 0/1/X table, K-Map & ELKjs circuit builder
         ├── AgentMenu.tsx     # OpenCode-style BYOK AI circuit agent & Plan/Diff Apply/Reject modal
-        └── Canvas.tsx        # Infinite pan/zoom SVG canvas, 90° wire routing & tooltips
+        ├── ExportModal.tsx   # Dark Studio / Clean Print PNG/SVG preview, Truth Table & Share URL modal
+        └── Canvas.tsx        # Infinite pan/zoom SVG canvas, marquee drag-select, Pack IC HUD & 90° routing
 ```
 
 ## Security Controls (Enforced From Day 1)
@@ -86,5 +89,5 @@ npm run build
 - [x] **Phase 3:** Pin-Accurate 74xx TTL DIP ICs (`74LS00`–`74LS245`), Discrete Flip-Flops, Counters, Comparators, Encoders, 7-Segment/Hex Displays & 4-Bit Bus Components
 - [x] **Phase 4:** 8-Channel Logic Analyzer, K-Map Solver & Bidirectional Logic Converter
 - [x] **Phase 5:** OpenCode-Style BYOK AI Circuit Agent
-- [ ] **Phase 6:** Sub-Circuits, 6 Lab Presets, Clean Print Export & Interlinked App Bridge
+- [x] **Phase 6:** Sub-Circuits, 6 Lab Presets, Clean Print Export & Interlinked App Bridge
 - [ ] **Phase 7:** Full Security Hardening, Craftable AI Readiness & Launch

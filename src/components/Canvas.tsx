@@ -8,6 +8,7 @@ import {
 } from 'react';
 import {
   getComponentSpec,
+  getNodeDimensions,
   getPinExitVector,
   getPinWorldPos,
   GRID_SIZE,
@@ -34,6 +35,13 @@ interface PanSession {
   startClientY: number;
   initialPanX: number;
   initialPanY: number;
+}
+
+interface MarqueeSession {
+  startWorldX: number;
+  startWorldY: number;
+  currWorldX: number;
+  currWorldY: number;
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -96,8 +104,11 @@ export function Canvas() {
   const deleteSelection = useCircuitStore((s) => s.deleteSelection);
   const addWire = useCircuitStore((s) => s.addWire);
   const selectNode = useCircuitStore((s) => s.selectNode);
+  const selectNodes = useCircuitStore((s) => s.selectNodes);
   const selectWire = useCircuitStore((s) => s.selectWire);
   const clearSelection = useCircuitStore((s) => s.clearSelection);
+  const packSelectedAsSubCircuit = useCircuitStore((s) => s.packSelectedAsSubCircuit);
+  const unpackSelectedSubCircuit = useCircuitStore((s) => s.unpackSelectedSubCircuit);
   const toggleSwitchNode = useCircuitStore((s) => s.toggleSwitchNode);
   const setSwitchNodeValue = useCircuitStore((s) => s.setSwitchNodeValue);
   const toggleDipBit = useCircuitStore((s) => s.toggleDipBit);
@@ -109,6 +120,9 @@ export function Canvas() {
   const [spacePressed, setSpacePressed] = useState(false);
   const [panSession, setPanSession] = useState<PanSession | null>(null);
   const [dragSession, setDragSession] = useState<DragSession | null>(null);
+  const [marqueeSession, setMarqueeSession] = useState<MarqueeSession | null>(null);
+  const [subNameDraft, setSubNameDraft] = useState('SUB1');
+  const [subError, setSubError] = useState<string | null>(null);
   const [wireDraft, setWireDraft] = useState<{ nodeId: string; pinId: string } | null>(null);
   const [hoveredPin, setHoveredPin] = useState<HoveredPinInfo | null>(null);
   const [awaitingKeyBindNodeId, setAwaitingKeyBindNodeId] = useState<string | null>(null);
@@ -313,9 +327,9 @@ export function Canvas() {
     wireDraft,
   ]);
 
-  // Global pointer tracking during pan or component drag
+  // Global pointer tracking during pan, component drag, or marquee drag-select
   useEffect(() => {
-    if (!panSession && !dragSession) return;
+    if (!panSession && !dragSession && !marqueeSession) return;
 
     const handlePointerMove = (e: PointerEvent) => {
       if (panSession) {
@@ -337,11 +351,49 @@ export function Canvas() {
           })),
         );
       }
+
+      if (marqueeSession) {
+        const currWorld = screenToWorld(e.clientX, e.clientY);
+        setMarqueeSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                currWorldX: currWorld.x,
+                currWorldY: currWorld.y,
+              }
+            : null,
+        );
+      }
     };
 
     const handlePointerUp = () => {
+      if (marqueeSession) {
+        const minX = Math.min(marqueeSession.startWorldX, marqueeSession.currWorldX);
+        const maxX = Math.max(marqueeSession.startWorldX, marqueeSession.currWorldX);
+        const minY = Math.min(marqueeSession.startWorldY, marqueeSession.currWorldY);
+        const maxY = Math.max(marqueeSession.startWorldY, marqueeSession.currWorldY);
+
+        if (maxX - minX >= 6 || maxY - minY >= 6) {
+          const allNodes = useCircuitStore.getState().nodes;
+          const hitIds = allNodes
+            .filter((n) => {
+              const { width, height } = getNodeDimensions(n);
+              return !(
+                n.x + width < minX ||
+                n.x > maxX ||
+                n.y + height < minY ||
+                n.y > maxY
+              );
+            })
+            .map((n) => n.id);
+          selectNodes(hitIds);
+        } else {
+          clearSelection();
+        }
+      }
       setPanSession(null);
       setDragSession(null);
+      setMarqueeSession(null);
     };
 
     window.addEventListener('pointermove', handlePointerMove);
@@ -350,7 +402,7 @@ export function Canvas() {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
     };
-  }, [panSession, dragSession, setViewport, moveNodes]);
+  }, [panSession, dragSession, marqueeSession, setViewport, moveNodes, selectNodes, clearSelection]);
 
   const handleCanvasPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (e.button === 1 || ((spacePressed || e.altKey) && e.button === 0)) {
@@ -372,10 +424,17 @@ export function Canvas() {
 
     if (e.button === 0) {
       setAwaitingKeyBindNodeId(null);
+      setSubError(null);
       if (wireDraft) {
         setWireDraft(null);
       } else {
-        clearSelection();
+        const startWorld = screenToWorld(e.clientX, e.clientY);
+        setMarqueeSession({
+          startWorldX: startWorld.x,
+          startWorldY: startWorld.y,
+          currWorldX: startWorld.x,
+          currWorldY: startWorld.y,
+        });
       }
     }
   };
@@ -686,8 +745,76 @@ export function Canvas() {
               onToggleSevenSegPolarity={toggleSevenSegPolarity}
             />
           ))}
+
+          {/* Marquee Drag-Select Box */}
+          {marqueeSession && (
+            <rect
+              x={Math.min(marqueeSession.startWorldX, marqueeSession.currWorldX)}
+              y={Math.min(marqueeSession.startWorldY, marqueeSession.currWorldY)}
+              width={Math.abs(marqueeSession.currWorldX - marqueeSession.startWorldX)}
+              height={Math.abs(marqueeSession.currWorldY - marqueeSession.startWorldY)}
+              fill="#A78BFA"
+              fillOpacity="0.08"
+              stroke="#A78BFA"
+              strokeWidth="1"
+              strokeDasharray="4 3"
+              pointerEvents="none"
+            />
+          )}
         </g>
       </svg>
+
+      {/* Multi-Select Pack / Sub-Circuit Unpack HUD */}
+      {selectedNodeIds.length >= 2 && (
+        <div className="absolute top-3 left-3 border border-primary bg-surface-container px-2.5 py-1.5 rounded-sm flex flex-wrap items-center gap-2 font-mono text-mono-sm">
+          <span className="text-accent font-semibold tabular-nums">
+            {selectedNodeIds.length} SELECTED
+          </span>
+          <input
+            type="text"
+            value={subNameDraft}
+            onChange={(e) => setSubNameDraft(e.target.value)}
+            placeholder="SUB1"
+            maxLength={24}
+            className="w-24 px-1.5 py-0.5 bg-surface border border-outline rounded-sm text-on-surface focus:outline-none focus:border-primary"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              const res = packSelectedAsSubCircuit(subNameDraft);
+              if (!res.ok) setSubError(res.error ?? 'Could not pack selection.');
+              else {
+                setSubError(null);
+                setSubNameDraft(`SUB${Math.floor(Math.random() * 90 + 10)}`);
+              }
+            }}
+            className="px-2.5 py-0.5 bg-primary border border-primary rounded-sm text-on-primary font-semibold hover:bg-primary-strong transition-colors"
+          >
+            PACK SUB-CIRCUIT
+          </button>
+          {subError && <span className="text-amber-400">{subError}</span>}
+        </div>
+      )}
+
+      {selectedNodeIds.length === 1 &&
+        (() => {
+          const single = nodes.find((n) => n.id === selectedNodeIds[0]);
+          if (!single?.subCircuit) return null;
+          return (
+            <div className="absolute top-3 left-3 border border-primary bg-surface-container px-2.5 py-1.5 rounded-sm flex items-center gap-2 font-mono text-mono-sm">
+              <span className="text-accent">
+                IC:{single.label} ({single.subCircuit.nodes.length} nodes)
+              </span>
+              <button
+                type="button"
+                onClick={() => unpackSelectedSubCircuit()}
+                className="px-2 py-0.5 bg-surface border border-outline rounded-sm text-on-surface hover:border-primary transition-colors"
+              >
+                UNPACK
+              </button>
+            </div>
+          );
+        })()}
 
       {/* Empty Canvas Prompt */}
       {nodes.length === 0 && (

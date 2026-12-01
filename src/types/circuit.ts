@@ -21,6 +21,22 @@ export interface PinDefinition {
   offsetY: number;
 }
 
+export interface SubCircuitPortMapping {
+  pinId: string;
+  label: string;
+  direction: 'input' | 'output';
+  internalNodeId: string;
+  internalPinId: string;
+  extraTargets?: Array<{ nodeId: string; pinId: string }>;
+}
+
+export interface SubCircuitDefinition {
+  name: string;
+  nodes: CircuitNode[];
+  wires: CircuitWire[];
+  ports: SubCircuitPortMapping[];
+}
+
 export interface CircuitNode {
   id: string;
   type: string;
@@ -35,6 +51,7 @@ export interface CircuitNode {
   switchValue?: 0 | 1;
   dipValues?: [0 | 1, 0 | 1, 0 | 1, 0 | 1];
   keyBind?: string;
+  subCircuit?: SubCircuitDefinition;
 }
 
 export interface WirePoint {

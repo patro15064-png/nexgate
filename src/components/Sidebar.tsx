@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { Download, FolderOpen, Pencil, Save, Trash2, Upload } from 'lucide-react';
 import { COMPONENT_CATALOG, snapToGrid } from '../data/components';
+import { LAB_PRESETS } from '../data/presets';
 import { useCircuitStore } from '../store/useCircuitStore';
 import type { SavedCircuit } from '../types/circuit';
 import {
@@ -188,28 +189,39 @@ export function Sidebar() {
       className="w-64 border-r border-outline bg-surface-container flex flex-col shrink-0 select-none"
     >
       {/* Top Tabs */}
-      <div className="grid grid-cols-2 border-b border-outline bg-surface">
+      <div className="grid grid-cols-3 border-b border-outline bg-surface">
         <button
           type="button"
           onClick={() => setLeftDrawerTab('components')}
-          className={`py-2.5 font-mono text-mono-sm uppercase tracking-wider border-r border-outline transition-colors ${
+          className={`py-2.5 font-mono text-[10px] uppercase tracking-wider border-r border-outline transition-colors ${
             leftDrawerTab === 'components'
               ? 'bg-surface-container text-accent font-semibold'
               : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
           }`}
         >
-          COMPONENTS
+          PARTS
+        </button>
+        <button
+          type="button"
+          onClick={() => setLeftDrawerTab('presets')}
+          className={`py-2.5 font-mono text-[10px] uppercase tracking-wider border-r border-outline transition-colors ${
+            leftDrawerTab === 'presets'
+              ? 'bg-surface-container text-accent font-semibold'
+              : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
+          }`}
+        >
+          LABS (6)
         </button>
         <button
           type="button"
           onClick={() => setLeftDrawerTab('vault')}
-          className={`py-2.5 font-mono text-mono-sm uppercase tracking-wider transition-colors ${
+          className={`py-2.5 font-mono text-[10px] uppercase tracking-wider transition-colors ${
             leftDrawerTab === 'vault'
               ? 'bg-surface-container text-accent font-semibold'
               : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
           }`}
         >
-          SAVED VAULT
+          VAULT
         </button>
       </div>
 
@@ -262,6 +274,45 @@ export function Sidebar() {
             Drag/click to place. Click pins to wire.
           </div>
         </>
+      ) : leftDrawerTab === 'presets' ? (
+        /* 6 PRE-WIRED DLD LAB PRESETS TAB */
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="px-3 py-2 border-b border-outline bg-surface font-mono text-[10px] text-on-surface-variant uppercase tracking-wider">
+            6 Pre-Wired DLD Lab Circuits (Click to Load)
+          </div>
+          <div className="flex-1 overflow-y-auto divide-y divide-outline">
+            {LAB_PRESETS.map((preset) => (
+              <div
+                key={preset.id}
+                className="p-3 hover:bg-surface-elevated transition-colors flex flex-col gap-1.5"
+              >
+                <div className="font-mono text-mono-sm text-on-surface font-semibold">
+                  {preset.title}
+                </div>
+                <p className="text-[12px] text-on-surface-variant leading-snug">
+                  {preset.subtitle}
+                </p>
+                <div className="flex flex-wrap gap-1">
+                  {preset.tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="px-1.5 py-0.5 bg-surface border border-outline rounded-sm font-mono text-[9px] text-accent"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => loadCircuit(preset.build())}
+                  className="mt-1 py-1 bg-surface border border-primary rounded-sm font-mono text-mono-sm text-accent hover:bg-primary hover:text-on-primary transition-colors"
+                >
+                  LOAD PRESET
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
       ) : (
         /* SAVED CIRCUITS VAULT TAB */
         <div className="flex-1 flex flex-col min-h-0">
