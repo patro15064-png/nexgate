@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 
 interface LandingPageProps {
   onLaunch: () => void;
@@ -13,18 +13,32 @@ const SLIDES = [
 ] as const;
 
 const TRANSITION_MS = 800;
+const ENTRANCE_DELAY_MS = 450;
 const WHEEL_INERTIA_GAP_MS = 120;
 const SWIPE_THRESHOLD_PX = 50;
 const TARGET_FPS_MS = 1000 / 30;
 
-const PREDICTIVE_ARC_DEFAULTS = {
-  speed: 1.0,
-  spacing: 8,
-  dotSize: 7,
-  archHeight: 0.7,
-  thickness: 1,
-  brightness: 1.0,
-};
+const ARC_STEP = 9;
+const ARC_DOT_SIZE = 7;
+const ARC_HEIGHT_FACTOR = 0.7;
+const PALETTE_SIZE = 48;
+
+// Precomputed 48-entry Violet-Obsidian palette (baked intensity, zero per-dot string formatting)
+const ARC_PALETTE: readonly string[] = Array.from({ length: PALETTE_SIZE }, (_, idx) => {
+  const intensity = (idx + 1) / PALETTE_SIZE;
+  let r = Math.min(255, 88 * intensity + 115 * intensity * intensity * intensity);
+  let g = Math.min(255, 42 * intensity + 70 * intensity * intensity * intensity * intensity);
+  let b = Math.min(255, 165 * intensity + 145 * intensity * intensity);
+
+  if (intensity > 0.7) {
+    const coreBoost = (intensity - 0.7) * 3.3;
+    r = Math.min(255, r + 110 * coreBoost);
+    g = Math.min(255, g + 95 * coreBoost);
+    b = Math.min(255, b + 120 * coreBoost);
+  }
+
+  return `rgb(${Math.floor(r)},${Math.floor(g)},${Math.floor(b)})`;
+});
 
 function getInitialSlideIndex(): number {
   if (typeof window === 'undefined') return 0;
@@ -33,21 +47,213 @@ function getInitialSlideIndex(): number {
   return idx >= 0 ? idx : 0;
 }
 
-function PredictiveArcCanvas({ isActive }: { isActive: boolean }) {
+function enterStyle(delayMs: number): CSSProperties {
+  return { '--enter-delay': `${delayMs}ms` } as CSSProperties;
+}
+
+function CornerSchematics() {
+  return (
+    <div className="nx-corner-schematics" aria-hidden="true">
+      {/* Top-left NAND schematic */}
+      <svg
+        className="nx-corner-svg nx-corner-svg--tl"
+        width="220"
+        height="110"
+        viewBox="0 0 220 110"
+        fill="none"
+      >
+        <polyline
+          points="8,30 62,30"
+          stroke="var(--lp-border-strong)"
+          strokeWidth="1.5"
+        />
+        <polyline
+          points="8,30 62,30"
+          stroke="var(--lp-accent)"
+          strokeWidth="1.5"
+          className="nx-corner-trace-flow"
+        />
+        <polyline
+          points="8,70 62,70"
+          stroke="var(--lp-border-strong)"
+          strokeWidth="1.5"
+        />
+        <polyline
+          points="8,70 62,70"
+          stroke="var(--lp-accent)"
+          strokeWidth="1.5"
+          className="nx-corner-trace-flow"
+        />
+        <path
+          d="M 62 20 H 92 C 110 20 120 34 120 50 C 120 66 110 80 92 80 H 62 Z"
+          fill="var(--lp-panel)"
+          stroke="var(--lp-accent)"
+          strokeWidth="1.5"
+        />
+        <circle
+          cx="126"
+          cy="50"
+          r="5"
+          fill="var(--lp-bg)"
+          stroke="var(--lp-accent)"
+          strokeWidth="1.5"
+        />
+        <polyline
+          points="131,50 208,50"
+          stroke="var(--lp-border-strong)"
+          strokeWidth="1.5"
+        />
+        <polyline
+          points="131,50 208,50"
+          stroke="var(--lp-accent)"
+          strokeWidth="1.5"
+          className="nx-corner-trace-flow"
+        />
+        <text
+          x="10"
+          y="22"
+          fill="var(--lp-accent-tint)"
+          fontFamily="JetBrains Mono, monospace"
+          fontSize="10"
+          fontWeight="600"
+        >
+          NET_A
+        </text>
+        <text
+          x="10"
+          y="62"
+          fill="var(--lp-accent-tint)"
+          fontFamily="JetBrains Mono, monospace"
+          fontSize="10"
+          fontWeight="600"
+        >
+          NET_B
+        </text>
+        <text
+          x="182"
+          y="42"
+          fill="var(--lp-accent)"
+          fontFamily="JetBrains Mono, monospace"
+          fontSize="10"
+          fontWeight="600"
+        >
+          1Y
+        </text>
+      </svg>
+
+      {/* Bottom-right NAND schematic */}
+      <svg
+        className="nx-corner-svg nx-corner-svg--br"
+        width="220"
+        height="110"
+        viewBox="0 0 220 110"
+        fill="none"
+      >
+        <polyline
+          points="12,30 66,30"
+          stroke="var(--lp-border-strong)"
+          strokeWidth="1.5"
+        />
+        <polyline
+          points="12,30 66,30"
+          stroke="var(--lp-accent)"
+          strokeWidth="1.5"
+          className="nx-corner-trace-flow"
+        />
+        <polyline
+          points="12,70 66,70"
+          stroke="var(--lp-border-strong)"
+          strokeWidth="1.5"
+        />
+        <polyline
+          points="12,70 66,70"
+          stroke="var(--lp-accent)"
+          strokeWidth="1.5"
+          className="nx-corner-trace-flow"
+        />
+        <path
+          d="M 66 20 H 96 C 114 20 124 34 124 50 C 124 66 114 80 96 80 H 66 Z"
+          fill="var(--lp-panel)"
+          stroke="var(--lp-accent)"
+          strokeWidth="1.5"
+        />
+        <circle
+          cx="130"
+          cy="50"
+          r="5"
+          fill="var(--lp-bg)"
+          stroke="var(--lp-accent)"
+          strokeWidth="1.5"
+        />
+        <polyline
+          points="135,50 210,50"
+          stroke="var(--lp-border-strong)"
+          strokeWidth="1.5"
+        />
+        <polyline
+          points="135,50 210,50"
+          stroke="var(--lp-accent)"
+          strokeWidth="1.5"
+          className="nx-corner-trace-flow"
+        />
+        <text
+          x="14"
+          y="22"
+          fill="var(--lp-accent-tint)"
+          fontFamily="JetBrains Mono, monospace"
+          fontSize="10"
+          fontWeight="600"
+        >
+          NET_A
+        </text>
+        <text
+          x="14"
+          y="62"
+          fill="var(--lp-accent-tint)"
+          fontFamily="JetBrains Mono, monospace"
+          fontSize="10"
+          fontWeight="600"
+        >
+          NET_B
+        </text>
+        <text
+          x="186"
+          y="42"
+          fill="var(--lp-accent)"
+          fontFamily="JetBrains Mono, monospace"
+          fontSize="10"
+          fontWeight="600"
+        >
+          1Y
+        </text>
+      </svg>
+    </div>
+  );
+}
+
+function PredictiveArcCanvas({
+  isActive,
+  isTransitioning,
+}: {
+  isActive: boolean;
+  isTransitioning: boolean;
+}) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const isActiveRef = useRef(isActive);
+  const isTransitioningRef = useRef(isTransitioning);
   const startLoopRef = useRef<() => void>(() => {});
   const stopLoopRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     isActiveRef.current = isActive;
-    if (isActive) {
+    isTransitioningRef.current = isTransitioning;
+    if (isActive && !isTransitioning) {
       startLoopRef.current();
     } else {
       stopLoopRef.current();
     }
-  }, [isActive]);
+  }, [isActive, isTransitioning]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -65,68 +271,60 @@ function PredictiveArcCanvas({ isActive }: { isActive: boolean }) {
     let disposed = false;
 
     const resizeCanvas = (nextWidth: number, nextHeight: number) => {
-      width = Math.max(1, nextWidth);
-      height = Math.max(1, nextHeight);
-      const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(width * pixelRatio);
-      canvas.height = Math.round(height * pixelRatio);
-      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      width = Math.max(1, Math.round(nextWidth));
+      height = Math.max(1, Math.round(nextHeight));
+      // devicePixelRatio = 1 for smooth 30fps performance
+      canvas.width = width;
+      canvas.height = height;
     };
 
     const renderFrame = () => {
       if (disposed) return;
 
-      context.fillStyle = '#08070C';
+      context.fillStyle = '#09090B';
       context.fillRect(0, 0, width, height);
 
-      time += 0.055 * PREDICTIVE_ARC_DEFAULTS.speed;
+      time += 0.055;
 
-      const centerX = width / 2;
+      const centerX = width * 0.5;
       const archPeakY = height * 0.35;
       const halfArchWidth = width * 0.75;
-      const archHeight = height * PREDICTIVE_ARC_DEFAULTS.archHeight;
-      const step = PREDICTIVE_ARC_DEFAULTS.spacing;
+      const archHeight = height * ARC_HEIGHT_FACTOR;
 
       context.globalCompositeOperation = 'lighter';
 
-      for (let x = 0; x < width; x += step) {
+      for (let x = 0; x < width; x += ARC_STEP) {
         const normX = (x - centerX) / halfArchWidth;
         const absNormX = Math.abs(normX);
-        const edgeFade = Math.max(0, 1 - Math.pow(absNormX, 2.5));
+        const edgeFade = 1 - absNormX * absNormX * Math.sqrt(absNormX);
         if (edgeFade <= 0.02) continue;
 
         const curveY = archPeakY + normX * normX * archHeight;
-        const thickness = (140 + (1 - absNormX) * 80) * PREDICTIVE_ARC_DEFAULTS.thickness;
+        const thickness = 140 + (1 - absNormX) * 80;
         const waveX = Math.sin(x * 0.015 - time * 1.4);
 
-        const yStart = Math.max(0, Math.floor((curveY - thickness) / step) * step);
+        const yStart = Math.max(0, Math.floor((curveY - thickness) / ARC_STEP) * ARC_STEP);
         const yEnd = Math.min(height, Math.ceil(curveY + thickness));
 
-        for (let y = yStart; y < yEnd; y += step) {
+        for (let y = yStart; y < yEnd; y += ARC_STEP) {
           const distanceToCurve = Math.abs(y - curveY);
           if (distanceToCurve >= thickness) continue;
 
           let intensity = 1 - distanceToCurve / thickness;
           const waveY = Math.cos(y * 0.02 + time * 1.1);
-          intensity = (intensity * 0.55 + (0.5 + 0.5 * waveX * waveY) * 0.45 * intensity) * edgeFade;
+          intensity =
+            (intensity * 0.55 + (0.5 + 0.5 * waveX * waveY) * 0.45 * intensity) *
+            edgeFade;
+
           if (intensity <= 0.03) continue;
 
-          let r = Math.min(255, 88 * intensity + 115 * intensity * intensity * intensity);
-          let g = Math.min(255, 42 * intensity + 70 * intensity * intensity * intensity * intensity);
-          let b = Math.min(255, 165 * intensity + 145 * intensity * intensity);
+          const paletteIdx = Math.min(
+            PALETTE_SIZE - 1,
+            Math.max(0, (intensity * PALETTE_SIZE) | 0),
+          );
+          context.fillStyle = ARC_PALETTE[paletteIdx];
 
-          if (intensity > 0.7) {
-            const coreBoost = (intensity - 0.7) * 3.3;
-            r = Math.min(255, r + 110 * coreBoost);
-            g = Math.min(255, g + 95 * coreBoost);
-            b = Math.min(255, b + 120 * coreBoost);
-          }
-
-          context.fillStyle = `rgb(${Math.floor(r * PREDICTIVE_ARC_DEFAULTS.brightness)}, ${Math.floor(
-            g * PREDICTIVE_ARC_DEFAULTS.brightness,
-          )}, ${Math.floor(b * PREDICTIVE_ARC_DEFAULTS.brightness)})`;
-
-          const dot = PREDICTIVE_ARC_DEFAULTS.dotSize * intensity;
+          const dot = ARC_DOT_SIZE * intensity;
           context.fillRect(x, y, dot, dot);
         }
       }
@@ -142,7 +340,12 @@ function PredictiveArcCanvas({ isActive }: { isActive: boolean }) {
     };
 
     const tick = (now: number) => {
-      if (disposed || !isActiveRef.current || document.hidden) {
+      if (
+        disposed ||
+        !isActiveRef.current ||
+        isTransitioningRef.current ||
+        document.hidden
+      ) {
         frame = 0;
         return;
       }
@@ -154,7 +357,13 @@ function PredictiveArcCanvas({ isActive }: { isActive: boolean }) {
     };
 
     const startLoop = () => {
-      if (!frame && !disposed && isActiveRef.current && !document.hidden) {
+      if (
+        !frame &&
+        !disposed &&
+        isActiveRef.current &&
+        !isTransitioningRef.current &&
+        !document.hidden
+      ) {
         frame = requestAnimationFrame(tick);
       }
     };
@@ -163,7 +372,7 @@ function PredictiveArcCanvas({ isActive }: { isActive: boolean }) {
     stopLoopRef.current = stopLoop;
 
     const handleResize = () => {
-      if (disposed) return;
+      if (disposed || isTransitioningRef.current) return;
       const bounds = host.getBoundingClientRect();
       resizeCanvas(bounds.width, bounds.height);
       renderFrame();
@@ -212,6 +421,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
   const [swB, setSwB] = useState<0 | 1>(1);
 
   const [activeIndex, setActiveIndex] = useState<number>(getInitialSlideIndex);
+  const [enteredIndex, setEnteredIndex] = useState<number>(getInitialSlideIndex);
   const [transitionPair, setTransitionPair] = useState<{ from: number; to: number } | null>(
     null,
   );
@@ -224,6 +434,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
   const lastWheelTimeRef = useRef(-1000);
   const touchStartYRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
+  const enterTimerRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -233,6 +444,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      if (enterTimerRef.current !== null) window.clearTimeout(enterTimerRef.current);
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
   }, []);
@@ -270,6 +482,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
       if (prefersReduced) {
         activeIndexRef.current = clamped;
         setActiveIndex(clamped);
+        setEnteredIndex(clamped);
         setTransitionPair(null);
         setVisibleOverride(null);
         return;
@@ -283,6 +496,12 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
         setTransitionPair({ from: curr, to: clamped });
         setActiveIndex(clamped);
 
+        if (enterTimerRef.current !== null) window.clearTimeout(enterTimerRef.current);
+        enterTimerRef.current = window.setTimeout(() => {
+          setEnteredIndex(clamped);
+          enterTimerRef.current = null;
+        }, ENTRANCE_DELAY_MS);
+
         if (timerRef.current !== null) window.clearTimeout(timerRef.current);
         timerRef.current = window.setTimeout(() => {
           isLockedRef.current = false;
@@ -295,7 +514,6 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
       if (isAdjacent) {
         beginTransition();
       } else {
-        // Reveal target slide at its pre-transition off-screen position before animating
         setVisibleOverride(clamped);
         if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
         rafRef.current = requestAnimationFrame(() => {
@@ -308,7 +526,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
     [updateHash],
   );
 
-  // Non-passive wheel listener on slide viewport (native inner scroll if slide > 100dvh)
+  // Non-passive wheel listener on slide viewport (no layout reads during transition)
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -317,6 +535,11 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
       const now = performance.now();
       const gap = now - lastWheelTimeRef.current;
       lastWheelTimeRef.current = now;
+
+      if (isLockedRef.current) {
+        e.preventDefault();
+        return;
+      }
 
       const curr = activeIndexRef.current;
       const scroller = scrollerRefs.current[curr];
@@ -334,7 +557,6 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
 
       e.preventDefault();
 
-      if (isLockedRef.current) return;
       if (gap <= WHEEL_INERTIA_GAP_MS) return;
       if (Math.abs(e.deltaY) < 4) return;
 
@@ -366,8 +588,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
       const deltaY = touchStartYRef.current - e.changedTouches[0].clientY;
       touchStartYRef.current = null;
 
-      if (Math.abs(deltaY) <= SWIPE_THRESHOLD_PX) return;
-      if (isLockedRef.current) return;
+      if (isLockedRef.current || Math.abs(deltaY) <= SWIPE_THRESHOLD_PX) return;
 
       const curr = activeIndexRef.current;
       const scroller = scrollerRefs.current[curr];
@@ -400,6 +621,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
   // Keyboard navigation: ArrowUp/Down, PageUp/Down, Space, Home/End
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isLockedRef.current) return;
+
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -486,8 +709,12 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
         ? !isInActiveTransition && index !== visibleOverride
         : Math.abs(index - activeIndex) > 1 && index !== visibleOverride;
 
+    const isEntered = enteredIndex === index;
+
     return {
-      className: `nx-slide ${stateClass}${isInActiveTransition ? ' nx-slide--animated' : ''}`,
+      className: `nx-slide ${stateClass}${isInActiveTransition ? ' nx-slide--animated' : ''}${
+        isEntered ? ' nx-slide--entered' : ''
+      }`,
       style: {
         zIndex: index + 1,
         visibility: isHidden ? ('hidden' as const) : ('visible' as const),
@@ -500,17 +727,31 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
   const nandOut: 0 | 1 = swA === 1 && swB === 1 ? 0 : 1;
   const colorHigh = '#A78BFA';
   const colorLow = '#2E2A42';
-  const colorMuted = '#8A84A3';
-  const colorText = '#F0EEF6';
+  const colorMuted = '#A1A1AA';
+  const colorText = '#FAFAFA';
 
   const swAColor = swA === 1 ? colorHigh : colorLow;
   const swBColor = swB === 1 ? colorHigh : colorLow;
   const outColor = nandOut === 1 ? colorHigh : colorLow;
 
+  const isTransitioning = transitionPair !== null;
+  const currentSlideMeta = SLIDES[activeIndex] ?? SLIDES[0];
+
   return (
-    <div ref={viewportRef} className="nx-slides-viewport bg-surface text-on-surface">
+    <div
+      ref={viewportRef}
+      className={`nx-landing-root nx-slides-viewport${
+        isTransitioning ? ' nx-slides-viewport--transitioning' : ''
+      }`}
+    >
       {/* Top Navbar (48px height, 1px bottom border) */}
-      <header className="w-full h-12 border-b border-outline bg-surface fixed top-0 left-0 right-0 z-40">
+      <header
+        className="w-full h-12 fixed top-0 left-0 right-0 z-40"
+        style={{
+          backgroundColor: 'var(--lp-bg)',
+          borderBottom: '1px solid var(--lp-border)',
+        }}
+      >
         <div className="max-w-7xl mx-auto h-full px-gutter-md md:px-page-margin flex items-center justify-between gap-gutter-md">
           <a
             href="#intro"
@@ -518,7 +759,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
               e.preventDefault();
               goToSlide(0, 'top');
             }}
-            className="group inline-flex items-center gap-gutter-sm text-on-surface focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent"
+            className="group inline-flex items-center gap-gutter-sm focus-visible:outline focus-visible:outline-1"
+            style={{ color: 'var(--lp-text)' }}
           >
             <svg
               className="transition-transform duration-state-change ease-state-change group-hover:scale-105"
@@ -528,17 +770,17 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
               fill="none"
               aria-hidden="true"
             >
-              <rect x="1" y="1" width="16" height="16" rx="1" stroke="#231F35" strokeWidth="1" />
+              <rect x="1" y="1" width="16" height="16" rx="1" stroke="#27272A" strokeWidth="1" />
               <path
                 d="M4 5H9C11.7614 5 14 6.79086 14 9C14 11.2091 11.7614 13 9 13H4V5Z"
-                stroke="#F0EEF6"
+                stroke="#FAFAFA"
                 strokeWidth="1.5"
               />
-              <line x1="1" y1="7" x2="4" y2="7" stroke="#8A84A3" strokeWidth="1" />
-              <line x1="1" y1="11" x2="4" y2="11" stroke="#8A84A3" strokeWidth="1" />
+              <line x1="1" y1="7" x2="4" y2="7" stroke="#A1A1AA" strokeWidth="1" />
+              <line x1="1" y1="11" x2="4" y2="11" stroke="#A1A1AA" strokeWidth="1" />
               <line x1="14" y1="9" x2="17" y2="9" stroke="#A78BFA" strokeWidth="1.5" />
             </svg>
-            <span className="font-headline text-title-sm text-on-surface tracking-tight">
+            <span className="font-headline text-title-sm tracking-tight" style={{ color: 'var(--lp-text)' }}>
               NexGate
             </span>
           </a>
@@ -550,7 +792,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                 e.preventDefault();
                 goToSlide(4, 'top');
               }}
-              className="hidden sm:inline-block font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider transition-colors duration-state-change ease-state-change hover:text-on-surface"
+              className="hidden sm:inline-block font-mono text-mono-sm uppercase tracking-wider transition-colors duration-state-change ease-state-change hover:text-[#FAFAFA]"
+              style={{ color: activeIndex === 4 ? 'var(--lp-accent-tint)' : 'var(--lp-text-muted)' }}
             >
               HOW TO USE
             </a>
@@ -560,14 +803,20 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                 e.preventDefault();
                 goToSlide(3, 'top');
               }}
-              className="hidden sm:inline-block font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider transition-colors duration-state-change ease-state-change hover:text-on-surface"
+              className="hidden sm:inline-block font-mono text-mono-sm uppercase tracking-wider transition-colors duration-state-change ease-state-change hover:text-[#FAFAFA]"
+              style={{ color: activeIndex === 3 ? 'var(--lp-accent-tint)' : 'var(--lp-text-muted)' }}
             >
               COMPARE
             </a>
             <button
               type="button"
               onClick={onLaunch}
-              className="group inline-flex items-center justify-center gap-gutter-sm px-3 py-1.5 bg-surface-container text-on-surface border border-outline rounded-sm font-mono text-mono-sm uppercase tracking-wider transition-[colors,transform,border-color] duration-state-change ease-state-change hover:bg-surface-elevated hover:border-primary focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent"
+              className="group inline-flex items-center justify-center gap-gutter-sm px-3 py-1.5 rounded-sm font-mono text-mono-sm uppercase tracking-wider transition-[colors,transform,border-color] duration-state-change ease-state-change hover:bg-[#18181B] hover:border-[#A78BFA]"
+              style={{
+                backgroundColor: 'var(--lp-panel)',
+                color: 'var(--lp-text)',
+                border: '1px solid var(--lp-border)',
+              }}
             >
               <span>LAUNCH</span>
               <span
@@ -601,6 +850,14 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
         })}
       </nav>
 
+      {/* Fixed Bottom-Left Counter */}
+      <div className="nx-slide-counter" aria-live="polite">
+        <span className="nx-slide-counter-accent">
+          {String(activeIndex + 1).padStart(2, '0')}
+        </span>{' '}
+        / {String(SLIDES.length).padStart(2, '0')} — {currentSlideMeta.label}
+      </div>
+
       <main id="top" className="relative w-full h-full">
         {/* Slide 0: Intro / Hero Section */}
         <section id="intro" {...getSlideProps(0)}>
@@ -608,35 +865,129 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
             ref={(el) => {
               scrollerRefs.current[0] = el;
             }}
-            className="nx-slide-scroller relative flex items-center justify-center bg-surface pt-12"
+            className="nx-slide-scroller relative flex flex-col justify-between pt-12"
+            style={{ backgroundColor: 'var(--lp-bg)' }}
           >
-            <PredictiveArcCanvas isActive={activeIndex === 0} />
+            <PredictiveArcCanvas
+              isActive={activeIndex === 0}
+              isTransitioning={isTransitioning}
+            />
 
-            <div className="max-w-7xl w-full mx-auto px-gutter-md md:px-page-margin py-20 relative z-10">
-              <div className="max-w-3xl mx-auto text-center flex flex-col items-center gap-gutter-lg">
-                <h1 className="font-display text-display-lg-mobile md:text-display-lg text-on-surface tracking-tight text-balance">
-                  NexGate
-                </h1>
-
-                <p className="font-body text-body-lg text-on-surface-variant max-w-prose text-pretty">
-                  Browser-native Digital Logic &amp; 74xx TTL Simulator built for engineering labs.
-                </p>
-
-                <div className="pt-gutter-sm">
-                  <button
-                    type="button"
-                    onClick={onLaunch}
-                    className="group inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 bg-primary text-on-primary rounded-sm font-mono text-mono-md font-semibold tracking-wide transition-[colors,transform] duration-state-change ease-state-change hover:bg-accent-strong hover:text-on-surface hover:-translate-y-px focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent"
+            <div className="flex-1 flex items-center justify-center relative z-10">
+              <div className="max-w-7xl w-full mx-auto px-gutter-md md:px-page-margin py-16">
+                <div className="max-w-3xl mx-auto text-center flex flex-col items-center gap-gutter-lg">
+                  <h1
+                    className="nx-enter font-display text-display-lg-mobile md:text-display-lg tracking-tight text-balance"
+                    style={{ ...enterStyle(0), color: 'var(--lp-text)' }}
                   >
-                    <span>CONTINUE TO NEXGATE</span>
-                    <span
-                      className="inline-block transition-transform duration-state-change ease-state-change group-hover:translate-x-1"
-                      aria-hidden="true"
+                    NexGate
+                  </h1>
+
+                  <p
+                    className="nx-enter font-body text-body-lg max-w-prose text-pretty"
+                    style={{ ...enterStyle(110), color: 'var(--lp-text-muted)' }}
+                  >
+                    Browser-native Digital Logic &amp; 74xx TTL Simulator built for engineering labs.
+                  </p>
+
+                  <div className="nx-enter pt-gutter-sm" style={enterStyle(220)}>
+                    <button
+                      type="button"
+                      onClick={onLaunch}
+                      className="group inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-sm font-mono text-mono-md font-semibold tracking-wide transition-[colors,transform] duration-state-change ease-state-change hover:-translate-y-px"
+                      style={{
+                        backgroundColor: 'var(--lp-accent)',
+                        color: 'var(--lp-bg)',
+                      }}
                     >
-                      →
-                    </span>
-                  </button>
+                      <span>CONTINUE TO NEXGATE</span>
+                      <span
+                        className="inline-block transition-transform duration-state-change ease-state-change group-hover:translate-x-1"
+                        aria-hidden="true"
+                      >
+                        →
+                      </span>
+                    </button>
+                  </div>
                 </div>
+              </div>
+            </div>
+
+            {/* Hero Bottom Spec Chips Row */}
+            <div
+              className="nx-enter relative z-10 w-full pb-14 px-gutter-md md:px-page-margin"
+              style={enterStyle(330)}
+            >
+              <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-center gap-2.5">
+                <span
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-sm font-mono text-mono-sm uppercase tracking-wider"
+                  style={{
+                    backgroundColor: 'var(--lp-panel)',
+                    border: '1px solid var(--lp-border)',
+                    color: 'var(--lp-accent-tint)',
+                  }}
+                >
+                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                    <rect x="3" y="2" width="8" height="10" stroke="#A78BFA" strokeWidth="1.2" />
+                    <line x1="1" y1="4.5" x2="3" y2="4.5" stroke="#A1A1AA" strokeWidth="1.2" />
+                    <line x1="1" y1="9.5" x2="3" y2="9.5" stroke="#A1A1AA" strokeWidth="1.2" />
+                    <line x1="11" y1="7" x2="13" y2="7" stroke="#A78BFA" strokeWidth="1.2" />
+                  </svg>
+                  <span>74XX TTL DIP-14/16</span>
+                </span>
+
+                <span
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-sm font-mono text-mono-sm uppercase tracking-wider"
+                  style={{
+                    backgroundColor: 'var(--lp-panel)',
+                    border: '1px solid var(--lp-border)',
+                    color: 'var(--lp-accent-tint)',
+                  }}
+                >
+                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                    <polyline
+                      points="1,10 4,10 4,4 8,4 8,10 13,10"
+                      stroke="#A78BFA"
+                      strokeWidth="1.2"
+                      fill="none"
+                    />
+                  </svg>
+                  <span>8-CH LOGIC ANALYZER</span>
+                </span>
+
+                <span
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-sm font-mono text-mono-sm uppercase tracking-wider"
+                  style={{
+                    backgroundColor: 'var(--lp-panel)',
+                    border: '1px solid var(--lp-border)',
+                    color: 'var(--lp-accent-tint)',
+                  }}
+                >
+                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                    <polyline
+                      points="2,11 7,11 7,3 12,3"
+                      stroke="#A78BFA"
+                      strokeWidth="1.2"
+                      fill="none"
+                    />
+                  </svg>
+                  <span>90° ORTHOGONAL WIRING</span>
+                </span>
+
+                <span
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-sm font-mono text-mono-sm uppercase tracking-wider"
+                  style={{
+                    backgroundColor: 'var(--lp-panel)',
+                    border: '1px solid var(--lp-border)',
+                    color: 'var(--lp-accent-tint)',
+                  }}
+                >
+                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                    <rect x="2" y="2" width="10" height="10" stroke="#A1A1AA" strokeWidth="1.2" />
+                    <rect x="5" y="5" width="4" height="4" fill="#A78BFA" />
+                  </svg>
+                  <span>ZERO-LOGIN WORKSPACE</span>
+                </span>
               </div>
             </div>
           </div>
@@ -649,28 +1000,67 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
             ref={(el) => {
               scrollerRefs.current[1] = el;
             }}
-            className="nx-slide-scroller flex items-center bg-surface pt-12"
+            className="nx-slide-scroller nx-slide-backdrop flex items-center pt-12"
           >
-            <div className="w-full py-section">
+            <CornerSchematics />
+
+            <div className="nx-slide-content w-full py-10 md:py-12">
               <div className="max-w-7xl mx-auto px-gutter-md md:px-page-margin">
-                <div className="border border-outline rounded-sm bg-surface-container transition-colors duration-state-change ease-state-change hover:border-outline-strong">
+                <h2
+                  className="nx-enter mb-gutter-md font-headline tracking-tight"
+                  style={{
+                    ...enterStyle(0),
+                    fontSize: 'clamp(28px, 3.2vw, 44px)',
+                    lineHeight: 1.15,
+                    fontWeight: 600,
+                    color: 'var(--lp-text)',
+                  }}
+                >
+                  Interactive 74LS00{' '}
+                  <span style={{ color: 'var(--lp-text-muted)' }}>DIP-14 Schematic</span>
+                </h2>
+
+                <div
+                  className="nx-enter rounded-sm transition-colors duration-state-change ease-state-change hover:border-[#3F3F46]"
+                  style={{
+                    ...enterStyle(110),
+                    backgroundColor: 'var(--lp-panel)',
+                    border: '1px solid var(--lp-border)',
+                  }}
+                >
                   {/* Frame Header Bar */}
-                  <div className="px-gutter-md py-gutter-sm border-b border-outline bg-surface flex items-center justify-between gap-gutter-md">
+                  <div
+                    className="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md"
+                    style={{
+                      backgroundColor: 'var(--lp-bg)',
+                      borderBottom: '1px solid var(--lp-border)',
+                    }}
+                  >
                     <div className="flex items-center gap-gutter-sm">
-                      <span className="inline-block w-2 h-2 bg-primary rounded-none" aria-hidden="true" />
-                      <span className="font-mono text-mono-sm text-accent uppercase tracking-wider">
+                      <span
+                        className="inline-block w-2 h-2 rounded-none"
+                        style={{ backgroundColor: 'var(--lp-accent)' }}
+                        aria-hidden="true"
+                      />
+                      <span
+                        className="font-mono text-mono-sm uppercase tracking-wider"
+                        style={{ color: 'var(--lp-accent-tint)' }}
+                      >
                         INTERACTIVE WORKSPACE
                       </span>
                     </div>
-                    <div className="hidden sm:flex items-center gap-gutter-lg font-mono text-mono-sm text-on-surface-variant tabular-nums">
+                    <div
+                      className="hidden sm:flex items-center gap-gutter-lg font-mono text-mono-sm tabular-nums"
+                      style={{ color: 'var(--lp-text-muted)' }}
+                    >
                       <span>IC: 74LS00 DIP-14</span>
                       <span>VCC: +5.00V</span>
-                      <span className="text-accent">SIM: RUNNING</span>
+                      <span style={{ color: 'var(--lp-accent)' }}>SIM: RUNNING</span>
                     </div>
                   </div>
 
                   {/* 74LS00 DIP-14 Schematic Preview */}
-                  <div className="w-full overflow-x-auto bg-surface">
+                  <div className="w-full overflow-x-auto" style={{ backgroundColor: 'var(--lp-bg)' }}>
                     <svg
                       className="w-full min-w-[760px] h-auto block select-none"
                       viewBox="0 0 1120 440"
@@ -680,11 +1070,11 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                     >
                       <defs>
                         <pattern id="nexgate-dot-grid" width="20" height="20" patternUnits="userSpaceOnUse">
-                          <circle cx="10" cy="10" r="1" fill="#1E1B2E" />
+                          <circle cx="10" cy="10" r="1" fill="#27272A" />
                         </pattern>
                       </defs>
 
-                      <rect width="1120" height="340" fill="#08070C" />
+                      <rect width="1120" height="340" fill="#09090B" />
                       <rect width="1120" height="340" fill="url(#nexgate-dot-grid)" />
 
                       {/* Switch A (Click to toggle) */}
@@ -707,8 +1097,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                           width="110"
                           height="44"
                           rx="2"
-                          fill="#0E0D15"
-                          stroke={swA === 1 ? colorHigh : '#3B3558'}
+                          fill="#111114"
+                          stroke={swA === 1 ? colorHigh : '#3F3F46'}
                           strokeWidth="1"
                         />
                         <text x="74" y="109" fill={colorMuted} fontFamily="JetBrains Mono, monospace" fontSize="10" fontWeight="600">
@@ -747,8 +1137,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                           width="110"
                           height="44"
                           rx="2"
-                          fill="#0E0D15"
-                          stroke={swB === 1 ? colorHigh : '#3B3558'}
+                          fill="#111114"
+                          stroke={swB === 1 ? colorHigh : '#3F3F46'}
                           strokeWidth="1"
                         />
                         <text x="74" y="209" fill={colorMuted} fontFamily="JetBrains Mono, monospace" fontSize="10" fontWeight="600">
@@ -768,13 +1158,13 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                       </g>
 
                       {/* Power Rail VCC (+5V) */}
-                      <rect x="640" y="34" width="96" height="28" rx="2" fill="#0E0D15" stroke="#231F35" strokeWidth="1" />
+                      <rect x="640" y="34" width="96" height="28" rx="2" fill="#111114" stroke="#27272A" strokeWidth="1" />
                       <text x="654" y="52" fill={colorHigh} fontFamily="JetBrains Mono, monospace" fontSize="11" fontWeight="600">
                         VCC +5.0V
                       </text>
 
                       {/* Ground Rail GND (0V) */}
-                      <rect x="340" y="276" width="88" height="28" rx="2" fill="#0E0D15" stroke="#231F35" strokeWidth="1" />
+                      <rect x="340" y="276" width="88" height="28" rx="2" fill="#111114" stroke="#27272A" strokeWidth="1" />
                       <text x="356" y="294" fill={colorMuted} fontFamily="JetBrains Mono, monospace" fontSize="11" fontWeight="600">
                         GND 0V
                       </text>
@@ -826,25 +1216,25 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
 
                       {/* 14-Pin DIP IC Package (74LS00) */}
                       <g fontFamily="JetBrains Mono, monospace" fontSize="10" fill={colorMuted}>
-                        <rect x="383" y="94" width="14" height="16" fill="#0E0D15" stroke={colorHigh} strokeWidth="1" />
+                        <rect x="383" y="94" width="14" height="16" fill="#111114" stroke={colorHigh} strokeWidth="1" />
                         <text x="384" y="88" fill={colorHigh}>14</text>
-                        <rect x="427" y="94" width="14" height="16" fill="#0E0D15" stroke="#3B3558" strokeWidth="1" />
+                        <rect x="427" y="94" width="14" height="16" fill="#111114" stroke="#3F3F46" strokeWidth="1" />
                         <text x="428" y="88">13</text>
-                        <rect x="471" y="94" width="14" height="16" fill="#0E0D15" stroke="#231F35" strokeWidth="1" />
+                        <rect x="471" y="94" width="14" height="16" fill="#111114" stroke="#27272A" strokeWidth="1" />
                         <text x="472" y="88">12</text>
-                        <rect x="515" y="94" width="14" height="16" fill="#0E0D15" stroke="#231F35" strokeWidth="1" />
+                        <rect x="515" y="94" width="14" height="16" fill="#111114" stroke="#27272A" strokeWidth="1" />
                         <text x="516" y="88">11</text>
-                        <rect x="559" y="94" width="14" height="16" fill="#0E0D15" stroke="#231F35" strokeWidth="1" />
+                        <rect x="559" y="94" width="14" height="16" fill="#111114" stroke="#27272A" strokeWidth="1" />
                         <text x="560" y="88">10</text>
-                        <rect x="603" y="94" width="14" height="16" fill="#0E0D15" stroke="#231F35" strokeWidth="1" />
+                        <rect x="603" y="94" width="14" height="16" fill="#111114" stroke="#27272A" strokeWidth="1" />
                         <text x="606" y="88">9</text>
-                        <rect x="647" y="94" width="14" height="16" fill="#0E0D15" stroke="#231F35" strokeWidth="1" />
+                        <rect x="647" y="94" width="14" height="16" fill="#111114" stroke="#27272A" strokeWidth="1" />
                         <text x="650" y="88">8</text>
                       </g>
 
                       {/* IC Body */}
-                      <rect x="366" y="110" width="312" height="110" rx="2" fill="#0E0D15" stroke="#3B3558" strokeWidth="1.5" />
-                      <path d="M 366 150 A 15 15 0 0 1 366 180" fill="#08070C" stroke="#3B3558" strokeWidth="1.5" />
+                      <rect x="366" y="110" width="312" height="110" rx="2" fill="#111114" stroke="#3F3F46" strokeWidth="1.5" />
+                      <path d="M 366 150 A 15 15 0 0 1 366 180" fill="#09090B" stroke="#3F3F46" strokeWidth="1.5" />
                       <circle cx="384" cy="204" r="3" fill={colorHigh} />
 
                       {/* IC Center Silkscreen */}
@@ -872,24 +1262,24 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
 
                       {/* Bottom Pins (1 to 7) */}
                       <g fontFamily="JetBrains Mono, monospace" fontSize="10" fill={colorMuted}>
-                        <rect x="383" y="220" width="14" height="16" fill="#0E0D15" stroke={swAColor} strokeWidth="1" />
+                        <rect x="383" y="220" width="14" height="16" fill="#111114" stroke={swAColor} strokeWidth="1" />
                         <text x="387" y="250" fill={swA === 1 ? colorHigh : colorMuted}>1</text>
-                        <rect x="427" y="220" width="14" height="16" fill="#0E0D15" stroke={swBColor} strokeWidth="1" />
+                        <rect x="427" y="220" width="14" height="16" fill="#111114" stroke={swBColor} strokeWidth="1" />
                         <text x="431" y="250" fill={swB === 1 ? colorHigh : colorMuted}>2</text>
-                        <rect x="471" y="220" width="14" height="16" fill="#0E0D15" stroke={outColor} strokeWidth="1" />
+                        <rect x="471" y="220" width="14" height="16" fill="#111114" stroke={outColor} strokeWidth="1" />
                         <text x="475" y="250" fill={nandOut === 1 ? colorHigh : colorMuted}>3</text>
-                        <rect x="515" y="220" width="14" height="16" fill="#0E0D15" stroke="#231F35" strokeWidth="1" />
+                        <rect x="515" y="220" width="14" height="16" fill="#111114" stroke="#27272A" strokeWidth="1" />
                         <text x="519" y="250">4</text>
-                        <rect x="559" y="220" width="14" height="16" fill="#0E0D15" stroke="#231F35" strokeWidth="1" />
+                        <rect x="559" y="220" width="14" height="16" fill="#111114" stroke="#27272A" strokeWidth="1" />
                         <text x="563" y="250">5</text>
-                        <rect x="603" y="220" width="14" height="16" fill="#0E0D15" stroke="#231F35" strokeWidth="1" />
+                        <rect x="603" y="220" width="14" height="16" fill="#111114" stroke="#27272A" strokeWidth="1" />
                         <text x="607" y="250">6</text>
-                        <rect x="647" y="220" width="14" height="16" fill="#0E0D15" stroke="#3B3558" strokeWidth="1" />
+                        <rect x="647" y="220" width="14" height="16" fill="#111114" stroke="#3F3F46" strokeWidth="1" />
                         <text x="651" y="250">7</text>
                       </g>
 
                       {/* Output Probes */}
-                      <rect x="890" y="90" width="170" height="44" rx="2" fill="#0E0D15" stroke="#231F35" strokeWidth="1" />
+                      <rect x="890" y="90" width="170" height="44" rx="2" fill="#111114" stroke="#27272A" strokeWidth="1" />
                       <text x="906" y="109" fill={colorMuted} fontFamily="JetBrains Mono, monospace" fontSize="10" fontWeight="600">
                         PROBE_4Y
                       </text>
@@ -903,8 +1293,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                         width="170"
                         height="44"
                         rx="2"
-                        fill="#0E0D15"
-                        stroke={nandOut === 1 ? colorHigh : '#3B3558'}
+                        fill="#111114"
+                        stroke={nandOut === 1 ? colorHigh : '#3F3F46'}
                         strokeWidth="1"
                       />
                       <text x="906" y="159" fill={colorMuted} fontFamily="JetBrains Mono, monospace" fontSize="10" fontWeight="600">
@@ -922,8 +1312,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                       </text>
 
                       {/* Bottom 8-Channel Logic Analyzer Strip */}
-                      <rect x="0" y="340" width="1120" height="100" fill="#0E0D15" />
-                      <line x1="0" y1="340" x2="1120" y2="340" stroke="#231F35" strokeWidth="1" />
+                      <rect x="0" y="340" width="1120" height="100" fill="#111114" />
+                      <line x1="0" y1="340" x2="1120" y2="340" stroke="#27272A" strokeWidth="1" />
                       <text x="24" y="364" fill={colorMuted} fontFamily="JetBrains Mono, monospace" fontSize="10" fontWeight="600">
                         CH0 SW_A
                       </text>
@@ -936,13 +1326,13 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
 
                       <polyline
                         points="130,366 260,366 260,352 440,352 440,366 620,366 620,352 1080,352"
-                        stroke="#8A84A3"
+                        stroke="#A1A1AA"
                         strokeWidth="1.5"
                         fill="none"
                       />
                       <polyline
                         points="130,396 340,396 340,382 540,382 540,396 720,396 720,382 1080,382"
-                        stroke="#8A84A3"
+                        stroke="#A1A1AA"
                         strokeWidth="1.5"
                         fill="none"
                       />
@@ -967,61 +1357,222 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
             ref={(el) => {
               scrollerRefs.current[2] = el;
             }}
-            className="nx-slide-scroller flex items-center bg-surface pt-12"
+            className="nx-slide-scroller nx-slide-backdrop flex items-center pt-12"
           >
-            <div className="w-full py-section">
+            <CornerSchematics />
+
+            <div className="nx-slide-content w-full py-10 md:py-12">
               <div className="max-w-7xl mx-auto px-gutter-md md:px-page-margin">
-                <div className="mb-gutter-lg flex items-center justify-between">
-                  <h2 className="font-mono text-mono-sm text-accent uppercase tracking-wider">
+                <h2
+                  className="nx-enter mb-gutter-sm font-headline tracking-tight"
+                  style={{
+                    ...enterStyle(0),
+                    fontSize: 'clamp(28px, 3.2vw, 44px)',
+                    lineHeight: 1.15,
+                    fontWeight: 600,
+                    color: 'var(--lp-text)',
+                  }}
+                >
+                  Built for University{' '}
+                  <span style={{ color: 'var(--lp-text-muted)' }}>Digital Logic Labs</span>
+                </h2>
+
+                <div
+                  className="nx-enter mb-gutter-lg flex items-center justify-between"
+                  style={enterStyle(110)}
+                >
+                  <span
+                    className="font-mono text-mono-sm uppercase tracking-wider"
+                    style={{ color: 'var(--lp-accent-tint)' }}
+                  >
                     WHAT NEXGATE IS BUILT FOR
-                  </h2>
-                  <span className="font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider hidden sm:inline">
+                  </span>
+                  <span
+                    className="font-mono text-mono-sm uppercase tracking-wider hidden sm:inline"
+                    style={{ color: 'var(--lp-text-muted)' }}
+                  >
                     LAB-GRADE ARCHITECTURE
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 border border-outline rounded-sm bg-surface-container divide-y md:divide-y-0 md:divide-x divide-outline items-stretch">
-                  <article className="group p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-md h-full transition-colors duration-state-change ease-state-change hover:bg-surface-elevated">
-                    <header className="flex items-center justify-between gap-gutter-sm transition-transform duration-state-change ease-state-change group-hover:-translate-y-0.5">
-                      <h3 className="font-mono text-mono-md text-on-surface uppercase tracking-wider">
-                        74XX TTL ICS
-                      </h3>
-                      <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums transition-colors duration-state-change ease-state-change group-hover:text-accent">
-                        DIP-14/16
-                      </span>
-                    </header>
-                    <p className="font-body text-body-md text-on-surface-variant text-pretty transition-colors duration-state-change ease-state-change group-hover:text-on-surface">
-                      Pin-accurate DIP-14/DIP-16 packages (74LS00, 74LS73N, 74LS47D, 74LS83) with live VCC/GND validation.
-                    </p>
+                <div
+                  className="nx-enter grid grid-cols-1 md:grid-cols-3 rounded-sm items-stretch"
+                  style={{
+                    ...enterStyle(220),
+                    backgroundColor: 'var(--lp-panel)',
+                    border: '1px solid var(--lp-border)',
+                  }}
+                >
+                  <article
+                    className="group p-gutter-lg md:p-gutter-xl flex flex-col justify-between gap-gutter-md h-full transition-colors duration-state-change ease-state-change hover:bg-[#18181B] border-b md:border-b-0"
+                    style={{ borderColor: 'var(--lp-border)' }}
+                  >
+                    <div className="flex flex-col gap-gutter-md">
+                      <header className="flex items-center justify-between gap-gutter-sm transition-transform duration-state-change ease-state-change group-hover:-translate-y-0.5">
+                        <h3
+                          className="font-mono text-mono-md uppercase tracking-wider"
+                          style={{ color: 'var(--lp-text)' }}
+                        >
+                          74XX TTL ICS
+                        </h3>
+                        <span
+                          className="font-mono text-mono-sm tabular-nums"
+                          style={{ color: 'var(--lp-accent-tint)' }}
+                        >
+                          DIP-14/16
+                        </span>
+                      </header>
+                      <p
+                        className="font-body text-body-md text-pretty"
+                        style={{ color: 'var(--lp-text-muted)' }}
+                      >
+                        Pin-accurate DIP-14/DIP-16 packages (74LS00, 74LS73N, 74LS47D, 74LS83) with live VCC/GND validation.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 pt-2">
+                      {['74LS00', '74LS73N', '74LS47D', '74LS83', 'VCC/GND'].map((tag) => (
+                        <span
+                          key={tag}
+                          className="px-2 py-0.5 rounded-sm font-mono text-mono-sm"
+                          style={{
+                            backgroundColor: 'var(--lp-bg)',
+                            border: '1px solid var(--lp-border)',
+                            color: 'var(--lp-accent-tint)',
+                          }}
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
                   </article>
 
-                  <article className="group p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-md h-full transition-colors duration-state-change ease-state-change hover:bg-surface-elevated">
-                    <header className="flex items-center justify-between gap-gutter-sm transition-transform duration-state-change ease-state-change group-hover:-translate-y-0.5">
-                      <h3 className="font-mono text-mono-md text-on-surface uppercase tracking-wider">
-                        VIRTUAL INSTRUMENTS
-                      </h3>
-                      <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums transition-colors duration-state-change ease-state-change group-hover:text-accent">
-                        8-CH
-                      </span>
-                    </header>
-                    <p className="font-body text-body-md text-on-surface-variant text-pretty transition-colors duration-state-change ease-state-change group-hover:text-on-surface">
-                      Integrated 8-Channel Logic Analyzer and bidirectional Logic Converter (Truth Table ↔ Boolean SOP/POS ↔ Auto-Wired Gates).
-                    </p>
+                  <article
+                    className="group p-gutter-lg md:p-gutter-xl flex flex-col justify-between gap-gutter-md h-full transition-colors duration-state-change ease-state-change hover:bg-[#18181B] border-b md:border-b-0 md:border-l md:border-r"
+                    style={{
+                      borderColor: 'var(--lp-border)',
+                    }}
+                  >
+                    <div className="flex flex-col gap-gutter-md">
+                      <header className="flex items-center justify-between gap-gutter-sm transition-transform duration-state-change ease-state-change group-hover:-translate-y-0.5">
+                        <h3
+                          className="font-mono text-mono-md uppercase tracking-wider"
+                          style={{ color: 'var(--lp-text)' }}
+                        >
+                          VIRTUAL INSTRUMENTS
+                        </h3>
+                        <span
+                          className="font-mono text-mono-sm tabular-nums"
+                          style={{ color: 'var(--lp-accent-tint)' }}
+                        >
+                          8-CH
+                        </span>
+                      </header>
+                      <p
+                        className="font-body text-body-md text-pretty"
+                        style={{ color: 'var(--lp-text-muted)' }}
+                      >
+                        Integrated 8-Channel Logic Analyzer and bidirectional Logic Converter (Truth Table ↔ Boolean SOP/POS ↔ Auto-Wired Gates).
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 pt-2">
+                      {['8-CH ANALYZER', 'TRUTH TABLE', 'SOP/POS', 'AUTO-WIRED'].map((tag) => (
+                        <span
+                          key={tag}
+                          className="px-2 py-0.5 rounded-sm font-mono text-mono-sm"
+                          style={{
+                            backgroundColor: 'var(--lp-bg)',
+                            border: '1px solid var(--lp-border)',
+                            color: 'var(--lp-accent-tint)',
+                          }}
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
                   </article>
 
-                  <article className="group p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-md h-full transition-colors duration-state-change ease-state-change hover:bg-surface-elevated">
-                    <header className="flex items-center justify-between gap-gutter-sm transition-transform duration-state-change ease-state-change group-hover:-translate-y-0.5">
-                      <h3 className="font-mono text-mono-md text-on-surface uppercase tracking-wider">
-                        CLEAN LAB EXPORTS
-                      </h3>
-                      <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums transition-colors duration-state-change ease-state-change group-hover:text-accent">
-                        PNG/SVG
-                      </span>
-                    </header>
-                    <p className="font-body text-body-md text-on-surface-variant text-pretty transition-colors duration-state-change ease-state-change group-hover:text-on-surface">
-                      One-click print-mode PNG/SVG schematics and Markdown Truth Tables with zero UI clutter.
-                    </p>
+                  <article
+                    className="group p-gutter-lg md:p-gutter-xl flex flex-col justify-between gap-gutter-md h-full transition-colors duration-state-change ease-state-change hover:bg-[#18181B] border-b md:border-b-0"
+                    style={{ borderColor: 'var(--lp-border)' }}
+                  >
+                    <div className="flex flex-col gap-gutter-md">
+                      <header className="flex items-center justify-between gap-gutter-sm transition-transform duration-state-change ease-state-change group-hover:-translate-y-0.5">
+                        <h3
+                          className="font-mono text-mono-md uppercase tracking-wider"
+                          style={{ color: 'var(--lp-text)' }}
+                        >
+                          CLEAN LAB EXPORTS
+                        </h3>
+                        <span
+                          className="font-mono text-mono-sm tabular-nums"
+                          style={{ color: 'var(--lp-accent-tint)' }}
+                        >
+                          PNG/SVG
+                        </span>
+                      </header>
+                      <p
+                        className="font-body text-body-md text-pretty"
+                        style={{ color: 'var(--lp-text-muted)' }}
+                      >
+                        One-click print-mode PNG/SVG schematics and Markdown Truth Tables with zero UI clutter.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 pt-2">
+                      {['PRINT PNG', 'PRINT SVG', 'MARKDOWN TABLE'].map((tag) => (
+                        <span
+                          key={tag}
+                          className="px-2 py-0.5 rounded-sm font-mono text-mono-sm"
+                          style={{
+                            backgroundColor: 'var(--lp-bg)',
+                            border: '1px solid var(--lp-border)',
+                            color: 'var(--lp-accent-tint)',
+                          }}
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
                   </article>
+                </div>
+
+                {/* 4-Cell Stat Strip */}
+                <div
+                  className="nx-enter mt-gutter-md grid grid-cols-2 md:grid-cols-4 rounded-sm"
+                  style={{
+                    ...enterStyle(330),
+                    backgroundColor: 'var(--lp-panel)',
+                    border: '1px solid var(--lp-border)',
+                  }}
+                >
+                  {[
+                    { num: '14/16', label: 'DIP IC PIN PACKAGES' },
+                    { num: '8-CH', label: 'LOGIC ANALYZER' },
+                    { num: '90°', label: 'ORTHOGONAL ROUTING' },
+                    { num: '0', label: 'LOGIN REQUIRED' },
+                  ].map((stat, idx) => (
+                    <div
+                      key={stat.label}
+                      className={`px-gutter-lg py-gutter-md flex flex-col gap-1 ${
+                        idx > 0 ? 'md:border-l' : ''
+                      } ${idx % 2 === 1 ? 'border-l md:border-l' : ''} ${
+                        idx >= 2 ? 'border-t md:border-t-0' : ''
+                      }`}
+                      style={{ borderColor: 'var(--lp-border)' }}
+                    >
+                      <span
+                        className="font-mono text-headline-md tabular-nums"
+                        style={{ color: 'var(--lp-accent)' }}
+                      >
+                        {stat.num}
+                      </span>
+                      <span
+                        className="font-mono text-mono-sm uppercase tracking-wider"
+                        style={{ color: 'var(--lp-text-muted)' }}
+                      >
+                        {stat.label}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
@@ -1035,99 +1586,133 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
             ref={(el) => {
               scrollerRefs.current[3] = el;
             }}
-            className="nx-slide-scroller flex items-center bg-surface pt-12"
+            className="nx-slide-scroller nx-slide-backdrop flex items-center pt-12"
           >
-            <div className="w-full py-section">
+            <CornerSchematics />
+
+            <div className="nx-slide-content w-full py-10 md:py-12">
               <div className="max-w-7xl mx-auto px-gutter-md md:px-page-margin">
-                <div className="mb-gutter-lg flex items-center justify-between">
-                  <h2 className="font-mono text-mono-sm text-accent uppercase tracking-wider">
+                <h2
+                  className="nx-enter mb-gutter-sm font-headline tracking-tight"
+                  style={{
+                    ...enterStyle(0),
+                    fontSize: 'clamp(28px, 3.2vw, 44px)',
+                    lineHeight: 1.15,
+                    fontWeight: 600,
+                    color: 'var(--lp-text)',
+                  }}
+                >
+                  NexGate vs.{' '}
+                  <span style={{ color: 'var(--lp-text-muted)' }}>CircuitVerse</span>
+                </h2>
+
+                <div
+                  className="nx-enter mb-gutter-lg flex items-center justify-between"
+                  style={enterStyle(110)}
+                >
+                  <span
+                    className="font-mono text-mono-sm uppercase tracking-wider"
+                    style={{ color: 'var(--lp-accent-tint)' }}
+                  >
                     NEXGATE VS CIRCUITVERSE
-                  </h2>
-                  <span className="font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider hidden sm:inline">
+                  </span>
+                  <span
+                    className="font-mono text-mono-sm uppercase tracking-wider hidden sm:inline"
+                    style={{ color: 'var(--lp-text-muted)' }}
+                  >
                     BENCHMARK SPEC
                   </span>
                 </div>
 
-                <div className="w-full overflow-x-auto border border-outline rounded-sm bg-surface-container transition-colors duration-state-change ease-state-change hover:border-outline-strong">
+                <div
+                  className="nx-enter w-full overflow-x-auto rounded-sm transition-colors duration-state-change ease-state-change hover:border-[#3F3F46]"
+                  style={{
+                    ...enterStyle(220),
+                    backgroundColor: 'var(--lp-panel)',
+                    border: '1px solid var(--lp-border)',
+                  }}
+                >
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-outline bg-surface">
+                      <tr style={{ backgroundColor: 'var(--lp-bg)', borderBottom: '1px solid var(--lp-border)' }}>
                         <th
                           scope="col"
-                          className="px-gutter-lg py-gutter-md font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider border-r border-outline w-1/5"
+                          className="px-gutter-lg py-gutter-md font-mono text-mono-sm uppercase tracking-wider w-1/5"
+                          style={{ color: 'var(--lp-text-muted)', borderRight: '1px solid var(--lp-border)' }}
                         >
                           FEATURE
                         </th>
                         <th
                           scope="col"
-                          className="px-gutter-lg py-gutter-md font-mono text-mono-sm text-accent uppercase tracking-wider border-r border-outline w-2/5"
+                          className="px-gutter-lg py-gutter-md font-mono text-mono-sm uppercase tracking-wider w-2/5"
+                          style={{ color: 'var(--lp-accent-tint)', borderRight: '1px solid var(--lp-border)' }}
                         >
                           NEXGATE
                         </th>
                         <th
                           scope="col"
-                          className="px-gutter-lg py-gutter-md font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider w-2/5"
+                          className="px-gutter-lg py-gutter-md font-mono text-mono-sm uppercase tracking-wider w-2/5"
+                          style={{ color: 'var(--lp-text-muted)' }}
                         >
                           CIRCUITVERSE
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-outline">
-                      <tr className="transition-colors duration-state-change ease-state-change hover:bg-surface-elevated">
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface border-r border-outline">
-                          Component Realism
-                        </td>
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface border-r border-outline">
-                          Pin-accurate 74xx DIP ICs + VCC/GND checks
-                        </td>
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface-variant">
-                          Abstract gate blocks only
-                        </td>
-                      </tr>
-                      <tr className="transition-colors duration-state-change ease-state-change hover:bg-surface-elevated">
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface border-r border-outline">
-                          Waveform Analysis
-                        </td>
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface border-r border-outline">
-                          Integrated 8-Channel Logic Analyzer
-                        </td>
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface-variant">
-                          Basic timing inspection
-                        </td>
-                      </tr>
-                      <tr className="transition-colors duration-state-change ease-state-change hover:bg-surface-elevated">
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface border-r border-outline">
-                          EDA Workflow
-                        </td>
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface border-r border-outline">
-                          Dark-mode precision UI, key-bound switches, 90° routing
-                        </td>
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface-variant">
-                          Legacy classroom web UI
-                        </td>
-                      </tr>
-                      <tr className="transition-colors duration-state-change ease-state-change hover:bg-surface-elevated">
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface border-r border-outline">
-                          Lab Report Export
-                        </td>
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface border-r border-outline">
-                          Auto-cropped print PNG/SVG + Markdown tables
-                        </td>
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface-variant">
-                          Standard canvas image export
-                        </td>
-                      </tr>
-                      <tr className="transition-colors duration-state-change ease-state-change hover:bg-surface-elevated">
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface border-r border-outline">
-                          Access
-                        </td>
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface border-r border-outline">
-                          Zero-login instant local workspace
-                        </td>
-                        <td className="px-gutter-lg py-gutter-md font-body text-body-md text-on-surface-variant">
-                          Account-oriented classroom platform
-                        </td>
-                      </tr>
+                    <tbody>
+                      {[
+                        [
+                          'Component Realism',
+                          'Pin-accurate 74xx DIP ICs + VCC/GND checks',
+                          'Abstract gate blocks only',
+                        ],
+                        [
+                          'Waveform Analysis',
+                          'Integrated 8-Channel Logic Analyzer',
+                          'Basic timing inspection',
+                        ],
+                        [
+                          'EDA Workflow',
+                          'Dark-mode precision UI, key-bound switches, 90° routing',
+                          'Legacy classroom web UI',
+                        ],
+                        [
+                          'Lab Report Export',
+                          'Auto-cropped print PNG/SVG + Markdown tables',
+                          'Standard canvas image export',
+                        ],
+                        [
+                          'Access',
+                          'Zero-login instant local workspace',
+                          'Account-oriented classroom platform',
+                        ],
+                      ].map(([feat, nx, cv], rowIdx) => (
+                        <tr
+                          key={feat}
+                          className="transition-colors duration-state-change ease-state-change hover:bg-[#18181B]"
+                          style={{
+                            borderTop: rowIdx > 0 ? '1px solid var(--lp-border)' : undefined,
+                          }}
+                        >
+                          <td
+                            className="px-gutter-lg py-gutter-md font-body text-body-md"
+                            style={{ color: 'var(--lp-text)', borderRight: '1px solid var(--lp-border)' }}
+                          >
+                            {feat}
+                          </td>
+                          <td
+                            className="px-gutter-lg py-gutter-md font-body text-body-md"
+                            style={{ color: 'var(--lp-text)', borderRight: '1px solid var(--lp-border)' }}
+                          >
+                            {nx}
+                          </td>
+                          <td
+                            className="px-gutter-lg py-gutter-md font-body text-body-md"
+                            style={{ color: 'var(--lp-text-muted)' }}
+                          >
+                            {cv}
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
@@ -1143,93 +1728,190 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
             ref={(el) => {
               scrollerRefs.current[4] = el;
             }}
-            className="nx-slide-scroller flex flex-col justify-between bg-surface pt-12"
+            className="nx-slide-scroller nx-slide-backdrop flex flex-col justify-between pt-12"
           >
-            <div className="flex-1 flex items-center w-full py-section">
+            <CornerSchematics />
+
+            <div className="nx-slide-content flex-1 flex items-center w-full py-10">
               <div className="w-full max-w-7xl mx-auto px-gutter-md md:px-page-margin">
-                <div className="mb-gutter-lg flex items-center justify-between">
-                  <h2 className="font-mono text-mono-sm text-accent uppercase tracking-wider">
+                <h2
+                  className="nx-enter mb-gutter-sm font-headline tracking-tight"
+                  style={{
+                    ...enterStyle(0),
+                    fontSize: 'clamp(28px, 3.2vw, 44px)',
+                    lineHeight: 1.15,
+                    fontWeight: 600,
+                    color: 'var(--lp-text)',
+                  }}
+                >
+                  Four-Step Lab{' '}
+                  <span style={{ color: 'var(--lp-text-muted)' }}>Simulation Workflow</span>
+                </h2>
+
+                <div
+                  className="nx-enter mb-gutter-lg flex items-center justify-between"
+                  style={enterStyle(110)}
+                >
+                  <span
+                    className="font-mono text-mono-sm uppercase tracking-wider"
+                    style={{ color: 'var(--lp-accent-tint)' }}
+                  >
                     HOW TO USE
-                  </h2>
-                  <span className="font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider hidden sm:inline">
+                  </span>
+                  <span
+                    className="font-mono text-mono-sm uppercase tracking-wider hidden sm:inline"
+                    style={{ color: 'var(--lp-text-muted)' }}
+                  >
                     4-STEP LAB WORKFLOW
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-4 border border-outline rounded-sm bg-surface-container divide-y md:divide-y-0 md:divide-x divide-outline items-stretch">
-                  <div className="group p-gutter-lg flex flex-col gap-gutter-sm h-full transition-colors duration-state-change ease-state-change hover:bg-surface-elevated">
-                    <div className="flex items-center justify-between gap-gutter-sm">
-                      <span className="font-mono text-mono-md text-accent tabular-nums transition-colors duration-state-change ease-state-change group-hover:text-on-surface">
-                        01 PLACE
-                      </span>
-                      <span className="font-mono text-mono-sm text-on-surface-variant hidden md:inline transition-transform duration-state-change ease-state-change group-hover:translate-x-1 group-hover:text-accent">
-                        →
+                <div
+                  className="nx-enter grid grid-cols-1 md:grid-cols-4 rounded-sm items-stretch"
+                  style={{
+                    ...enterStyle(220),
+                    backgroundColor: 'var(--lp-panel)',
+                    border: '1px solid var(--lp-border)',
+                  }}
+                >
+                  {[
+                    {
+                      step: '01 PLACE',
+                      mark: '→',
+                      desc: 'Drag gates or 74xx DIP ICs onto the dot grid',
+                      chip: '20PX SNAP',
+                    },
+                    {
+                      step: '02 WIRE',
+                      mark: '→',
+                      desc: 'Click pins for 90° orthogonal traces',
+                      chip: '90° TRACE',
+                    },
+                    {
+                      step: '03 SIMULATE',
+                      mark: '→',
+                      desc: 'Hit RUN, toggle via keys, inspect waveforms',
+                      chip: '8-CH WAVE',
+                    },
+                    {
+                      step: '04 EXPORT',
+                      mark: '✓',
+                      desc: 'Generate Truth Tables & print PNGs',
+                      chip: 'PNG / SVG',
+                    },
+                  ].map((item, idx) => (
+                    <div
+                      key={item.step}
+                      className={`group p-gutter-lg flex flex-col justify-between gap-gutter-sm h-full transition-colors duration-state-change ease-state-change hover:bg-[#18181B] ${
+                        idx > 0 ? 'border-t md:border-t-0 md:border-l' : ''
+                      }`}
+                      style={{ borderColor: 'var(--lp-border)' }}
+                    >
+                      <div className="flex flex-col gap-gutter-sm">
+                        <div className="flex items-center justify-between gap-gutter-sm">
+                          <span
+                            className="font-mono text-mono-md tabular-nums"
+                            style={{ color: 'var(--lp-accent)' }}
+                          >
+                            {item.step}
+                          </span>
+                          <span
+                            className="font-mono text-mono-sm hidden md:inline transition-transform duration-state-change ease-state-change group-hover:translate-x-1"
+                            style={{ color: 'var(--lp-text-muted)' }}
+                          >
+                            {item.mark}
+                          </span>
+                        </div>
+                        <p className="font-body text-body-sm" style={{ color: 'var(--lp-text-muted)' }}>
+                          {item.desc}
+                        </p>
+                      </div>
+                      <span
+                        className="self-start mt-2 px-2 py-0.5 rounded-sm font-mono text-mono-sm"
+                        style={{
+                          backgroundColor: 'var(--lp-bg)',
+                          border: '1px solid var(--lp-border)',
+                          color: 'var(--lp-accent-tint)',
+                        }}
+                      >
+                        {item.chip}
                       </span>
                     </div>
-                    <p className="font-body text-body-sm text-on-surface-variant text-balance transition-colors duration-state-change ease-state-change group-hover:text-on-surface">
-                      Drag gates or 74xx DIP ICs onto the dot grid
-                    </p>
-                  </div>
+                  ))}
+                </div>
 
-                  <div className="group p-gutter-lg flex flex-col gap-gutter-sm h-full transition-colors duration-state-change ease-state-change hover:bg-surface-elevated">
-                    <div className="flex items-center justify-between gap-gutter-sm">
-                      <span className="font-mono text-mono-md text-accent tabular-nums transition-colors duration-state-change ease-state-change group-hover:text-on-surface">
-                        02 WIRE
+                {/* 4-Cell Workflow Summary Strip */}
+                <div
+                  className="nx-enter mt-gutter-md grid grid-cols-2 md:grid-cols-4 rounded-sm"
+                  style={{
+                    ...enterStyle(330),
+                    backgroundColor: 'var(--lp-panel)',
+                    border: '1px solid var(--lp-border)',
+                  }}
+                >
+                  {[
+                    { num: '74LS', label: 'PIN-ACCURATE TTL' },
+                    { num: '1–8', label: 'LOGIC PROBE CHANNELS' },
+                    { num: 'SOP/POS', label: 'TRUTH TABLE CONVERTER' },
+                    { num: 'MD/PNG', label: 'LAB REPORT OUTPUT' },
+                  ].map((stat, idx) => (
+                    <div
+                      key={stat.label}
+                      className={`px-gutter-lg py-gutter-md flex flex-col gap-1 ${
+                        idx > 0 ? 'md:border-l' : ''
+                      } ${idx % 2 === 1 ? 'border-l md:border-l' : ''} ${
+                        idx >= 2 ? 'border-t md:border-t-0' : ''
+                      }`}
+                      style={{ borderColor: 'var(--lp-border)' }}
+                    >
+                      <span
+                        className="font-mono text-headline-md tabular-nums"
+                        style={{ color: 'var(--lp-accent)' }}
+                      >
+                        {stat.num}
                       </span>
-                      <span className="font-mono text-mono-sm text-on-surface-variant hidden md:inline transition-transform duration-state-change ease-state-change group-hover:translate-x-1 group-hover:text-accent">
-                        →
+                      <span
+                        className="font-mono text-mono-sm uppercase tracking-wider"
+                        style={{ color: 'var(--lp-text-muted)' }}
+                      >
+                        {stat.label}
                       </span>
                     </div>
-                    <p className="font-body text-body-sm text-on-surface-variant transition-colors duration-state-change ease-state-change group-hover:text-on-surface">
-                      Click pins for 90° orthogonal traces
-                    </p>
-                  </div>
-
-                  <div className="group p-gutter-lg flex flex-col gap-gutter-sm h-full transition-colors duration-state-change ease-state-change hover:bg-surface-elevated">
-                    <div className="flex items-center justify-between gap-gutter-sm">
-                      <span className="font-mono text-mono-md text-accent tabular-nums transition-colors duration-state-change ease-state-change group-hover:text-on-surface">
-                        03 SIMULATE
-                      </span>
-                      <span className="font-mono text-mono-sm text-on-surface-variant hidden md:inline transition-transform duration-state-change ease-state-change group-hover:translate-x-1 group-hover:text-accent">
-                        →
-                      </span>
-                    </div>
-                    <p className="font-body text-body-sm text-on-surface-variant transition-colors duration-state-change ease-state-change group-hover:text-on-surface">
-                      Hit RUN, toggle via keys, inspect waveforms
-                    </p>
-                  </div>
-
-                  <div className="group p-gutter-lg flex flex-col gap-gutter-sm h-full transition-colors duration-state-change ease-state-change hover:bg-surface-elevated">
-                    <div className="flex items-center justify-between gap-gutter-sm">
-                      <span className="font-mono text-mono-md text-accent tabular-nums transition-colors duration-state-change ease-state-change group-hover:text-on-surface">
-                        04 EXPORT
-                      </span>
-                      <span className="font-mono text-mono-sm text-on-surface-variant hidden md:inline transition-transform duration-state-change ease-state-change group-hover:scale-110 group-hover:text-accent">
-                        ✓
-                      </span>
-                    </div>
-                    <p className="font-body text-body-sm text-on-surface-variant transition-colors duration-state-change ease-state-change group-hover:text-on-surface">
-                      Generate Truth Tables &amp; print PNGs
-                    </p>
-                  </div>
+                  ))}
                 </div>
               </div>
             </div>
 
             {/* Creator Footer */}
-            <footer className="w-full border-t border-outline bg-surface shrink-0">
-              <div className="max-w-7xl mx-auto px-gutter-md md:px-page-margin py-gutter-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-gutter-lg">
+            <footer
+              className="nx-slide-content w-full shrink-0"
+              style={{
+                backgroundColor: 'var(--lp-bg)',
+                borderTop: '1px solid var(--lp-border)',
+              }}
+            >
+              <div className="max-w-7xl mx-auto px-gutter-md md:px-page-margin pt-gutter-lg pb-14 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-gutter-lg">
                 <div className="flex flex-col gap-gutter-xs">
-                  <span className="font-mono text-mono-sm text-on-surface-variant uppercase tracking-wider">
+                  <span
+                    className="font-mono text-mono-sm uppercase tracking-wider"
+                    style={{ color: 'var(--lp-text-muted)' }}
+                  >
                     ENGINEERED BY
                   </span>
-                  <span className="font-headline text-title-sm text-on-surface">Suraj Patro</span>
+                  <span className="font-headline text-title-sm" style={{ color: 'var(--lp-text)' }}>
+                    Suraj Patro
+                  </span>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-gutter-sm">
                   <a
                     href="mailto:patro15064@gmail.com"
-                    className="inline-flex items-center justify-center px-3 py-1.5 bg-surface-container text-on-surface border border-outline rounded-sm font-mono text-mono-sm uppercase tracking-wider transition-[colors,transform,border-color] duration-state-change ease-state-change hover:bg-surface-elevated hover:border-primary hover:-translate-y-px focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent"
+                    className="inline-flex items-center justify-center px-3 py-1.5 rounded-sm font-mono text-mono-sm uppercase tracking-wider transition-[colors,transform,border-color] duration-state-change ease-state-change hover:bg-[#18181B] hover:border-[#A78BFA] hover:-translate-y-px"
+                    style={{
+                      backgroundColor: 'var(--lp-panel)',
+                      color: 'var(--lp-text)',
+                      border: '1px solid var(--lp-border)',
+                    }}
                   >
                     GMAIL
                   </a>
@@ -1237,7 +1919,12 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                     href="https://www.linkedin.com/in/suraj-patro-36188924b/"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center px-3 py-1.5 bg-surface-container text-on-surface border border-outline rounded-sm font-mono text-mono-sm uppercase tracking-wider transition-[colors,transform,border-color] duration-state-change ease-state-change hover:bg-surface-elevated hover:border-primary hover:-translate-y-px focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent"
+                    className="inline-flex items-center justify-center px-3 py-1.5 rounded-sm font-mono text-mono-sm uppercase tracking-wider transition-[colors,transform,border-color] duration-state-change ease-state-change hover:bg-[#18181B] hover:border-[#A78BFA] hover:-translate-y-px"
+                    style={{
+                      backgroundColor: 'var(--lp-panel)',
+                      color: 'var(--lp-text)',
+                      border: '1px solid var(--lp-border)',
+                    }}
                   >
                     LINKEDIN
                   </a>
@@ -1245,7 +1932,12 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                     href="https://github.com/patro15064-png"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center px-3 py-1.5 bg-surface-container text-on-surface border border-outline rounded-sm font-mono text-mono-sm uppercase tracking-wider transition-[colors,transform,border-color] duration-state-change ease-state-change hover:bg-surface-elevated hover:border-primary hover:-translate-y-px focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent"
+                    className="inline-flex items-center justify-center px-3 py-1.5 rounded-sm font-mono text-mono-sm uppercase tracking-wider transition-[colors,transform,border-color] duration-state-change ease-state-change hover:bg-[#18181B] hover:border-[#A78BFA] hover:-translate-y-px"
+                    style={{
+                      backgroundColor: 'var(--lp-panel)',
+                      color: 'var(--lp-text)',
+                      border: '1px solid var(--lp-border)',
+                    }}
                   >
                     GITHUB
                   </a>
