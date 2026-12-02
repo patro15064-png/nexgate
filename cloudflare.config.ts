@@ -16,6 +16,7 @@ export default defineConfig({
       },
     },
     assets: {
+      htmlHandling: 'none',
       notFoundHandling: 'single-page-application',
     },
   },
