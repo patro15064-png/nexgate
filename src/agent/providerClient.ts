@@ -1,6 +1,7 @@
 import { COMPONENT_CATALOG } from '../data/components';
 import type { AgentSlashCommand, AiProviderId } from '../types/circuit';
 import { redactSecretFromText } from './keyVault';
+import { isAirGappedMode } from '../utils/offlineGuard';
 import {
   agentKeyRateLimiter,
   ClientRateLimitError,
@@ -190,6 +191,9 @@ export async function sendProviderPrompt({
   fetchImpl = fetch,
   rateLimiter = agentKeyRateLimiter,
 }: SendProviderPromptArgs): Promise<string> {
+  if (isAirGappedMode()) {
+    throw new Error('Air-Gapped Institutional Mode is active: outbound AI requests are blocked.');
+  }
   const trimmedKey = apiKey.trim();
   if (!trimmedKey) {
     throw new Error('No BYOK API key is connected for the selected provider.');

@@ -22,6 +22,11 @@ import {
   triggerFileDownload,
   type ExportTheme,
 } from '../utils/export';
+import {
+  generateCircuitikzExport,
+  generateStructuralVerilog,
+  generateVcdExport,
+} from '../utils/academicExport';
 import { buildSavedCircuitSnapshot } from '../utils/vaultStorage';
 
 function safeFilenameSlug(raw: string): string {
@@ -44,10 +49,12 @@ export function ExportModal() {
   const wires = useCircuitStore((s) => s.wires);
   const simulationStatus = useCircuitStore((s) => s.simulationStatus);
   const requirePower = useCircuitStore((s) => s.requirePower);
+  const workspaceMode = useCircuitStore((s) => s.workspaceMode);
 
   const [theme, setTheme] = useState<ExportTheme>('dark');
   const [busyPng, setBusyPng] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<'md' | 'url' | null>(null);
+  const [academicFormat, setAcademicFormat] = useState<'tex' | 'verilog' | 'vcd'>('tex');
+  const [copiedKey, setCopiedKey] = useState<'md' | 'url' | 'academic' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -98,9 +105,26 @@ export function ExportModal() {
     return buildShareableUrl(snapshot);
   }, [exportModalOpen, circuitName, nodes, wires, activeCircuitId, activeCreatedAt]);
 
+  const academicOutput = useMemo(() => {
+    if (!exportModalOpen || workspaceMode !== 'research') return '';
+    if (academicFormat === 'tex') {
+      return generateCircuitikzExport(nodes, wires, circuitName);
+    }
+    if (academicFormat === 'verilog') {
+      return generateStructuralVerilog(nodes, wires, circuitName);
+    }
+    return generateVcdExport(nodes, undefined, circuitName);
+  }, [exportModalOpen, workspaceMode, academicFormat, nodes, wires, circuitName]);
+
   if (!exportModalOpen || !exportResult) return null;
 
   const slug = safeFilenameSlug(circuitName);
+
+  const handleDownloadAcademic = () => {
+    const ext = academicFormat === 'tex' ? 'tex' : academicFormat === 'verilog' ? 'v' : 'vcd';
+    const blob = new Blob([academicOutput], { type: 'text/plain;charset=utf-8' });
+    triggerFileDownload(blob, `${slug}.${ext}`);
+  };
 
   const handleDownloadSvg = () => {
     setErrorMsg(null);
@@ -131,7 +155,10 @@ export function ExportModal() {
     triggerFileDownload(blob, `${slug}-truth-table.md`);
   };
 
-  const handleCopyText = async (text: string, kind: 'md' | 'url') => {
+  const handleCopyText = async (
+    text: string,
+    kind: 'md' | 'url' | 'academic',
+  ) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(kind);
@@ -309,6 +336,72 @@ export function ExportModal() {
             ))}
           </div>
         </div>
+
+        {/* Section 4: RESEARCH Mode Academic & HDL Exports (TeX-escaped CircuiTikZ / Verilog / VCD) */}
+        {workspaceMode === 'research' && (
+          <div className="p-3 bg-surface border border-primary/50 rounded-sm flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-mono-sm text-accent uppercase inline-flex items-center gap-1.5">
+                <FileCode2 className="w-3.5 h-3.5" />
+                <span>4. ACADEMIC & HDL EXPORTS (RESEARCH MODE)</span>
+              </span>
+              <div className="flex items-center gap-1">
+                {(['tex', 'verilog', 'vcd'] as const).map((fmt) => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    onClick={() => setAcademicFormat(fmt)}
+                    className={`px-2 py-0.5 border rounded-sm font-mono text-[10px] uppercase transition-colors ${
+                      academicFormat === fmt
+                        ? 'bg-primary border-primary text-on-primary font-semibold'
+                        : 'bg-surface-container border-outline text-on-surface-variant hover:text-on-surface'
+                    }`}
+                  >
+                    {fmt === 'tex'
+                      ? 'CIRCUITIKZ (.TEX)'
+                      : fmt === 'verilog'
+                        ? 'VERILOG (.V)'
+                        : 'WAVEFORM (.VCD)'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <pre className="h-44 p-2.5 bg-canvas border border-outline rounded-sm font-mono text-[10.5px] text-on-surface overflow-auto whitespace-pre tabular-nums">
+              {academicOutput}
+            </pre>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[10px] text-on-surface-variant">
+                TeX-escaped labels &amp; IEEE-1364 regex identifiers enforced.
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyText(academicOutput, 'academic')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-surface-container border border-outline rounded-sm font-mono text-[10px] text-on-surface hover:border-primary"
+                >
+                  {copiedKey === 'academic' ? (
+                    <Check className="w-3 h-3 text-accent" />
+                  ) : (
+                    <Copy className="w-3 h-3" />
+                  )}
+                  <span>{copiedKey === 'academic' ? 'COPIED' : 'COPY'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadAcademic}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-primary border border-primary rounded-sm font-mono text-[10px] text-on-primary font-semibold hover:bg-primary-strong"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>
+                    DOWNLOAD .{academicFormat === 'tex' ? 'TEX' : academicFormat === 'verilog' ? 'V' : 'VCD'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {errorMsg && (
           <div className="px-2.5 py-1.5 bg-surface border border-amber-500 rounded-sm font-mono text-mono-sm text-amber-400">

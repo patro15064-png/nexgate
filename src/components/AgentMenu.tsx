@@ -40,6 +40,10 @@ import {
 } from '../agent/rateLimiter';
 import { useCircuitStore } from '../store/useCircuitStore';
 import type { AiProviderId } from '../types/circuit';
+import {
+  isAirGappedMode,
+  subscribeAirGappedMode,
+} from '../utils/offlineGuard';
 
 export function AgentMenu() {
   const nodes = useCircuitStore((s) => s.nodes);
@@ -77,8 +81,13 @@ export function AgentMenu() {
 
   // Agent Execution State (messages & promptInput persisted in store across layout switches)
   const [busy, setBusy] = useState(false);
+  const [airGapped, setAirGapped] = useState(() => isAirGappedMode());
   const abortRef = useRef<AbortController | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    return subscribeAirGappedMode(() => setAirGapped(isAirGappedMode()));
+  }, []);
 
   const isKeyConnected = useMemo(
     () => {
@@ -751,10 +760,17 @@ export function AgentMenu() {
               ))}
             </div>
 
+            {airGapped && (
+              <div className="mb-1.5 px-2 py-1 border border-amber-500 bg-surface rounded-sm font-mono text-[10px] text-amber-400">
+                AIR-GAPPED LOCK ACTIVE — Outbound AI requests are blocked locally.
+              </div>
+            )}
+
             <div className="flex flex-col gap-1.5">
               <textarea
                 rows={2}
                 value={promptInput}
+                disabled={airGapped}
                 onChange={(e) => setPromptInput(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Tab' && matchingSlashSuggestions.length > 0) {
@@ -767,8 +783,12 @@ export function AgentMenu() {
                     void handleSubmitPrompt();
                   }
                 }}
-                placeholder="Type /build, /debug, /explain, /optimize or describe your circuit..."
-                className="w-full px-2 py-1.5 bg-surface border border-outline rounded-sm font-mono text-[11px] text-on-surface placeholder:text-on-surface-variant resize-none focus:outline-none focus:border-primary"
+                placeholder={
+                  airGapped
+                    ? 'Air-Gapped Lock active — unlock in toolbar to send remote prompts'
+                    : 'Type /build, /debug, /explain, /optimize or describe your circuit...'
+                }
+                className="w-full px-2 py-1.5 bg-surface border border-outline rounded-sm font-mono text-[11px] text-on-surface placeholder:text-on-surface-variant resize-none disabled:opacity-50 focus:outline-none focus:border-primary"
               />
 
               <div className="flex items-center justify-between gap-2">
@@ -788,7 +808,7 @@ export function AgentMenu() {
                   <button
                     type="button"
                     onClick={() => void handleSubmitPrompt()}
-                    disabled={!promptInput.trim()}
+                    disabled={airGapped || !promptInput.trim()}
                     className="px-3 py-1 bg-primary-strong border border-primary rounded-sm font-mono text-[10px] text-on-surface font-semibold hover:bg-primary hover:text-on-primary disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 shrink-0 transition-colors"
                   >
                     <Play className="w-2.5 h-2.5" />

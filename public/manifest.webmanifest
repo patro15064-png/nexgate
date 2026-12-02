@@ -1,0 +1,22 @@
+{
+  "name": "NexGate — Digital Logic & 74xx TTL Simulator",
+  "short_name": "NexGate",
+  "description": "Browser-native Digital Logic & 74xx TTL Hardware EDA Workbench with offline PWA support.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#08070C",
+  "theme_color": "#08070C",
+  "icons": [
+    {
+      "src": "/pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/nexgate-logo.png",
+      "sizes": "392x62",
+      "type": "image/png"
+    }
+  ]
+}

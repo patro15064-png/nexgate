@@ -74,6 +74,6 @@ Each phase is implemented, verified (`npx tsc --noEmit`, `npm run build`, live b
 - [x] Right-click pin fault injection (`PinContextMenu.tsx`: `S-A-0`, `S-A-1`, `Open (Z)`) with inline Canvas overlays (gated behind `RESEARCH` mode)
 - [x] Deterministic JSON/CSV headless `TestbenchModal.tsx` runner (`testbenchRunner.ts`) executing up to `10,000` vectors inside Web Worker (`tests/phase11RomFaultTestbench.test.ts`)
 
-## Phase 12 — Academic Exports (LaTeX/VCD/Verilog) & Air-Gapped PWA (`PENDING`)
-- [ ] TeX-escaped `CircuiTikZ` (`.tex`), IEEE-1364 structural Verilog (`.v`), and IEEE `.vcd` waveform exports (`academicExport.ts`)
-- [ ] Service Worker offline PWA cache + 1-click Air-Gapped Local Lock (`offlineGuard.ts`) and final security audit
+## Phase 12 — Academic Exports (LaTeX/VCD/Verilog) & Air-Gapped PWA (`COMPLETE`)
+- [x] TeX-escaped `CircuiTikZ` (`.tex`), IEEE-1364 structural Verilog (`.v`), and IEEE `.vcd` waveform exports (`academicExport.ts`, `ExportModal.tsx`, `LogicAnalyzer.tsx`)
+- [x] Service Worker offline PWA cache (`public/sw.js`, `manifest.webmanifest`) + 1-click Air-Gapped Local Lock (`offlineGuard.ts`, `Toolbar.tsx`, `providerClient.ts`, `appBridge.ts`) and final security audit (`tests/phase12AcademicAndOffline.test.ts`)

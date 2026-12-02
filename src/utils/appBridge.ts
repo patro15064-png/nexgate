@@ -9,7 +9,8 @@ import {
   sanitizeJsonValue,
   SavedCircuitSchema,
   validateCircuitGraphIntegrity,
-} from './security';
+} from './security.ts';
+import { isAirGappedMode } from './offlineGuard.ts';
 
 const HASH_PARAM_PREFIX = '#ckt=';
 const MAX_COMPRESSED_HASH_CHARS = 512 * 1024;
@@ -169,7 +170,10 @@ export function processBridgeMessageEvent(
   extraAllowlist?: ReadonlySet<string>,
 ):
   | { accepted: true; type: BridgeIncomingMessage['type']; response?: unknown }
-  | { accepted: false; reason: 'untrusted_origin' | 'invalid_payload' } {
+  | { accepted: false; reason: 'untrusted_origin' | 'invalid_payload' | 'air_gapped_locked' } {
+  if (isAirGappedMode()) {
+    return { accepted: false, reason: 'air_gapped_locked' };
+  }
   if (!isAllowedOrigin(event.origin, extraAllowlist)) {
     return { accepted: false, reason: 'untrusted_origin' };
   }

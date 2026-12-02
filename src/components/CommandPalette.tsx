@@ -13,6 +13,7 @@ import { AGENT_SLASH_COMMANDS } from '../agent/providerClient';
 import { COMPONENT_CATALOG, snapToGrid } from '../data/components';
 import { useCircuitStore } from '../store/useCircuitStore';
 import { fuzzyMatchScore } from '../utils/fuzzySearch';
+import { isAirGappedMode, setAirGappedMode } from '../utils/offlineGuard';
 
 interface PaletteActionItem {
   id: string;
@@ -232,6 +233,17 @@ export function CommandPalette() {
         keywords: 'reset view camera zoom center pan',
         run: () => resetViewport(),
       },
+      {
+        id: 'cmd-air-gap-toggle',
+        group: 'COMMAND',
+        title: isAirGappedMode()
+          ? 'Disable Air-Gapped Institutional Lock'
+          : 'Enable Air-Gapped Institutional Lock',
+        subtitle: 'Block all external network, AI API, and cross-origin bridge traffic locally',
+        badge: 'AIR-GAP',
+        keywords: 'airgap offline pwa lock security institution exam',
+        run: () => setAirGappedMode(!isAirGappedMode()),
+      },
     ];
 
     const slashItems: PaletteActionItem[] = AGENT_SLASH_COMMANDS.map((cmd) => ({
@@ -284,6 +296,7 @@ export function CommandPalette() {
     setBottomAnalyzerOpen,
     setExportModalOpen,
     setShortcutsModalOpen,
+    setTestbenchModalOpen,
     setAgentPromptInput,
     resetViewport,
     addNode,

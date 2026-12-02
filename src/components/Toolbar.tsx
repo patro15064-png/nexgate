@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   FlaskConical,
   HelpCircle,
+  Lock,
   PanelLeft,
   PanelRight,
   Pause,
@@ -15,8 +16,14 @@ import {
   StepForward,
   Trash2,
   Undo2,
+  WifiOff,
 } from 'lucide-react';
 import { useCircuitStore } from '../store/useCircuitStore';
+import {
+  isAirGappedMode,
+  setAirGappedMode,
+  subscribeAirGappedMode,
+} from '../utils/offlineGuard';
 import {
   buildSavedCircuitSnapshot,
   saveVaultCircuit,
@@ -76,6 +83,11 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const setActiveCircuitMeta = useCircuitStore((s) => s.setActiveCircuitMeta);
 
   const [savedFlash, setSavedFlash] = useState(false);
+  const [airGapped, setAirGapped] = useState(() => isAirGappedMode());
+
+  useEffect(() => {
+    return subscribeAirGappedMode(() => setAirGapped(isAirGappedMode()));
+  }, []);
 
   const isRunning = simulationStatus === 'running';
   const isOscillating = simulationStatus === 'oscillation';
@@ -452,6 +464,25 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
         >
           <Save className="w-3.5 h-3.5 text-accent" />
           <span>{savedFlash ? 'SAVED' : 'SAVE'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAirGappedMode(!airGapped)}
+          aria-pressed={airGapped}
+          title={
+            airGapped
+              ? 'Air-Gapped Institutional Lock ACTIVE (click to unlock outbound requests)'
+              : 'Enable Air-Gapped Local Lock (blocks all external network/AI/bridge calls)'
+          }
+          className={`inline-flex items-center gap-1 px-2 py-1 border rounded-sm font-mono text-[10px] transition-colors ${
+            airGapped
+              ? 'bg-surface-elevated border-amber-500 text-amber-400 font-semibold'
+              : 'bg-surface border-outline text-on-surface-variant hover:text-on-surface hover:border-outline-strong'
+          }`}
+        >
+          {airGapped ? <WifiOff className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+          <span className="hidden xl:inline">{airGapped ? 'AIR-GAP: ON' : 'AIR-GAP'}</span>
         </button>
 
         <button

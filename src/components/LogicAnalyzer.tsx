@@ -5,9 +5,15 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
-import { ChevronDown, ChevronUp, Pause, Play, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, Pause, Play, Trash2 } from 'lucide-react';
 import { useCircuitStore } from '../store/useCircuitStore';
 import type { CircuitNode, LogicValue } from '../types/circuit';
+import {
+  clearVcdSampleBuffer,
+  generateVcdExport,
+  recordVcdSampleFrame,
+} from '../utils/academicExport';
+import { triggerFileDownload } from '../utils/export';
 
 const CHANNEL_COLORS = [
   '#A78BFA', // CH1 Violet
@@ -94,6 +100,7 @@ interface LogicAnalyzerProps {
 
 export function LogicAnalyzer({ embedded = false }: LogicAnalyzerProps) {
   const nodes = useCircuitStore((s) => s.nodes);
+  const circuitName = useCircuitStore((s) => s.circuitName);
   const simulationStatus = useCircuitStore((s) => s.simulationStatus);
   const bottomAnalyzerOpen = useCircuitStore((s) => s.bottomAnalyzerOpen);
   const setBottomAnalyzerOpen = useCircuitStore((s) => s.setBottomAnalyzerOpen);
@@ -204,6 +211,7 @@ export function LogicAnalyzer({ embedded = false }: LogicAnalyzerProps) {
     if (buf.length > MAX_SAMPLES) {
       buf.splice(0, buf.length - MAX_SAMPLES);
     }
+    recordVcdSampleFrame(nowMs, values);
   }, [nodes, availableSignals]);
 
   // 60fps square-wave canvas renderer
@@ -460,11 +468,24 @@ export function LogicAnalyzer({ embedded = false }: LogicAnalyzerProps) {
 
   const handleClear = () => {
     samplesRef.current = [];
+    clearVcdSampleBuffer();
     startPerfRef.current = performance.now();
     setScrollOffsetMs(0);
     setCursorA(null);
     setCursorB(null);
     setNextCursorSlot('A');
+  };
+
+  const handleExportVcd = () => {
+    const vcd = generateVcdExport(nodes, undefined, circuitName);
+    const slug =
+      circuitName
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'nexgate-waveform';
+    const blob = new Blob([vcd], { type: 'text/plain;charset=utf-8' });
+    triggerFileDownload(blob, `${slug}.vcd`);
   };
 
   const maxHistorySpan = useMemo(() => {
@@ -596,6 +617,18 @@ export function LogicAnalyzer({ embedded = false }: LogicAnalyzerProps) {
             {paused ? <Play className="w-2.5 h-2.5" /> : <Pause className="w-2.5 h-2.5" />}
             <span>{paused ? 'RESUME' : 'CAPTURING'}</span>
           </button>
+
+          {workspaceMode === 'research' && (
+            <button
+              type="button"
+              onClick={handleExportVcd}
+              title="Export captured signals as IEEE-1364 Value Change Dump (.vcd)"
+              className="inline-flex items-center gap-1 px-2 py-0.5 bg-surface-container border border-primary/60 rounded-sm font-mono text-[10px] text-accent hover:bg-surface-elevated transition-colors"
+            >
+              <Download className="w-2.5 h-2.5" />
+              <span>EXPORT .VCD</span>
+            </button>
+          )}
 
           <button
             type="button"
