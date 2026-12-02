@@ -1,101 +1,192 @@
-# NexGate — Digital Logic & 74xx TTL Simulator
+<div align="center">
 
-Browser-native hardware EDA workbench for university Digital Logic Design (DLD) labs. Built with a flat **Violet-Obsidian** engineering aesthetic, modular TypeScript architecture, and strict client-side security controls.
+<br />
 
-- **Creator:** Suraj Patro — [Gmail](mailto:patro15064@gmail.com) | [GitHub](https://github.com/patro15064-png) | [LinkedIn](https://www.linkedin.com/in/suraj-patro-36188924b/)
-- **Repository:** `https://github.com/patro15064-png/nexgate`
-- **Live App (Cloudflare Workers):** `https://nexgate.patro15064.workers.dev`
-- **Current Status:** Phase 7 Complete & Live on Cloudflare Workers (Full Security Audit, Bounded Safe Boolean Parser, Sub-Circuit & Bridge Integrity Guards, Client-Side Per-Key BYOK Rate Limiter, `?` Keyboard Shortcuts Modal, Zero-Vulnerability `npm audit`, Craftable AI Readiness & Workers Static Assets Deployment)
+<a href="https://nexgate.patro15064.workers.dev">
+  <img src="public/nexgate-logo.png" alt="NexGate — Digital Logic & 74xx TTL Simulator" width="392" />
+</a>
+
+### Browser-Native Digital Logic & 74xx TTL Hardware EDA Workbench
+
+**Zero-install schematic capture, 4-state (`0 / 1 / Z / X`) simulation, 26 pin-accurate 74xx DIP ICs, 60fps 8-channel oscilloscope, Quine-McCluskey K-Map synthesizer, and a BYOK AI schematic agent — built in a flat Violet-Obsidian engineering aesthetic.**
+
+<p>
+  <a href="https://nexgate.patro15064.workers.dev"><strong>🚀 Launch Live App</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#-74xx-ttl-ic--component-library"><strong>74xx IC Library</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#-security-by-design"><strong>Security Controls</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#-local-development--deployment"><strong>Self-Host / Deploy</strong></a>
+</p>
+
+<p>
+  <a href="https://nexgate.patro15064.workers.dev"><img src="https://img.shields.io/badge/Live_Demo-Cloudflare_Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white" alt="Live on Cloudflare Workers" /></a>
+  <a href="https://github.com/patro15064-png/nexgate/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/patro15064-png/nexgate/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
+  <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React 19" />
+  <img src="https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite 8" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-A78BFA?style=flat-square" alt="MIT License" /></a>
+</p>
+
+</div>
 
 ---
 
-## Core Tech Stack
-- **Frontend & Layout:** Vite, React, TypeScript, Tailwind CSS, ELKjs (`elk.bundled.js`)
-- **State & History:** Zustand + Zundo
-- **Validation & Security:** Zod, `lz-string`, prototype-pollution sanitization, XML-escaped exports, origin allowlist bridge, strict CSP headers
-- **Rendering:** HTML5 2D Canvas (`PredictiveArcCanvas`) + SVG Schematic Engine
+## Why NexGate?
 
-## Modular Architecture
+University Digital Logic Design (DLD) labs deserve modern EDA ergonomics without bloated desktop installers or login walls. NexGate runs entirely client-side on the edge and delivers KiCad/Linear-inspired precision in a sharp `#08070C` Violet-Obsidian workspace:
+
+| Capability | What NexGate Ships Out of the Box |
+| --- | --- |
+| **4-State Simulation Engine** | Real-time delta-cycle propagation with `0`, `1`, `Z` (High-Z), `X` (Contention), weak pull-up/down resolution, and a **64-iteration oscillation guard** (`OSCILLATION DETECTED`). |
+| **Pin-Accurate 74xx DIP ICs** | **26** datasheet-verified `74LSxx` DIP-14/16/20 chips with counter-clockwise pin numbering and toggleable **`VCC/GND: STRICT \| AUTO`** power enforcement. |
+| **90° Orthogonal Schematic** | Infinite `20px` dot-grid canvas, cursor-anchored zoom (`25%–300%`), `Space+Drag` / middle-mouse pan, junction dots, net highlighting, and `50`-step Undo/Redo (`Ctrl+Z`/`Y`). |
+| **8-Channel Logic Analyzer** | Full-width collapsible `156px` bottom oscilloscope capturing at `60fps` with `CH1–CH8` color probes, `0.5s–10.0s` time window, history scroll, and `T={ms}ms` crosshair. |
+| **Bidirectional Logic Converter** | Scans live circuits into Truth Tables + SOP/POS, renders interactive `2–4` variable Gray-code **K-Maps** (with Quine-McCluskey simplifier), and auto-wires Gate or NAND-Only circuits via **ELKjs**. |
+| **BYOK OpenCode AI Agent** | Embedded Right-Dock multi-turn chat (`Ctrl+K`) supporting OpenAI, Anthropic, Google Gemini & OpenRouter via your own key, Zod-checked tool calls, rate limiting, and **Apply / Reject** diff previews. |
+| **Sub-Circuits & Lab Export** | Marquee drag-select **Pack/Unpack** into hierarchical `SUB_CIRCUIT` blocks, **6** pre-wired DLD labs, Saved Vault (IndexedDB + `.nexgate.json`), Dark Studio / Clean Print PNG & SVG export, Markdown Truth Tables, `lz-string` share URLs, and an origin-checked `postMessage` bridge. |
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+  UI["Option 2 EDA Workspace<br/>Toolbar · Rail+Drawer · Canvas · Bottom Scope · Right Dock"]
+  Store["Zustand + Zundo Store<br/>50-Step Undo/Redo · Sub-Circuit Pack/Unpack"]
+  Engine["Simulation Engine<br/>4-State 0/1/Z/X · 64-Iter Guard · 74xx Evaluator"]
+  Synth["Synthesizer & Safe Parser<br/>Zero-eval Recursive Descent · Quine-McCluskey · ELKjs"]
+  Agent["BYOK AI Agent<br/>keyVault · rateLimiter · Zod circuitTools · Diff"]
+  Bridge["Export & App Bridge<br/>XML-Escaped SVG/PNG · Markdown TT · lz-string · postMessage"]
+
+  UI <--> Store
+  Store --> Engine
+  Engine --> Store
+  UI --> Synth --> Store
+  Agent -->|Apply Diff| Store
+  Store --> Bridge
+```
+
+---
+
+## 74xx TTL IC & Component Library
+
+<details>
+<summary><strong>Click to expand all 26 74xx DIP ICs, Discrete Flip-Flops, Plexers, Displays & 6 Lab Presets</strong></summary>
+
+### 74xx Series DIP Packages (26 ICs)
+- **Gates (`DIP-14`)**: `74LS00` (Quad 2-In NAND), `74LS02` (Quad 2-In NOR), `74LS04` (Hex Inverter), `74LS08` (Quad 2-In AND), `74LS10` (Triple 3-In NAND), `74LS20` (Dual 4-In NAND), `74LS32` (Quad 2-In OR), `74LS86` (Quad 2-In XOR)
+- **Flip-Flops & Counters**: `74LS73N` (Dual JK w/ Clear, `DIP-14`), `74LS74` (Dual D w/ Preset & Clear, `DIP-14`), `74LS90` (Decade BCD Counter, `DIP-14`), `74LS93` (4-Bit Binary Counter, `DIP-14`), `74LS161` (4-Bit Sync Binary Counter, `DIP-16`), `74LS193` (4-Bit Sync Up/Down Counter, `DIP-16`), `74LS194` (4-Bit Bidirectional Universal Shift Register, `DIP-16`)
+- **Arithmetic, Comparators & Bus**: `74LS83` (4-Bit Binary Full Adder, `DIP-16`), `74LS85` (4-Bit Magnitude Comparator, `DIP-16`), `74LS245` (Octal 3-State Bus Transceiver, `DIP-20`)
+- **Decoders, Encoders & Multiplexers (`DIP-16`)**: `74LS47D` (BCD-to-7-Seg Active-LOW), `74LS48` (BCD-to-7-Seg Active-HIGH), `74LS138` (3-to-8 Decoder), `74LS139` (Dual 2-to-4 Decoder), `74LS148` (8-to-3 Priority Encoder), `74LS151` (8-to-1 MUX), `74LS153` (Dual 4-to-1 MUX), `74LS157` (Quad 2-to-1 MUX)
+
+### Discrete Blocks, I/O & 4-Bit Bus
+- **I/O & Rails**: Key-bound Toggle Switch (`A–Z`, `Space`), Momentary Push Button, 4-Bit DIP Switch (`DIP_SW4`), Adjustable Hz Clock (`0.5–20 Hz`), Logic Probe (`LED`), 4-LED Bar (`LED_BAR4`), `VCC`, `GND`, `PULL_UP`, `PULL_DOWN`
+- **Basic Gates & Buffers**: 2/3/4-input `AND`, `OR`, `NAND`, `NOR`, 2/3-input `XOR`, `XNOR`, `NOT`, `BUFFER`, Tri-State `TRI_BUF`
+- **Sequential & Plexers**: `SR_LATCH`, `D_FF`, `JK_FF`, `T_FF` (with `PRE`/`CLR`), `MUX_4X1`, `DEMUX_1X4`, `DEMUX_1X8`, `SEVEN_SEG` (toggleable `CA`/`CC`), `HEX_DISP4`, `BUS_COMBINE4`, `BUS_SPLIT4`
+
+### 6 Pre-Wired DLD Lab Presets
+1. **Full Adder (Combinational)** — 3-input `A + B + Cin -> SUM & COUT`
+2. **4-Bit Ripple Adder (`74LS83`)** — Dual `DIP-SW4` operands wired into 4-LED Bar, HEX display & `C4`
+3. **BCD Counter + 7-Seg (`74LS90 + 74LS48`)** — Decade counter driving Active-HIGH 7-Segment (`0..9`)
+4. **Divide-by-4 Counter (`74LS73N`)** — Dual neg-edge JK flip-flop ready for `/2` and `/4` oscilloscope traces
+5. **4-Bit Shift Register (`74LS194`)** — Bidirectional shift register walking bits across 4-LED Bar
+6. **4-Bit Comparator (`74LS85`)** — Live `A > B`, `A = B`, `A < B` probes across dual 4-bit DIP switches
+
+</details>
+
+---
+
+## Security by Design
+
+NexGate enforces strict client-side security controls across parsing, imports, AI tooling, exports, and edge deployment:
+
+- **Zero Dynamic Code Execution**: Zero `eval()`, `new Function()`, or `dangerouslySetInnerHTML`. Boolean expressions run through a bounded recursive-descent parser ([`booleanParser.ts`](src/engine/booleanParser.ts), max `512` chars & `64` nesting depth).
+- **BYOK Key Vault & Rate Limiter**: API keys default to tab-scoped `sessionStorage` (`localStorage` is explicit opt-in), mask in UI inputs, scrub from errors ([`keyVault.ts`](src/agent/keyVault.ts)), and enforce a client-side per-key token bucket (`100` req/min, burst `20` via hashed FNV-1a key fingerprints in [`rateLimiter.ts`](src/agent/rateLimiter.ts)).
+- **Zod-Guarded AI & Import Boundaries**: Every AI schematic mutation passes [`circuitTools.ts`](src/agent/circuitTools.ts) Zod validation and waits for explicit **Apply Diff** confirmation; `.nexgate.json` imports and `#ckt=` payloads enforce a `2 MB` size cap, `500` node / `1,500` wire limits, recursive stripping of `__proto__` / `constructor` / `prototype`, and wire/sub-circuit graph integrity checks ([`security.ts`](src/utils/security.ts)).
+- **XML-Escaped Exports & Origin-Checked Bridge**: SVG exports escape `< > & " '` ([`export.ts`](src/utils/export.ts)), `postMessage` validates `event.origin` against an explicit allowlist ([`appBridge.ts`](src/utils/appBridge.ts)), and production headers deploy strict CSP (`object-src 'none'; frame-ancestors 'none'`), `X-Frame-Options: DENY`, and `X-Content-Type-Options: nosniff` ([`public/_headers`](public/_headers), [`vercel.json`](vercel.json)).
+
+---
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl + Z` / `Ctrl + Y` | Undo / Redo schematic edits |
+| `R` / `Del` | Rotate selected component `90°` / Delete selection |
+| `Space + Drag` or `Middle Mouse` | Pan infinite `20px` grid canvas |
+| `Mouse Wheel` | Cursor-anchored zoom (`25%–300%`) |
+| `A–Z` / `Space` (bound) | Toggle bound Switch or hold Push Button |
+| `Ctrl + K` | Toggle **AI Agent** tab in Right Dock |
+| `?` | Open Keyboard Shortcuts reference modal |
+
+---
+
+## Modular Directory Structure
 
 ```text
 nexgate/
-├── AGENTS.md                 # Persistent engineering & security rules
-├── README.md                 # Synced project overview, setup & changelog
-├── ROADMAP.md                # Phased implementation tracker (Phases 0–7)
+├── .github/workflows/ci.yml  # Automated Node 24 test, typecheck & production build CI
 ├── cloudflare.config.ts      # Cloudflare Workers Static Assets & observability config
-├── vercel.json               # Production CSP & HTTP security headers
-├── public/_headers           # Static host & Workers Assets CSP & HTTP security headers
+├── public/
+│   ├── _headers              # Production CSP, X-Frame-Options, nosniff & Permissions-Policy
+│   ├── robots.txt & sitemap.xml # Search indexing metadata
+│   └── nexgate-logo.png      # Custom NexGate brand wordmark
+├── tests/
+│   └── securityAndRateLimiter.test.ts # Built-in node:test security & rate-limiter suite
 └── src/
-    ├── types/circuit.ts      # Core TypeScript interfaces
-    ├── store/useCircuitStore.ts # Zustand + Zundo state & history store
-    ├── data/
-    │   ├── components.ts     # Base gates, I/O catalog, SUB_CIRCUIT dims & 20px grid rotation math
-    │   ├── icCatalog.ts      # 26 datasheet-verified 74xx DIP ICs, Flip-Flops, Plexers & Displays
-    │   └── presets.ts        # 6 pre-wired DLD lab circuits (Full Adder, 74LS83/90+48/73N/194/85)
-    ├── engine/
-    │   ├── simulator.ts      # Two-phase delta-cycle & recursive Sub-Circuit evaluator (64-iter guard)
-    │   ├── icEvaluator.ts    # 74xx combinational, edge-triggered & 4-bit bus evaluator
-    │   ├── booleanParser.ts  # Safe recursive-descent Boolean parser (no eval)
-    │   └── synthesizer.ts    # Quine-McCluskey simplifier, 2-4 var K-Map & ELKjs auto-wiring
-    ├── agent/
-    │   ├── keyVault.ts       # Ephemeral BYOK key manager (sessionStorage + opt-in localStorage + redaction)
-    │   ├── rateLimiter.ts    # Client-side per-API-key token bucket rate limiter (100/min, burst 20)
-    │   ├── circuitTools.ts   # Zod-validated declarative actions, pin/bounds checker & Diff compiler
-    │   └── providerClient.ts # Direct HTTPS provider adapters (OpenAI, Anthropic, Gemini, OpenRouter)
-    ├── utils/
-    │   ├── security.ts       # Prototype-pollution & XML escaping guards
-    │   ├── wireRouter.ts     # 90° orthogonal router, junction dots & BFS net finder
-    │   ├── subCircuit.ts     # Hierarchical Sub-Circuit pack/unpack & port boundary mapper
-    │   ├── vaultStorage.ts   # Saved Circuits Vault adapter
-    │   ├── appBridge.ts      # lz-string shareable URL & origin-checked postMessage bridge
-    │   └── export.ts         # Auto-cropped Dark/Print PNG/SVG & Markdown Truth Table exporter
-    └── components/
-        ├── LandingPage.tsx   # PredictiveArc violet canvas, sliding pages, pop-in/typewriter & creator links
-        ├── Workspace.tsx     # Option 2 EDA layout (Toolbar, Activity Rail+Drawer, Canvas+Bottom Scope, Right Dock)
-        ├── Toolbar.tsx       # Compact 44px top bar (editable circuitName, Undo/Redo/Rotate/Del, Run/Step/CLK, VCC/GND, Save)
-        ├── Sidebar.tsx       # 44px vertical Activity Rail + 224px collapsible drawer (Parts accordion, 6 Labs, Vault, AI/Export triggers)
-        ├── GateSymbol.tsx    # Vector gate/I/O schematic symbols & interactive pins
-        ├── DipIcRenderer.tsx # Pin-accurate DIP-14/16/20 package & VCC/GND status badge
-        ├── Phase3Blocks.tsx  # Discrete Flip-Flops, 7-Segment, Hex Display, MUX/DEMUX, Bus & Sub-Circuit UI
-        ├── Instruments.tsx   # Dedicated 320px/440px Right Dock (LOGIC CONV / KMAP & AI AGENT tabs)
-        ├── LogicAnalyzer.tsx # Collapsible 156px full-width bottom 8-CH 60fps waveform oscilloscope drawer
-        ├── LogicConverter.tsx# Circuit scanner, interactive 0/1/X table, K-Map & ELKjs circuit builder
-        ├── AgentMenu.tsx     # Embedded OpenCode-style BYOK AI chat session & inline Plan Diff Apply/Reject card
-        ├── ExportModal.tsx   # Dark Studio / Clean Print PNG/SVG preview, Truth Table & Share URL modal
-        ├── ShortcutsModal.tsx# `?` Keyboard Shortcuts reference modal
-        └── Canvas.tsx        # Infinite pan/zoom SVG canvas, marquee drag-select, Pack IC HUD & 90° routing
+    ├── agent/                # keyVault.ts · rateLimiter.ts · circuitTools.ts · providerClient.ts
+    ├── components/           # LandingPage · Workspace · Toolbar · Sidebar · Canvas · LogicAnalyzer · LogicConverter · AgentMenu · ExportModal · ShortcutsModal
+    ├── data/                 # components.ts · icCatalog.ts (26 74xx ICs) · presets.ts (6 DLD labs)
+    ├── engine/               # simulator.ts · icEvaluator.ts · booleanParser.ts · synthesizer.ts
+    ├── store/                # useCircuitStore.ts (Zustand + Zundo)
+    ├── types/                # circuit.ts
+    └── utils/                # security.ts · wireRouter.ts · subCircuit.ts · vaultStorage.ts · appBridge.ts · export.ts
 ```
 
-## Security Controls (Enforced From Day 1)
-- Zero `eval()`, `new Function()`, or `dangerouslySetInnerHTML`.
-- Bounded safe recursive-descent Boolean parser (`512`-char & `64`-depth DoS guards).
-- Client-side per-key token-bucket rate limiter (`rateLimiter.ts`, `100 req/min`, burst `20`, hashed key fingerprints).
-- Production builds strip `console`/`debugger` and disable sourcemaps (`build.sourcemap: false`).
-- Strict CSP (`object-src 'none'; frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `rel="noopener noreferrer"` on external links.
-- Prototype-pollution key stripping (`__proto__`, `constructor`, `prototype`), `2 MB` import cap, graph/sub-circuit integrity validation, and XML escaping helpers in `src/utils/security.ts`.
+---
 
-## Local Development
+## Local Development & Deployment
 
 ```bash
+# Install dependencies
 npm install
+
+# Run local dev server (http://localhost:5173)
 npm run dev
-```
 
-Type-check, tests, and production build:
-
-```bash
+# Run security & rate-limiter unit tests
 npm test
-npx tsc --noEmit
+
+# Typecheck & build production bundle
 npm run build
-npm run deploy   # Deploy to Cloudflare Workers via cf CLI
+
+# Deploy to Cloudflare Workers Static Assets
+npm run deploy
 ```
 
-## Phase Checklist
-- [x] **Phase 0:** GitHub Repo, Vite + React + TS + Tailwind + Zustand + Zundo + Zod, Violet-Obsidian Landing Page & 4-Panel Workspace Shell
-- [x] **Phase 1:** Infinite Canvas, 20px Snap, Cursor-Accurate Zoom Dragging, Rotate (`R`), Delete (`Del`), Orthogonal 90° Wiring, Junction Dots, Net Highlighting & Pin Hover Tooltips
-- [x] **Phase 2:** 4-State (`0/1/Z/X`) Engine, 64-Iteration Cycle Guard, Basic/3-In/4-In Gates, Buffers & Pulls, Key-Bound Switches, Push Button, 4-Bit DIP Switch, Adjustable Hz Clock, Undo/Redo & Saved Circuits Vault (`.nexgate.json` + IndexedDB/localStorage)
-- [x] **Phase 3:** Pin-Accurate 74xx TTL DIP ICs (`74LS00`–`74LS245`), Discrete Flip-Flops, Counters, Comparators, Encoders, 7-Segment/Hex Displays & 4-Bit Bus Components
-- [x] **Phase 4:** 8-Channel Logic Analyzer, K-Map Solver & Bidirectional Logic Converter
-- [x] **Phase 5:** OpenCode-Style BYOK AI Circuit Agent
-- [x] **Phase 6:** Sub-Circuits, 6 Lab Presets, Clean Print Export & Interlinked App Bridge
-- [x] **Phase 7:** Full Security Hardening, Client-Side BYOK Rate Limiter, `?` Shortcuts Modal, Craftable AI Readiness & Launch
+---
+
+## Completed Delivery Roadmap (Phases 0–7)
+
+- [x] **Phase 0:** GitHub Repo, Vite + React + TS + Tailwind + Zustand + Zundo + Zod, Violet-Obsidian Landing Page & Workspace Shell
+- [x] **Phase 1:** Infinite Canvas, `20px` Snap, Cursor-Anchored Zoom, Rotate (`R`), Delete (`Del`), 90° Orthogonal Wiring & Net Highlighting
+- [x] **Phase 2:** 4-State (`0/1/Z/X`) Engine, 64-Iteration Oscillation Guard, Logic Gates, Key-Bound Switches, Clock & Saved Vault
+- [x] **Phase 3:** 26 Datasheet-Verified 74xx TTL DIP ICs (`74LS00`–`74LS245`), Flip-Flops, Counters, Displays & 4-Bit Bus
+- [x] **Phase 4:** 8-Channel `60fps` Logic Analyzer, Quine-McCluskey K-Map Solver & ELKjs Logic Converter
+- [x] **Phase 5:** OpenCode-Style BYOK AI Circuit Agent with Zod Tool Validation & Diff Preview
+- [x] **Phase 6:** Hierarchical Sub-Circuits, 6 Lab Presets, Dark/Clean Print PNG & SVG Export, Markdown Truth Tables & `lz-string` App Bridge
+- [x] **Phase 7:** Full Security Audit, Client-Side Per-Key Rate Limiter, `?` Shortcuts Modal, CI Workflow, Cloudflare Workers Deployment & Launch
+
+---
+
+<div align="center">
+
+Engineered by **Suraj Patro**
+
+[![GitHub](https://img.shields.io/badge/GitHub-patro15064--png-181717?style=flat-square&logo=github)](https://github.com/patro15064-png)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Suraj_Patro-0A66C2?style=flat-square&logo=linkedin)](https://www.linkedin.com/in/suraj-patro-36188924b/)
+[![Email](https://img.shields.io/badge/Email-patro15064%40gmail.com-A78BFA?style=flat-square&logo=gmail&logoColor=black)](mailto:patro15064@gmail.com)
+
+</div>
