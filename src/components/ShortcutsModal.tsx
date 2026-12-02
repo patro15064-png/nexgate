@@ -38,7 +38,8 @@ const SHORTCUT_GROUPS: ReadonlyArray<ShortcutGroup> = [
   {
     title: 'WORKBENCH & SECURITY',
     items: [
-      { keys: 'CTRL + K', action: 'Toggle AI Circuit Agent in Right Dock' },
+      { keys: 'CTRL + K', action: 'Open Fuzzy Command & Component Palette' },
+      { keys: 'CTRL + SHIFT + K', action: 'Toggle AI Circuit Agent in Right Dock' },
       { keys: '?', action: 'Open / close this Keyboard Shortcuts dialog' },
       { keys: 'ENTER / SHIFT+ENTER', action: 'Send AI prompt / insert newline' },
     ],

@@ -10,6 +10,7 @@ import {
   Redo2,
   RotateCw,
   Save,
+  Star,
   StepForward,
   Trash2,
   Undo2,
@@ -38,12 +39,18 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const leftDrawerOpen = useCircuitStore((s) => s.leftDrawerOpen);
   const rightDockOpen = useCircuitStore((s) => s.rightDockOpen);
   const shortcutsModalOpen = useCircuitStore((s) => s.shortcutsModalOpen);
+  const workspaceMode = useCircuitStore((s) => s.workspaceMode);
+  const workspaceBlueprint = useCircuitStore((s) => s.workspaceBlueprint);
+  const pinnedBlueprint = useCircuitStore((s) => s.pinnedBlueprint);
 
   const setCircuitName = useCircuitStore((s) => s.setCircuitName);
   const setLeftDrawerOpen = useCircuitStore((s) => s.setLeftDrawerOpen);
   const setLeftDrawerTab = useCircuitStore((s) => s.setLeftDrawerTab);
   const setRightDockOpen = useCircuitStore((s) => s.setRightDockOpen);
   const setShortcutsModalOpen = useCircuitStore((s) => s.setShortcutsModalOpen);
+  const setWorkspaceMode = useCircuitStore((s) => s.setWorkspaceMode);
+  const setWorkspaceBlueprint = useCircuitStore((s) => s.setWorkspaceBlueprint);
+  const togglePinBlueprint = useCircuitStore((s) => s.togglePinBlueprint);
   const setSimulationStatus = useCircuitStore((s) => s.setSimulationStatus);
   const setClockHz = useCircuitStore((s) => s.setClockHz);
   const setRequirePower = useCircuitStore((s) => s.setRequirePower);
@@ -220,7 +227,7 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
         </div>
       </div>
 
-      {/* Vault Quick Save, VCC/GND Enforcement, Oscillation Alert & Instruments Toggle */}
+      {/* Mode Toggle, Blueprint Switcher, Vault Quick Save, VCC/GND, Oscillation & Instruments */}
       <div className="flex items-center gap-2 shrink-0">
         {isOscillating && (
           <div className="inline-flex items-center gap-1 px-2 py-1 border border-amber-500 bg-surface rounded-sm font-mono text-mono-sm text-amber-400">
@@ -228,6 +235,103 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
             <span>OSCILLATION DETECTED</span>
           </div>
         )}
+
+        {/* [ LAB | RESEARCH ] Progressive-Disclosure Mode Switch */}
+        <div
+          role="group"
+          aria-label="Workspace mode"
+          className="inline-flex items-center border border-outline bg-surface rounded-sm overflow-hidden shrink-0"
+        >
+          <button
+            type="button"
+            onClick={() => setWorkspaceMode('lab')}
+            aria-pressed={workspaceMode === 'lab'}
+            title="Standard Lab Workbench (hides research instrumentation clutter)"
+            className={`px-2 py-1 font-mono text-[10px] uppercase tracking-wider transition-colors ${
+              workspaceMode === 'lab'
+                ? 'bg-primary text-on-primary font-semibold'
+                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
+            }`}
+          >
+            LAB
+          </button>
+          <button
+            type="button"
+            onClick={() => setWorkspaceMode('research')}
+            aria-pressed={workspaceMode === 'research'}
+            title="Research Mode (exposes timing & waveform diagnostics)"
+            className={`px-2 py-1 font-mono text-[10px] uppercase tracking-wider border-l border-outline transition-colors ${
+              workspaceMode === 'research'
+                ? 'bg-primary text-on-primary font-semibold'
+                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
+            }`}
+          >
+            RESEARCH
+          </button>
+        </div>
+
+        {/* [ VIEW: A | B ] ★ Live Layout Blueprint Switcher & Pin */}
+        <div
+          role="group"
+          aria-label="Layout blueprint switcher"
+          className="hidden sm:inline-flex items-center border border-outline bg-surface rounded-sm overflow-hidden shrink-0"
+        >
+          <span className="px-1.5 py-1 font-mono text-[10px] text-on-surface-variant border-r border-outline select-none">
+            VIEW:
+          </span>
+          <button
+            type="button"
+            onClick={() => setWorkspaceBlueprint('A')}
+            aria-pressed={workspaceBlueprint === 'A'}
+            title="Blueprint A: Classic Wide Drawer + Bottom 8-CH Oscilloscope"
+            className={`px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
+              workspaceBlueprint === 'A'
+                ? 'bg-surface-elevated text-accent'
+                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
+            }`}
+          >
+            A
+          </button>
+          <button
+            type="button"
+            onClick={() => setWorkspaceBlueprint('B')}
+            aria-pressed={workspaceBlueprint === 'B'}
+            title="Blueprint B: Canvas-Max Compact Rail + Floating Ctrl+K Search + Docked Analyzer"
+            className={`px-2 py-1 font-mono text-[10px] font-semibold border-l border-outline transition-colors ${
+              workspaceBlueprint === 'B'
+                ? 'bg-surface-elevated text-accent'
+                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
+            }`}
+          >
+            B
+          </button>
+          <button
+            type="button"
+            onClick={togglePinBlueprint}
+            aria-pressed={pinnedBlueprint === workspaceBlueprint}
+            title={
+              pinnedBlueprint === workspaceBlueprint
+                ? `Blueprint ${workspaceBlueprint} pinned in localStorage (click to unpin)`
+                : `Pin Blueprint ${workspaceBlueprint} as your default startup layout`
+            }
+            aria-label={
+              pinnedBlueprint === workspaceBlueprint
+                ? `Unpin Blueprint ${workspaceBlueprint}`
+                : `Pin Blueprint ${workspaceBlueprint}`
+            }
+            className={`px-1.5 py-1 border-l border-outline inline-flex items-center justify-center transition-colors ${
+              pinnedBlueprint === workspaceBlueprint
+                ? 'bg-surface-elevated text-accent'
+                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
+            }`}
+          >
+            <Star
+              className={`w-3 h-3 ${
+                pinnedBlueprint === workspaceBlueprint ? 'fill-current' : ''
+              }`}
+            />
+          </button>
+        </div>
 
         <button
           type="button"

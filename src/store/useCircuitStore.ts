@@ -1,20 +1,40 @@
 import { create } from 'zustand';
 import { temporal } from 'zundo';
 import type {
+  AgentSlashCommand,
   CircuitNode,
   CircuitWire,
+  RightDockTab,
   SavedCircuit,
   SimulationStatus,
   ViewportState,
+  WorkspaceBlueprint,
+  WorkspaceMode,
 } from '../types/circuit';
+import type { CompiledAgentPlan } from '../agent/circuitTools';
 import { getComponentSpec, snapToGrid } from '../data/components';
 import { runSimulationTick, type SimulationTickResult } from '../engine/simulator';
 import { simWorkerClient } from '../engine/simWorkerClient';
+import {
+  clearPreferredBlueprint,
+  loadPreferredBlueprint,
+  savePreferredBlueprint,
+} from '../utils/blueprintPrefs';
 import {
   packSelectionIntoSubCircuit,
   unpackSubCircuitNode,
 } from '../utils/subCircuit';
 import { recomputeWireWaypoints } from '../utils/wireRouter';
+
+export interface AgentChatEntry {
+  id: string;
+  role: 'user' | 'assistant' | 'error';
+  createdAt: string;
+  command: AgentSlashCommand | null;
+  text: string;
+  plan?: CompiledAgentPlan;
+  proposalState?: 'pending' | 'applied' | 'rejected';
+}
 
 export interface CircuitState {
   activeCircuitId: string | null;
@@ -31,11 +51,17 @@ export interface CircuitState {
   leftDrawerOpen: boolean;
   leftDrawerTab: 'components' | 'presets' | 'vault';
   rightDockOpen: boolean;
-  rightDockTab: 'converter' | 'agent';
+  rightDockTab: RightDockTab;
   bottomAnalyzerOpen: boolean;
+  workspaceMode: WorkspaceMode;
+  workspaceBlueprint: WorkspaceBlueprint;
+  pinnedBlueprint: WorkspaceBlueprint | null;
+  commandPaletteOpen: boolean;
   agentMenuOpen: boolean;
   exportModalOpen: boolean;
   shortcutsModalOpen: boolean;
+  agentMessages: AgentChatEntry[];
+  agentPromptInput: string;
   cursorGridPos: { x: number; y: number };
   nextInstanceIndex: number;
   simEpoch: number;
@@ -48,11 +74,21 @@ export interface CircuitState {
   setLeftDrawerOpen: (open: boolean) => void;
   setLeftDrawerTab: (tab: 'components' | 'presets' | 'vault') => void;
   setRightDockOpen: (open: boolean) => void;
-  setRightDockTab: (tab: 'converter' | 'agent') => void;
+  setRightDockTab: (tab: RightDockTab) => void;
   setBottomAnalyzerOpen: (open: boolean) => void;
+  setWorkspaceMode: (mode: WorkspaceMode) => void;
+  setWorkspaceBlueprint: (blueprint: WorkspaceBlueprint) => void;
+  togglePinBlueprint: () => void;
+  setCommandPaletteOpen: (open: boolean) => void;
   setAgentMenuOpen: (open: boolean) => void;
   setExportModalOpen: (open: boolean) => void;
   setShortcutsModalOpen: (open: boolean) => void;
+  appendAgentMessage: (entry: AgentChatEntry) => void;
+  updateAgentProposalState: (
+    entryId: string,
+    proposalState: 'pending' | 'applied' | 'rejected',
+  ) => void;
+  setAgentPromptInput: (input: string) => void;
   setSimulationStatus: (status: SimulationStatus) => void;
   setClockHz: (hz: number) => void;
   setRequirePower: (requirePower: boolean) => void;
@@ -150,6 +186,8 @@ function clearSimulationFromGraph(
   };
 }
 
+const initialBlueprintPref = loadPreferredBlueprint();
+
 export const useCircuitStore = create<CircuitState>()(
   temporal(
     (set, get) => ({
@@ -168,14 +206,22 @@ export const useCircuitStore = create<CircuitState>()(
       simulationStatus: 'idle',
       clockHz: 2,
       requirePower: false,
-      leftDrawerOpen: true,
+      leftDrawerOpen: initialBlueprintPref.blueprint === 'A',
       leftDrawerTab: 'components',
       rightDockOpen: true,
-      rightDockTab: 'converter',
+      rightDockTab: initialBlueprintPref.blueprint === 'B' ? 'analyzer' : 'converter',
       bottomAnalyzerOpen: true,
+      workspaceMode: 'lab',
+      workspaceBlueprint: initialBlueprintPref.blueprint,
+      pinnedBlueprint: initialBlueprintPref.pinned
+        ? initialBlueprintPref.blueprint
+        : null,
+      commandPaletteOpen: false,
       agentMenuOpen: false,
       exportModalOpen: false,
       shortcutsModalOpen: false,
+      agentMessages: [],
+      agentPromptInput: '',
       cursorGridPos: { x: 0, y: 0 },
       nextInstanceIndex: 1,
       simEpoch: 1,
@@ -202,6 +248,36 @@ export const useCircuitStore = create<CircuitState>()(
           agentMenuOpen: rightDockTab === 'agent',
         }),
       setBottomAnalyzerOpen: (bottomAnalyzerOpen) => set({ bottomAnalyzerOpen }),
+      setWorkspaceMode: (workspaceMode) => set({ workspaceMode }),
+      setWorkspaceBlueprint: (workspaceBlueprint) =>
+        set((state) => {
+          if (workspaceBlueprint === state.workspaceBlueprint) {
+            return {};
+          }
+          if (workspaceBlueprint === 'B') {
+            return {
+              workspaceBlueprint: 'B',
+              leftDrawerOpen: false,
+              rightDockOpen: true,
+            };
+          }
+          return {
+            workspaceBlueprint: 'A',
+            leftDrawerOpen: true,
+            rightDockTab:
+              state.rightDockTab === 'analyzer' ? 'converter' : state.rightDockTab,
+          };
+        }),
+      togglePinBlueprint: () =>
+        set((state) => {
+          if (state.pinnedBlueprint === state.workspaceBlueprint) {
+            clearPreferredBlueprint();
+            return { pinnedBlueprint: null };
+          }
+          savePreferredBlueprint(state.workspaceBlueprint);
+          return { pinnedBlueprint: state.workspaceBlueprint };
+        }),
+      setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
       setAgentMenuOpen: (agentMenuOpen) =>
         set((state) => ({
           agentMenuOpen,
@@ -213,6 +289,15 @@ export const useCircuitStore = create<CircuitState>()(
         set({ exportModalOpen }),
       setShortcutsModalOpen: (shortcutsModalOpen) =>
         set({ shortcutsModalOpen }),
+      appendAgentMessage: (entry) =>
+        set((state) => ({ agentMessages: [...state.agentMessages, entry] })),
+      updateAgentProposalState: (entryId, proposalState) =>
+        set((state) => ({
+          agentMessages: state.agentMessages.map((m) =>
+            m.id === entryId ? { ...m, proposalState } : m,
+          ),
+        })),
+      setAgentPromptInput: (agentPromptInput) => set({ agentPromptInput }),
 
       setSimulationStatus: (simulationStatus) => {
         if (simulationStatus === 'idle') {

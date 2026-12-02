@@ -6,6 +6,7 @@ import {
   type DragEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { Search } from 'lucide-react';
 import {
   getComponentSpec,
   getNodeDimensions,
@@ -101,10 +102,13 @@ export function Canvas() {
   const simulationStatus = useCircuitStore((s) => s.simulationStatus);
   const clockHz = useCircuitStore((s) => s.clockHz);
   const requirePower = useCircuitStore((s) => s.requirePower);
+  const workspaceBlueprint = useCircuitStore((s) => s.workspaceBlueprint);
+  const workspaceMode = useCircuitStore((s) => s.workspaceMode);
 
   const setViewport = useCircuitStore((s) => s.setViewport);
   const resetViewport = useCircuitStore((s) => s.resetViewport);
   const setCursorGridPos = useCircuitStore((s) => s.setCursorGridPos);
+  const setCommandPaletteOpen = useCircuitStore((s) => s.setCommandPaletteOpen);
   const addNode = useCircuitStore((s) => s.addNode);
   const moveNodes = useCircuitStore((s) => s.moveNodes);
   const rotateSelectedNodes = useCircuitStore((s) => s.rotateSelectedNodes);
@@ -949,6 +953,22 @@ export function Canvas() {
         </div>
       )}
 
+      {/* Blueprint B Centered Floating Command/Component Search Trigger */}
+      {workspaceBlueprint === 'B' && !wireDraft && (
+        <button
+          type="button"
+          onClick={() => setCommandPaletteOpen(true)}
+          aria-label="Open Command and Component Search (Ctrl+K)"
+          className="absolute top-3 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-2.5 px-3 py-1.5 bg-surface-container border border-outline-strong hover:border-primary rounded-sm font-mono text-[11px] text-on-surface-variant hover:text-on-surface transition-colors"
+        >
+          <Search className="w-3.5 h-3.5 text-accent shrink-0" />
+          <span>&gt; Search components, commands...</span>
+          <span className="px-1.5 py-0.5 bg-surface border border-outline rounded-sm text-[10px] text-accent">
+            Ctrl+K
+          </span>
+        </button>
+      )}
+
       {/* Active Wire Mode Banner */}
       {wireDraft && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 border border-primary bg-surface-container px-3 py-1 rounded-sm font-mono text-mono-sm text-accent pointer-events-none">
@@ -962,6 +982,11 @@ export function Canvas() {
         <span>Y: {cursorGridPos.y}</span>
         <span>ZOOM: {Math.round(viewport.zoom * 100)}%</span>
         <span className="text-accent">GRID: 20px</span>
+        {workspaceMode === 'research' && (
+          <span className="border-l border-outline pl-2.5 text-accent font-semibold">
+            RESEARCH
+          </span>
+        )}
         <button
           type="button"
           onClick={resetViewport}

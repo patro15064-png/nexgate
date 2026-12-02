@@ -301,8 +301,8 @@ export function Sidebar() {
         <button
           type="button"
           onClick={handleToggleAgentRail}
-          title="AI Circuit Agent (Ctrl+K)"
-          aria-label="AI Circuit Agent (Ctrl+K)"
+          title="AI Circuit Agent (Ctrl+Shift+K)"
+          aria-label="AI Circuit Agent (Ctrl+Shift+K)"
           aria-pressed={agentRailActive}
           className={`relative w-8 h-8 flex items-center justify-center border rounded-sm transition-colors ${
             agentRailActive

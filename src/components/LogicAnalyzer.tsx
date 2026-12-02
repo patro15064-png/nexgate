@@ -88,11 +88,17 @@ function readNodeSignalValue(node: CircuitNode | undefined, pinId: string): Logi
   return 'Z';
 }
 
-export function LogicAnalyzer() {
+interface LogicAnalyzerProps {
+  embedded?: boolean;
+}
+
+export function LogicAnalyzer({ embedded = false }: LogicAnalyzerProps) {
   const nodes = useCircuitStore((s) => s.nodes);
   const simulationStatus = useCircuitStore((s) => s.simulationStatus);
   const bottomAnalyzerOpen = useCircuitStore((s) => s.bottomAnalyzerOpen);
   const setBottomAnalyzerOpen = useCircuitStore((s) => s.setBottomAnalyzerOpen);
+  const workspaceMode = useCircuitStore((s) => s.workspaceMode);
+  const bodyOpen = embedded || bottomAnalyzerOpen;
 
   const [paused, setPaused] = useState(false);
   const [windowMs, setWindowMs] = useState(4000); // visible time window in ms
@@ -378,26 +384,34 @@ export function LogicAnalyzer() {
     <section
       aria-label="8-Channel Logic Analyzer"
       className={`${
-        bottomAnalyzerOpen ? 'h-[156px]' : 'h-7'
-      } border-t border-outline bg-surface-container flex flex-col shrink-0`}
+        embedded
+          ? 'flex-1 min-h-0 bg-surface-container flex flex-col'
+          : `${bottomAnalyzerOpen ? 'h-[156px]' : 'h-7'} border-t border-outline bg-surface-container flex flex-col shrink-0`
+      }`}
     >
       {/* Compact Horizontal Oscilloscope Header */}
       <div className="h-7 px-2.5 border-b border-outline bg-surface flex items-center justify-between gap-2 shrink-0 overflow-x-auto">
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setBottomAnalyzerOpen(!bottomAnalyzerOpen)}
-            title={bottomAnalyzerOpen ? 'Collapse Logic Analyzer' : 'Expand Logic Analyzer'}
-            aria-expanded={bottomAnalyzerOpen}
-            className="inline-flex items-center gap-1 font-mono text-[10px] text-accent uppercase tracking-wider hover:text-on-surface transition-colors"
-          >
-            {bottomAnalyzerOpen ? (
-              <ChevronDown className="w-3.5 h-3.5" />
-            ) : (
-              <ChevronUp className="w-3.5 h-3.5" />
-            )}
-            <span>8-CH LOGIC ANALYZER</span>
-          </button>
+          {embedded ? (
+            <span className="font-mono text-[10px] text-accent uppercase tracking-wider">
+              8-CH LOGIC ANALYZER
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setBottomAnalyzerOpen(!bottomAnalyzerOpen)}
+              title={bottomAnalyzerOpen ? 'Collapse Logic Analyzer' : 'Expand Logic Analyzer'}
+              aria-expanded={bottomAnalyzerOpen}
+              className="inline-flex items-center gap-1 font-mono text-[10px] text-accent uppercase tracking-wider hover:text-on-surface transition-colors"
+            >
+              {bottomAnalyzerOpen ? (
+                <ChevronDown className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronUp className="w-3.5 h-3.5" />
+              )}
+              <span>8-CH LOGIC ANALYZER</span>
+            </button>
+          )}
 
           <span className="font-mono text-[10px] text-on-surface-variant tabular-nums">
             {availableSignals.length === 0
@@ -405,7 +419,13 @@ export function LogicAnalyzer() {
               : `${availableSignals.length} SIG • 60FPS`}
           </span>
 
-          {hoverInfo && bottomAnalyzerOpen && (
+          {workspaceMode === 'research' && (
+            <span className="px-1.5 py-0.5 bg-surface-elevated border border-primary/50 rounded-sm font-mono text-[9px] text-accent">
+              Δt READY
+            </span>
+          )}
+
+          {hoverInfo && bodyOpen && (
             <span className="px-1.5 py-0.5 bg-surface-container border border-outline-strong rounded-sm font-mono text-[10px] text-accent tabular-nums">
               T={hoverInfo.timeMs}ms
             </span>
@@ -413,7 +433,7 @@ export function LogicAnalyzer() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {paused && maxHistorySpan > 0 && bottomAnalyzerOpen && (
+          {paused && maxHistorySpan > 0 && bodyOpen && (
             <div className="flex items-center gap-1.5 font-mono text-[10px] text-on-surface-variant tabular-nums">
               <label htmlFor="la-scroll">SCROLL -{Math.round(scrollOffsetMs)}ms</label>
               <input
@@ -429,7 +449,7 @@ export function LogicAnalyzer() {
             </div>
           )}
 
-          {bottomAnalyzerOpen && (
+          {bodyOpen && (
             <div className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] text-on-surface-variant tabular-nums">
               <label htmlFor="la-timescale">WINDOW {(windowMs / 1000).toFixed(1)}s</label>
               <input
@@ -475,9 +495,13 @@ export function LogicAnalyzer() {
       </div>
 
       {/* Expanded Body: Compact CH1-CH8 Source Column + Wide Waveform Canvas */}
-      {bottomAnalyzerOpen && (
+      {bodyOpen && (
         <div className="flex-1 flex min-h-0 overflow-hidden">
-          <div className="w-44 border-r border-outline bg-surface-container flex flex-col divide-y divide-outline shrink-0">
+          <div
+            className={`${
+              embedded ? 'w-32' : 'w-44'
+            } border-r border-outline bg-surface-container flex flex-col divide-y divide-outline shrink-0`}
+          >
             {channelBindings.map((binding, idx) => (
               <div
                 key={idx}

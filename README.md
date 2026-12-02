@@ -45,6 +45,7 @@ University Digital Logic Design (DLD) labs deserve modern EDA ergonomics without
 | **8-Channel Logic Analyzer** | Full-width collapsible `156px` bottom oscilloscope capturing at `60fps` with `CH1–CH8` color probes, `0.5s–10.0s` time window, history scroll, and `T={ms}ms` crosshair. |
 | **Bidirectional Logic Converter** | Scans live circuits into Truth Tables + SOP/POS, renders interactive `2–4` variable Gray-code **K-Maps** (with Quine-McCluskey simplifier), and auto-wires Gate or NAND-Only circuits via **ELKjs**. |
 | **BYOK OpenCode AI Agent** | Embedded Right-Dock multi-turn chat (`Ctrl+K`) supporting OpenAI, Anthropic, Google Gemini & OpenRouter via your own key, Zod-checked tool calls, rate limiting, and **Apply / Reject** diff previews. |
+| **Dual-Mode & Live Layout Switcher** | Progressive **`[ LAB \| RESEARCH ]`** disclosure toggle (zero research clutter in `LAB`) plus live **`[ VIEW: A \| B ] ★`** workspace blueprint switcher (`localStorage`-pinned via Zod `BlueprintIdSchema`) and `Ctrl+K` fuzzy **`CommandPalette`**. |
 | **Sub-Circuits & Lab Export** | Marquee drag-select **Pack/Unpack** into hierarchical `SUB_CIRCUIT` blocks, **6** pre-wired DLD labs, Saved Vault (IndexedDB + `.nexgate.json`), Dark Studio / Clean Print PNG & SVG export, Markdown Truth Tables, `lz-string` share URLs, and an origin-checked `postMessage` bridge. |
 
 ---
@@ -118,7 +119,8 @@ NexGate enforces strict client-side security controls across parsing, imports, A
 | `Space + Drag` or `Middle Mouse` | Pan infinite `20px` grid canvas |
 | `Mouse Wheel` | Cursor-anchored zoom (`25%–300%`) |
 | `A–Z` / `Space` (bound) | Toggle bound Switch or hold Push Button |
-| `Ctrl + K` | Toggle **AI Agent** tab in Right Dock |
+| `Ctrl + K` | Open fuzzy **Command & Component Palette** (`CommandPalette`) |
+| `Ctrl + Shift + K` | Toggle **AI Agent** tab in Right Dock |
 | `?` | Open Keyboard Shortcuts reference modal |
 
 ---
@@ -134,15 +136,17 @@ nexgate/
 │   ├── robots.txt & sitemap.xml # Search indexing metadata
 │   └── nexgate-logo.png      # Custom NexGate brand wordmark
 ├── tests/
-│   └── securityAndRateLimiter.test.ts # Built-in node:test security & rate-limiter suite
+│   ├── securityAndRateLimiter.test.ts  # Built-in node:test security & rate-limiter suite
+│   ├── phase8ScalingAndEngine.test.ts  # FlatPinBuffer Uint8Array & MinHeapEventQueue tests
+│   └── phase9UiAndPalette.test.ts      # Zod blueprint prefs & fuzzy CommandPalette tests
 └── src/
     ├── agent/                # keyVault.ts · rateLimiter.ts · circuitTools.ts · providerClient.ts
-    ├── components/           # LandingPage · Workspace · Toolbar · Sidebar · Canvas · LogicAnalyzer · LogicConverter · AgentMenu · ExportModal · ShortcutsModal · ErrorBoundary
+    ├── components/           # LandingPage · Workspace · Toolbar · Sidebar · Canvas · CommandPalette · LogicAnalyzer · LogicConverter · AgentMenu · ExportModal · ShortcutsModal · ErrorBoundary
     ├── data/                 # components.ts · icCatalog.ts (26 74xx ICs) · presets.ts (6 DLD labs)
     ├── engine/               # simulator.ts · simWorker.ts · simWorkerCore.ts · simWorkerClient.ts · icEvaluator.ts · booleanParser.ts · synthesizer.ts
-    ├── store/                # useCircuitStore.ts (Zustand + Zundo + Worker Epoch Sync)
+    ├── store/                # useCircuitStore.ts (Zustand + Zundo + Worker Epoch Sync + Blueprint Switcher)
     ├── types/                # circuit.ts
-    └── utils/                # security.ts · viewportCulling.ts · wireRouter.ts · subCircuit.ts · vaultStorage.ts · appBridge.ts · export.ts
+    └── utils/                # security.ts · blueprintPrefs.ts · fuzzySearch.ts · viewportCulling.ts · wireRouter.ts · subCircuit.ts · vaultStorage.ts · appBridge.ts · export.ts
 ```
 
 ---
@@ -168,7 +172,7 @@ npm run deploy
 
 ---
 
-## Completed Delivery Roadmap (Phases 0–8)
+## Completed Delivery Roadmap (Phases 0–9)
 
 - [x] **Phase 0:** GitHub Repo, Vite + React + TS + Tailwind + Zustand + Zundo + Zod, Violet-Obsidian Landing Page & Workspace Shell
 - [x] **Phase 1:** Infinite Canvas, `20px` Snap, Cursor-Anchored Zoom, Rotate (`R`), Delete (`Del`), 90° Orthogonal Wiring & Net Highlighting
@@ -179,7 +183,8 @@ npm run deploy
 - [x] **Phase 6:** Hierarchical Sub-Circuits, 6 Lab Presets, Dark/Clean Print PNG & SVG Export, Markdown Truth Tables & `lz-string` App Bridge
 - [x] **Phase 7:** Full Security Audit, Client-Side Per-Key Rate Limiter, `?` Shortcuts Modal, CI Workflow, Cloudflare Workers Deployment & Launch
 - [x] **Phase 8:** Web Worker Scaling Engine (`Uint8Array` pin buffers + Min-Heap event queue + `50k` event DoS cap), Camera Viewport Culling & `<40%` Zoom LOD, Isolated Panel Error Boundaries, `15s` IndexedDB Crash Auto-Recovery & `npm run verify` Gate
-- [ ] **Phases 9–12:** `LAB | RESEARCH` Dual-Mode Toggle & `[ VIEW: A | B ] ★` Switcher, Nanosecond Timing & IEEE-1164 ERC, Programmable ROM/LUT + Fault Injection + Headless Testbench, and LaTeX `CircuiTikZ` / Verilog / `.vcd` + Air-Gapped PWA
+- [x] **Phase 9:** Progressive `[ LAB | RESEARCH ]` Disclosure Mode, Live `[ VIEW: A | B ] ★` Top-Bar Blueprint Switcher with Zod-Validated `localStorage` Persistence, and `Ctrl/Cmd+K` Fuzzy `CommandPalette.tsx`
+- [ ] **Phases 10–12:** Nanosecond Timing & IEEE-1164 ERC, Programmable ROM/LUT + Fault Injection + Headless Testbench, and LaTeX `CircuiTikZ` / Verilog / `.vcd` + Air-Gapped PWA
 
 ---
 

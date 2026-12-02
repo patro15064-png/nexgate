@@ -16,7 +16,6 @@ import {
   buildCircuitContextPrompt,
   extractAndValidateAgentPlan,
   inspectCircuitDiagnostics,
-  type CompiledAgentPlan,
 } from '../agent/circuitTools';
 import {
   clearStoredKey,
@@ -40,17 +39,7 @@ import {
   DEFAULT_BURST_CAPACITY,
 } from '../agent/rateLimiter';
 import { useCircuitStore } from '../store/useCircuitStore';
-import type { AgentSlashCommand, AiProviderId } from '../types/circuit';
-
-interface ConversationEntry {
-  id: string;
-  role: 'user' | 'assistant' | 'error';
-  createdAt: string;
-  command: AgentSlashCommand | null;
-  text: string;
-  plan?: CompiledAgentPlan;
-  proposalState?: 'pending' | 'applied' | 'rejected';
-}
+import type { AiProviderId } from '../types/circuit';
 
 export function AgentMenu() {
   const nodes = useCircuitStore((s) => s.nodes);
@@ -59,6 +48,12 @@ export function AgentMenu() {
   const simulationStatus = useCircuitStore((s) => s.simulationStatus);
   const nextInstanceIndex = useCircuitStore((s) => s.nextInstanceIndex);
   const applyAgentCircuitDiff = useCircuitStore((s) => s.applyAgentCircuitDiff);
+
+  const messages = useCircuitStore((s) => s.agentMessages);
+  const promptInput = useCircuitStore((s) => s.agentPromptInput);
+  const appendAgentMessage = useCircuitStore((s) => s.appendAgentMessage);
+  const updateAgentProposalState = useCircuitStore((s) => s.updateAgentProposalState);
+  const setPromptInput = useCircuitStore((s) => s.setAgentPromptInput);
 
   const [provider, setProvider] = useState<AiProviderId>(
     () => getFirstConnectedProvider() ?? 'openai',
@@ -80,10 +75,8 @@ export function AgentMenu() {
   const [persistLocalOptIn, setPersistLocalOptIn] = useState(false);
   const [keyError, setKeyError] = useState<string | null>(null);
 
-  // Agent Conversation & Execution State
-  const [promptInput, setPromptInput] = useState('');
+  // Agent Execution State (messages & promptInput persisted in store across layout switches)
   const [busy, setBusy] = useState(false);
-  const [messages, setMessages] = useState<ConversationEntry[]>([]);
   const abortRef = useRef<AbortController | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -183,16 +176,13 @@ export function AgentMenu() {
     const { command, promptBody } = parseSlashCommandInput(raw);
     const userEntryId = `msg_${Date.now().toString(36)}_u`;
 
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: userEntryId,
-        role: 'user',
-        createdAt: new Date().toLocaleTimeString(),
-        command,
-        text: raw,
-      },
-    ]);
+    appendAgentMessage({
+      id: userEntryId,
+      role: 'user',
+      createdAt: new Date().toLocaleTimeString(),
+      command,
+      text: raw,
+    });
     setPromptInput('');
     setBusy(true);
 
@@ -225,45 +215,36 @@ export function AgentMenu() {
       );
 
       if (!compiled.ok) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `msg_${Date.now().toString(36)}_e`,
-            role: 'error',
-            createdAt: new Date().toLocaleTimeString(),
-            command,
-            text: redactSecretFromText(compiled.error, apiKey),
-          },
-        ]);
+        appendAgentMessage({
+          id: `msg_${Date.now().toString(36)}_e`,
+          role: 'error',
+          createdAt: new Date().toLocaleTimeString(),
+          command,
+          text: redactSecretFromText(compiled.error, apiKey),
+        });
       } else {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `msg_${Date.now().toString(36)}_a`,
-            role: 'assistant',
-            createdAt: new Date().toLocaleTimeString(),
-            command,
-            text: compiled.plan.explanation,
-            plan: compiled.plan,
-            proposalState: compiled.plan.hasMutations ? 'pending' : undefined,
-          },
-        ]);
+        appendAgentMessage({
+          id: `msg_${Date.now().toString(36)}_a`,
+          role: 'assistant',
+          createdAt: new Date().toLocaleTimeString(),
+          command,
+          text: compiled.plan.explanation,
+          plan: compiled.plan,
+          proposalState: compiled.plan.hasMutations ? 'pending' : undefined,
+        });
       }
     } catch (err) {
       const safeMsg = redactSecretFromText(
         err instanceof Error ? err.message : 'Agent request failed.',
         apiKey,
       );
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `msg_${Date.now().toString(36)}_err`,
-          role: 'error',
-          createdAt: new Date().toLocaleTimeString(),
-          command,
-          text: safeMsg,
-        },
-      ]);
+      appendAgentMessage({
+        id: `msg_${Date.now().toString(36)}_err`,
+        role: 'error',
+        createdAt: new Date().toLocaleTimeString(),
+        command,
+        text: safeMsg,
+      });
     } finally {
       abortRef.current = null;
       setBusy(false);
@@ -275,15 +256,11 @@ export function AgentMenu() {
     if (!entry?.plan || entry.proposalState !== 'pending') return;
 
     applyAgentCircuitDiff(entry.plan.nextNodes, entry.plan.nextWires);
-    setMessages((prev) =>
-      prev.map((m) => (m.id === entryId ? { ...m, proposalState: 'applied' } : m)),
-    );
+    updateAgentProposalState(entryId, 'applied');
   };
 
   const handleRejectPlan = (entryId: string) => {
-    setMessages((prev) =>
-      prev.map((m) => (m.id === entryId ? { ...m, proposalState: 'rejected' } : m)),
-    );
+    updateAgentProposalState(entryId, 'rejected');
   };
 
   const gateActive = !isKeyConnected || showKeySetup;

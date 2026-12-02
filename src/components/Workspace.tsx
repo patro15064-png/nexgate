@@ -16,6 +16,7 @@ import { LogicAnalyzer } from './LogicAnalyzer';
 import { Instruments } from './Instruments';
 import { ExportModal } from './ExportModal';
 import { ShortcutsModal } from './ShortcutsModal';
+import { CommandPalette } from './CommandPalette';
 import { ErrorBoundary } from './ErrorBoundary';
 
 interface WorkspaceProps {
@@ -26,9 +27,11 @@ export function Workspace({ onBackToLanding }: WorkspaceProps) {
   const rightDockOpen = useCircuitStore((s) => s.rightDockOpen);
   const exportModalOpen = useCircuitStore((s) => s.exportModalOpen);
   const shortcutsModalOpen = useCircuitStore((s) => s.shortcutsModalOpen);
+  const workspaceBlueprint = useCircuitStore((s) => s.workspaceBlueprint);
   const setRightDockTab = useCircuitStore((s) => s.setRightDockTab);
   const setRightDockOpen = useCircuitStore((s) => s.setRightDockOpen);
   const setShortcutsModalOpen = useCircuitStore((s) => s.setShortcutsModalOpen);
+  const setCommandPaletteOpen = useCircuitStore((s) => s.setCommandPaletteOpen);
   const loadCircuit = useCircuitStore((s) => s.loadCircuit);
 
   const [recoveryCandidate, setRecoveryCandidate] = useState<SavedCircuit | null>(null);
@@ -69,10 +72,14 @@ export function Workspace({ onBackToLanding }: WorkspaceProps) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         const st = useCircuitStore.getState();
-        if (st.rightDockOpen && st.rightDockTab === 'agent') {
-          setRightDockOpen(false);
+        if (e.shiftKey) {
+          if (st.rightDockOpen && st.rightDockTab === 'agent') {
+            setRightDockOpen(false);
+          } else {
+            setRightDockTab('agent');
+          }
         } else {
-          setRightDockTab('agent');
+          setCommandPaletteOpen(!st.commandPaletteOpen);
         }
         return;
       }
@@ -91,7 +98,7 @@ export function Workspace({ onBackToLanding }: WorkspaceProps) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setRightDockTab, setRightDockOpen, setShortcutsModalOpen]);
+  }, [setRightDockTab, setRightDockOpen, setShortcutsModalOpen, setCommandPaletteOpen]);
 
   // Origin-checked & Zod-validated postMessage bridge
   useEffect(() => {
@@ -179,15 +186,18 @@ export function Workspace({ onBackToLanding }: WorkspaceProps) {
           <ErrorBoundary panelName="SCHEMATIC CANVAS" className="flex-1 min-h-0">
             <Canvas />
           </ErrorBoundary>
-          <ErrorBoundary panelName="8-CH LOGIC ANALYZER" className="h-[156px] shrink-0">
-            <LogicAnalyzer />
-          </ErrorBoundary>
+          {workspaceBlueprint === 'A' && (
+            <ErrorBoundary panelName="8-CH LOGIC ANALYZER" className="h-[156px] shrink-0">
+              <LogicAnalyzer />
+            </ErrorBoundary>
+          )}
         </div>
         {rightDockOpen && (
-          <ErrorBoundary panelName="RIGHT WORKBENCH DOCK" className="w-80 shrink-0">
+          <ErrorBoundary panelName="RIGHT WORKBENCH DOCK" className="shrink-0">
             <Instruments />
           </ErrorBoundary>
         )}
+        <CommandPalette />
         {exportModalOpen && <ExportModal />}
         {shortcutsModalOpen && <ShortcutsModal />}
       </div>

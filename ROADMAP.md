@@ -60,10 +60,10 @@ Each phase is implemented, verified (`npx tsc --noEmit`, `npm run build`, live b
 - [x] Isolated panel React `ErrorBoundary.tsx` (`Canvas`, `LogicAnalyzer`, `Instruments`) + 15-second IndexedDB crash auto-recovery snapshot (`vaultStorage.ts` + `Workspace.tsx`)
 - [x] `npm run verify` gate (`tsc --noEmit && node --test ... && vite build`) + Phase 8 unit tests (`tests/phase8ScalingAndEngine.test.ts`)
 
-## Phase 9 — `LAB | RESEARCH` UI, Blueprint Switcher & Palette (`PENDING`)
-- [ ] `[ LAB | RESEARCH ]` segmented progressive-disclosure toggle (zero research clutter in `LAB` mode)
-- [ ] Live `[ VIEW: A | B ] ★` top-bar workspace blueprint switcher + Zod-validated `nexgate_preferred_blueprint` persistence
-- [ ] `Ctrl/Cmd+K` fuzzy `CommandPalette.tsx`
+## Phase 9 — `LAB | RESEARCH` UI, Blueprint Switcher & Palette (`COMPLETE`)
+- [x] `[ LAB | RESEARCH ]` segmented progressive-disclosure toggle (zero research clutter in `LAB` mode)
+- [x] Live `[ VIEW: A | B ] ★` top-bar workspace blueprint switcher + Zod-validated `nexgate_preferred_blueprint` persistence
+- [x] `Ctrl/Cmd+K` fuzzy `CommandPalette.tsx` (components, 74xx ICs, mode/blueprint switches, simulation & AI slash commands) + `tests/phase9UiAndPalette.test.ts`
 
 ## Phase 10 — Nanosecond Timing & IEEE-1164 ERC (`PENDING`)
 - [ ] Authentic 74xx datasheet `$t_{pd}$` rise/fall delays (`timingSpecs.ts`) & delta-time event queue

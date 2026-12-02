@@ -93,10 +93,16 @@ export interface AgentProposal {
   applied: boolean;
 }
 
-export interface ViewportState {
+export type ViewportState = {
   panX: number;
   panY: number;
   zoom: number;
-}
+};
 
 export type SimulationStatus = 'idle' | 'running' | 'paused' | 'oscillation';
+
+export type WorkspaceMode = 'lab' | 'research';
+
+export type WorkspaceBlueprint = 'A' | 'B';
+
+export type RightDockTab = 'converter' | 'agent' | 'analyzer';
