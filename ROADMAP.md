@@ -65,9 +65,9 @@ Each phase is implemented, verified (`npx tsc --noEmit`, `npm run build`, live b
 - [x] Live `[ VIEW: A | B ] ★` top-bar workspace blueprint switcher + Zod-validated `nexgate_preferred_blueprint` persistence
 - [x] `Ctrl/Cmd+K` fuzzy `CommandPalette.tsx` (components, 74xx ICs, mode/blueprint switches, simulation & AI slash commands) + `tests/phase9UiAndPalette.test.ts`
 
-## Phase 10 — Nanosecond Timing & IEEE-1164 ERC (`PENDING`)
-- [ ] Authentic 74xx datasheet `$t_{pd}$` rise/fall delays (`timingSpecs.ts`) & delta-time event queue
-- [ ] Flip-flop `$t_{su}/t_h$` setup/hold violation checker (`timingCheck.ts`), 4-state bus contention `netResolver.ts` ERC, and `Δt` oscilloscope cursors
+## Phase 10 — Nanosecond Timing & IEEE-1164 ERC (`COMPLETE`)
+- [x] Authentic 74xx datasheet `$t_{pd}$` rise/fall delays (`timingSpecs.ts`) & delta-time event queue (`simulator.ts`)
+- [x] Flip-flop `$t_{su}/t_h$` setup/hold violation checker (`timingCheck.ts`), 4-state bus contention `netResolver.ts` ERC (`1+0 -> X`), static-0/static-1 glitch detection, and `Δt` oscilloscope cursors (`tests/phase10TimingAndErc.test.ts`)
 
 ## Phase 11 — ROM/LUT, Stuck-At Faults & Headless Testbench (`PENDING`)
 - [ ] Configurable programmable ROM/LUT hex editor (`MemoryEditor.tsx`) capped at `64 KB`

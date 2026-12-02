@@ -98,6 +98,7 @@ export function LogicAnalyzer({ embedded = false }: LogicAnalyzerProps) {
   const bottomAnalyzerOpen = useCircuitStore((s) => s.bottomAnalyzerOpen);
   const setBottomAnalyzerOpen = useCircuitStore((s) => s.setBottomAnalyzerOpen);
   const workspaceMode = useCircuitStore((s) => s.workspaceMode);
+  const criticalPathNs = useCircuitStore((s) => s.criticalPathNs);
   const bodyOpen = embedded || bottomAnalyzerOpen;
 
   const [paused, setPaused] = useState(false);
@@ -106,6 +107,9 @@ export function LogicAnalyzer({ embedded = false }: LogicAnalyzerProps) {
   const [channelBindings, setChannelBindings] = useState<Array<string | null>>(
     () => Array(8).fill(null),
   );
+  const [cursorA, setCursorA] = useState<number | null>(null);
+  const [cursorB, setCursorB] = useState<number | null>(null);
+  const [nextCursorSlot, setNextCursorSlot] = useState<'A' | 'B'>('A');
   const [hoverInfo, setHoverInfo] = useState<{
     x: number;
     timeMs: number;
@@ -121,6 +125,9 @@ export function LogicAnalyzer({ embedded = false }: LogicAnalyzerProps) {
   const bindingsRef = useRef(channelBindings);
   const hoverXRef = useRef<number | null>(null);
   const simStatusRef = useRef(simulationStatus);
+  const workspaceModeRef = useRef(workspaceMode);
+  const cursorARef = useRef<number | null>(cursorA);
+  const cursorBRef = useRef<number | null>(cursorB);
 
   useEffect(() => {
     pausedRef.current = paused;
@@ -141,6 +148,22 @@ export function LogicAnalyzer({ embedded = false }: LogicAnalyzerProps) {
   useEffect(() => {
     simStatusRef.current = simulationStatus;
   }, [simulationStatus]);
+
+  useEffect(() => {
+    workspaceModeRef.current = workspaceMode;
+    if (workspaceMode === 'lab') {
+      setCursorA(null);
+      setCursorB(null);
+    }
+  }, [workspaceMode]);
+
+  useEffect(() => {
+    cursorARef.current = cursorA;
+  }, [cursorA]);
+
+  useEffect(() => {
+    cursorBRef.current = cursorB;
+  }, [cursorB]);
 
   const availableSignals = useMemo(() => discoverSignals(nodes), [nodes]);
 
@@ -307,6 +330,42 @@ export function LogicAnalyzer({ embedded = false }: LogicAnalyzerProps) {
         ctx.setLineDash([]);
       }
 
+      // RESEARCH Mode Δt Oscilloscope Cursors (T1 Violet & T2 Amber + span)
+      if (workspaceModeRef.current === 'research') {
+        const cA = cursorARef.current;
+        const cB = cursorBRef.current;
+        const xA = cA !== null ? ((cA - leftTime) / win) * width : null;
+        const xB = cB !== null ? ((cB - leftTime) / win) * width : null;
+
+        if (xA !== null && xB !== null) {
+          const minX = Math.max(0, Math.min(xA, xB));
+          const maxX = Math.min(width, Math.max(xA, xB));
+          if (maxX > minX) {
+            ctx.fillStyle = 'rgba(167, 139, 250, 0.1)';
+            ctx.fillRect(minX, 0, maxX - minX, height);
+          }
+        }
+
+        const drawCursorLine = (cx: number | null, color: string, label: string) => {
+          if (cx === null || cx < 0 || cx > width) return;
+          const x = Math.round(cx) + 0.5;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.25;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, height);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = color;
+          ctx.font = '600 9px "JetBrains Mono", monospace';
+          ctx.fillText(label, Math.min(width - 18, x + 3), 10);
+        };
+
+        drawCursorLine(xA, '#A78BFA', 'T1');
+        drawCursorLine(xB, '#FBBF24', 'T2');
+      }
+
       // Hover cursor crosshair
       if (hoverXRef.current !== null) {
         const hx = Math.round(hoverXRef.current) + 0.5;
@@ -368,10 +427,44 @@ export function LogicAnalyzer({ embedded = false }: LogicAnalyzerProps) {
     setHoverInfo(null);
   };
 
+  const handleCanvasClick = (e: ReactMouseEvent<HTMLCanvasElement>) => {
+    if (workspaceMode !== 'research') return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+    const buf = samplesRef.current;
+    const win = windowMs;
+    const latestNow =
+      !paused && simulationStatus === 'running'
+        ? performance.now() - startPerfRef.current
+        : buf.length > 0
+          ? buf[buf.length - 1].t
+          : performance.now() - startPerfRef.current;
+    const rightTime = Math.max(win, latestNow - scrollOffsetMs);
+    const leftTime = rightTime - win;
+    const clickedTime = Math.round(leftTime + (x / Math.max(1, rect.width)) * win);
+
+    if (e.shiftKey) {
+      setCursorB(clickedTime);
+      setNextCursorSlot('A');
+      return;
+    }
+
+    if (nextCursorSlot === 'A' || cursorA === null) {
+      setCursorA(clickedTime);
+      setNextCursorSlot('B');
+    } else {
+      setCursorB(clickedTime);
+      setNextCursorSlot('A');
+    }
+  };
+
   const handleClear = () => {
     samplesRef.current = [];
     startPerfRef.current = performance.now();
     setScrollOffsetMs(0);
+    setCursorA(null);
+    setCursorB(null);
+    setNextCursorSlot('A');
   };
 
   const maxHistorySpan = useMemo(() => {
@@ -420,9 +513,31 @@ export function LogicAnalyzer({ embedded = false }: LogicAnalyzerProps) {
           </span>
 
           {workspaceMode === 'research' && (
-            <span className="px-1.5 py-0.5 bg-surface-elevated border border-primary/50 rounded-sm font-mono text-[9px] text-accent">
-              Δt READY
-            </span>
+            <div className="inline-flex items-center gap-1.5">
+              <span className="px-1.5 py-0.5 bg-surface-elevated border border-primary/50 rounded-sm font-mono text-[9px] text-accent tabular-nums">
+                {cursorA !== null && cursorB !== null
+                  ? `T1=${cursorA}ms T2=${cursorB}ms Δt=${Math.abs(cursorB - cursorA)}ms`
+                  : cursorA !== null
+                    ? `T1=${cursorA}ms · CLICK T2`
+                    : criticalPathNs > 0
+                      ? `Δt READY · t_pd=${criticalPathNs}ns`
+                      : 'Δt READY'}
+              </span>
+              {(cursorA !== null || cursorB !== null) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCursorA(null);
+                    setCursorB(null);
+                    setNextCursorSlot('A');
+                  }}
+                  title="Clear T1/T2 oscilloscope cursors"
+                  className="px-1 py-0.5 bg-surface border border-outline rounded-sm font-mono text-[9px] text-on-surface-variant hover:text-on-surface"
+                >
+                  CLR Δt
+                </button>
+              )}
+            </div>
           )}
 
           {hoverInfo && bodyOpen && (
@@ -545,6 +660,7 @@ export function LogicAnalyzer({ embedded = false }: LogicAnalyzerProps) {
           <div className="relative flex-1 min-w-0 bg-canvas">
             <canvas
               ref={canvasRef}
+              onClick={handleCanvasClick}
               onMouseMove={handleCanvasMouseMove}
               onMouseLeave={handleCanvasMouseLeave}
               className="w-full h-full block cursor-crosshair"

@@ -1,5 +1,5 @@
-import type { CircuitNode, LogicValue } from '../types/circuit';
-import { getComponentSpec } from '../data/components';
+import type { CircuitNode, LogicValue } from '../types/circuit.ts';
+import { getComponentSpec } from '../data/components.ts';
 
 const BCD_7SEG_PATTERNS: ReadonlyArray<readonly [number, number, number, number, number, number, number]> = [
   [1, 1, 1, 1, 1, 1, 0], // 0

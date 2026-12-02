@@ -46,6 +46,7 @@ University Digital Logic Design (DLD) labs deserve modern EDA ergonomics without
 | **Bidirectional Logic Converter** | Scans live circuits into Truth Tables + SOP/POS, renders interactive `2–4` variable Gray-code **K-Maps** (with Quine-McCluskey simplifier), and auto-wires Gate or NAND-Only circuits via **ELKjs**. |
 | **BYOK OpenCode AI Agent** | Embedded Right-Dock multi-turn chat (`Ctrl+K`) supporting OpenAI, Anthropic, Google Gemini & OpenRouter via your own key, Zod-checked tool calls, rate limiting, and **Apply / Reject** diff previews. |
 | **Dual-Mode & Live Layout Switcher** | Progressive **`[ LAB \| RESEARCH ]`** disclosure toggle (zero research clutter in `LAB`) plus live **`[ VIEW: A \| B ] ★`** workspace blueprint switcher (`localStorage`-pinned via Zod `BlueprintIdSchema`) and `Ctrl+K` fuzzy **`CommandPalette`**. |
+| **Nanosecond Timing & IEEE-1164 ERC** | Authentic SN74LSxx datasheet `$t_{PLH}/t_{PHL}$` delta-time event simulation (`TIMING: REAL (ns)`), static-0/static-1 glitch detection, flip-flop `$t_{su}/t_h$` race alerts (`SETUP RACE`), Always-Active `1+0 -> X` bus contention ERC, and `T1/T2` `Δt` oscilloscope cursors. |
 | **Sub-Circuits & Lab Export** | Marquee drag-select **Pack/Unpack** into hierarchical `SUB_CIRCUIT` blocks, **6** pre-wired DLD labs, Saved Vault (IndexedDB + `.nexgate.json`), Dark Studio / Clean Print PNG & SVG export, Markdown Truth Tables, `lz-string` share URLs, and an origin-checked `postMessage` bridge. |
 
 ---
@@ -138,12 +139,13 @@ nexgate/
 ├── tests/
 │   ├── securityAndRateLimiter.test.ts  # Built-in node:test security & rate-limiter suite
 │   ├── phase8ScalingAndEngine.test.ts  # FlatPinBuffer Uint8Array & MinHeapEventQueue tests
-│   └── phase9UiAndPalette.test.ts      # Zod blueprint prefs & fuzzy CommandPalette tests
+│   ├── phase9UiAndPalette.test.ts      # Zod blueprint prefs & fuzzy CommandPalette tests
+│   └── phase10TimingAndErc.test.ts     # Nanosecond t_pd, setup/hold race, hazards & ERC tests
 └── src/
     ├── agent/                # keyVault.ts · rateLimiter.ts · circuitTools.ts · providerClient.ts
     ├── components/           # LandingPage · Workspace · Toolbar · Sidebar · Canvas · CommandPalette · LogicAnalyzer · LogicConverter · AgentMenu · ExportModal · ShortcutsModal · ErrorBoundary
-    ├── data/                 # components.ts · icCatalog.ts (26 74xx ICs) · presets.ts (6 DLD labs)
-    ├── engine/               # simulator.ts · simWorker.ts · simWorkerCore.ts · simWorkerClient.ts · icEvaluator.ts · booleanParser.ts · synthesizer.ts
+    ├── data/                 # components.ts · icCatalog.ts (26 74xx ICs) · timingSpecs.ts · presets.ts (6 DLD labs)
+    ├── engine/               # simulator.ts · simWorker.ts · simWorkerCore.ts · simWorkerClient.ts · netResolver.ts · timingCheck.ts · icEvaluator.ts · booleanParser.ts · synthesizer.ts
     ├── store/                # useCircuitStore.ts (Zustand + Zundo + Worker Epoch Sync + Blueprint Switcher)
     ├── types/                # circuit.ts
     └── utils/                # security.ts · blueprintPrefs.ts · fuzzySearch.ts · viewportCulling.ts · wireRouter.ts · subCircuit.ts · vaultStorage.ts · appBridge.ts · export.ts
@@ -172,7 +174,7 @@ npm run deploy
 
 ---
 
-## Completed Delivery Roadmap (Phases 0–9)
+## Completed Delivery Roadmap (Phases 0–10)
 
 - [x] **Phase 0:** GitHub Repo, Vite + React + TS + Tailwind + Zustand + Zundo + Zod, Violet-Obsidian Landing Page & Workspace Shell
 - [x] **Phase 1:** Infinite Canvas, `20px` Snap, Cursor-Anchored Zoom, Rotate (`R`), Delete (`Del`), 90° Orthogonal Wiring & Net Highlighting
@@ -184,7 +186,8 @@ npm run deploy
 - [x] **Phase 7:** Full Security Audit, Client-Side Per-Key Rate Limiter, `?` Shortcuts Modal, CI Workflow, Cloudflare Workers Deployment & Launch
 - [x] **Phase 8:** Web Worker Scaling Engine (`Uint8Array` pin buffers + Min-Heap event queue + `50k` event DoS cap), Camera Viewport Culling & `<40%` Zoom LOD, Isolated Panel Error Boundaries, `15s` IndexedDB Crash Auto-Recovery & `npm run verify` Gate
 - [x] **Phase 9:** Progressive `[ LAB | RESEARCH ]` Disclosure Mode, Live `[ VIEW: A | B ] ★` Top-Bar Blueprint Switcher with Zod-Validated `localStorage` Persistence, and `Ctrl/Cmd+K` Fuzzy `CommandPalette.tsx`
-- [ ] **Phases 10–12:** Nanosecond Timing & IEEE-1164 ERC, Programmable ROM/LUT + Fault Injection + Headless Testbench, and LaTeX `CircuiTikZ` / Verilog / `.vcd` + Air-Gapped PWA
+- [x] **Phase 10:** Authentic 74xx `$t_{pd}$` Datasheet Propagation Delays, Delta-Time Event Queue, Flip-Flop `$t_{su}/t_h$` Race Checker, Static-0/1 Glitch Detection, IEEE-1164 `1+0 -> X` Bus Contention ERC & `Δt` Oscilloscope Cursors
+- [ ] **Phases 11–12:** Programmable ROM/LUT + Stuck-At Fault Injection + Headless Testbench, and LaTeX `CircuiTikZ` / Verilog / `.vcd` + Air-Gapped PWA
 
 ---
 

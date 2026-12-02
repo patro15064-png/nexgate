@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { Search } from 'lucide-react';
+import { formatTimingSummary } from '../data/timingSpecs';
 import {
   getComponentSpec,
   getNodeDimensions,
@@ -104,6 +105,10 @@ export function Canvas() {
   const requirePower = useCircuitStore((s) => s.requirePower);
   const workspaceBlueprint = useCircuitStore((s) => s.workspaceBlueprint);
   const workspaceMode = useCircuitStore((s) => s.workspaceMode);
+  const timingMode = useCircuitStore((s) => s.timingMode);
+  const ercViolations = useCircuitStore((s) => s.ercViolations);
+  const timingViolations = useCircuitStore((s) => s.timingViolations);
+  const criticalPathNs = useCircuitStore((s) => s.criticalPathNs);
 
   const setViewport = useCircuitStore((s) => s.setViewport);
   const resetViewport = useCircuitStore((s) => s.resetViewport);
@@ -636,9 +641,36 @@ export function Canvas() {
     return node;
   }, [selectedNodeIds, nodes]);
 
-  const hoveredPinValue = hoveredPin
-    ? nodes.find((n) => n.id === hoveredPin.nodeId)?.state?.[hoveredPin.pin.id]
+  const hoveredPinNode = hoveredPin
+    ? nodes.find((n) => n.id === hoveredPin.nodeId)
     : undefined;
+  const hoveredPinValue = hoveredPin
+    ? hoveredPinNode?.state?.[hoveredPin.pin.id]
+    : undefined;
+
+  const contendedWireIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const v of ercViolations) {
+      for (const wId of v.wireIds) set.add(wId);
+    }
+    return set;
+  }, [ercViolations]);
+
+  const ercNodeIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const v of ercViolations) {
+      for (const nId of v.nodeIds) set.add(nId);
+    }
+    return set;
+  }, [ercViolations]);
+
+  const timingViolationByNodeId = useMemo(() => {
+    const map = new Map<string, (typeof timingViolations)[number]>();
+    for (const v of timingViolations) {
+      if (!map.has(v.nodeId)) map.set(v.nodeId, v);
+    }
+    return map;
+  }, [timingViolations]);
 
   const gridSpacing = GRID_SIZE * viewport.zoom;
   const halfGrid = gridSpacing / 2;
@@ -724,7 +756,10 @@ export function Canvas() {
             if (pts.length < 2) return null;
             const pointsAttr = pts.map((p) => `${p.x},${p.y}`).join(' ');
             const isHighlighted = highlightedNetWireIds.has(wire.id);
-            const strokeStyle = resolveWireStroke(wire.value, simActive, isHighlighted);
+            const isContended = contendedWireIds.has(wire.id);
+            const strokeStyle = isContended
+              ? { color: '#EF4444', width: isHighlighted ? 3 : 2.5, dash: '5 3' }
+              : resolveWireStroke(wire.value, simActive, isHighlighted);
 
             return (
               <g
@@ -804,6 +839,10 @@ export function Canvas() {
               lowDetail={lowDetail}
               activeWireStart={wireDraft}
               hoveredPinId={hoveredPin?.nodeId === node.id ? hoveredPin.pin.id : null}
+              timingViolation={
+                workspaceMode === 'research' ? timingViolationByNodeId.get(node.id) : undefined
+              }
+              hasErcContention={ercNodeIds.has(node.id)}
               onNodePointerDown={handleNodePointerDown}
               onPinClick={handlePinClick}
               onPinHover={setHoveredPin}
@@ -950,6 +989,21 @@ export function Canvas() {
             {simActive && hoveredPinValue !== undefined ? ` • VAL=${hoveredPinValue}` : ''} (
             {hoveredPin.worldX}, {hoveredPin.worldY})
           </span>
+          {workspaceMode === 'research' && hoveredPinNode && (
+            <span className="text-accent"> • {formatTimingSummary(hoveredPinNode.type)}</span>
+          )}
+          {hoveredPinNode && ercNodeIds.has(hoveredPinNode.id) && (
+            <span className="text-[#EF4444]"> • ERC CONTENTION (1+0→X)</span>
+          )}
+          {workspaceMode === 'research' &&
+            hoveredPinNode &&
+            timingViolationByNodeId.get(hoveredPinNode.id) && (
+              <span className="text-[#EF4444]">
+                {' '}
+                • {timingViolationByNodeId.get(hoveredPinNode.id)!.kind.toUpperCase()} MARGIN{' '}
+                {timingViolationByNodeId.get(hoveredPinNode.id)!.marginNs}ns
+              </span>
+            )}
         </div>
       )}
 
@@ -985,6 +1039,7 @@ export function Canvas() {
         {workspaceMode === 'research' && (
           <span className="border-l border-outline pl-2.5 text-accent font-semibold">
             RESEARCH
+            {timingMode === 'real' && criticalPathNs > 0 ? ` • CRITICAL ${criticalPathNs}ns` : ''}
           </span>
         )}
         <button

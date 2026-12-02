@@ -1,4 +1,4 @@
-import type { CircuitNode, CircuitWire } from '../types/circuit';
+import type { CircuitNode, CircuitWire, TimingMode } from '../types/circuit';
 import { runSimulationTick, type SimulationTickResult } from './simulator';
 import type { WorkerTickRequest, WorkerTickResponse } from './simWorker';
 
@@ -58,6 +58,7 @@ class SimulationWorkerClient {
     nodes: CircuitNode[],
     wires: CircuitWire[],
     requirePower: boolean,
+    timingMode: TimingMode = 'ideal',
   ): Promise<{ requestId: number; result: SimulationTickResult }> {
     const requestId = this.nextRequestId;
     this.nextRequestId += 1;
@@ -65,7 +66,7 @@ class SimulationWorkerClient {
 
     const worker = this.ensureWorker();
     if (!worker) {
-      const result = runSimulationTick(nodes, wires, { requirePower });
+      const result = runSimulationTick(nodes, wires, { requirePower, timingMode });
       return { requestId, result };
     }
 
@@ -77,12 +78,13 @@ class SimulationWorkerClient {
           nodes,
           wires,
           requirePower,
+          timingMode,
         };
         worker.postMessage(payload);
       });
       return { requestId, result };
     } catch {
-      const result = runSimulationTick(nodes, wires, { requirePower });
+      const result = runSimulationTick(nodes, wires, { requirePower, timingMode });
       return { requestId, result };
     }
   }

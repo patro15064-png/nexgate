@@ -106,3 +106,35 @@ export type WorkspaceMode = 'lab' | 'research';
 export type WorkspaceBlueprint = 'A' | 'B';
 
 export type RightDockTab = 'converter' | 'agent' | 'analyzer';
+
+export type TimingMode = 'ideal' | 'real';
+
+export interface ErcViolation {
+  id: string;
+  netIndex: number;
+  kind: 'bus_contention';
+  nodeIds: string[];
+  wireIds: string[];
+  message: string;
+}
+
+export interface TimingViolation {
+  id: string;
+  nodeId: string;
+  nodeLabel: string;
+  pinId: string;
+  clockPinId: string;
+  kind: 'setup' | 'hold';
+  requiredNs: number;
+  actualDeltaNs: number;
+  marginNs: number;
+  message: string;
+}
+
+export interface HazardEvent {
+  nodeId: string;
+  pinId: string;
+  kind: 'static-0' | 'static-1';
+  startNs: number;
+  endNs: number;
+}

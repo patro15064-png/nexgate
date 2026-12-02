@@ -1,9 +1,9 @@
-import type { CircuitNode } from '../types/circuit';
+import type { CircuitNode } from '../types/circuit.ts';
 import {
   PHASE3_CATALOG,
   type ComponentSpec,
   type PackageType,
-} from './icCatalog';
+} from './icCatalog.ts';
 
 export type { ComponentSpec, PackageType };
 

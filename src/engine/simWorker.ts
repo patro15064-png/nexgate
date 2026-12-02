@@ -1,4 +1,4 @@
-import type { CircuitNode, CircuitWire } from '../types/circuit';
+import type { CircuitNode, CircuitWire, TimingMode } from '../types/circuit';
 import { runSimulationTick, type SimulationTickResult } from './simulator';
 import {
   FlatPinBuffer,
@@ -11,6 +11,7 @@ export interface WorkerTickRequest {
   nodes: CircuitNode[];
   wires: CircuitWire[];
   requirePower: boolean;
+  timingMode: TimingMode;
 }
 
 export interface WorkerTickResponse {
@@ -27,13 +28,13 @@ export interface WorkerTickResponse {
  * and bounded min-heap delta queue (max 50,000 events/tick).
  */
 self.onmessage = (event: MessageEvent<WorkerTickRequest>) => {
-  const { requestId, nodes, wires, requirePower } = event.data;
+  const { requestId, nodes, wires, requirePower, timingMode } = event.data;
   const start = performance.now();
 
   const pinBuffer = new FlatPinBuffer(nodes);
   const eventQueue = new MinHeapEventQueue(MAX_WORKER_DELTA_EVENTS);
 
-  const result = runSimulationTick(nodes, wires, { requirePower });
+  const result = runSimulationTick(nodes, wires, { requirePower, timingMode });
   pinBuffer.syncFromNodeStates(result.nodeStates);
 
   for (const wire of wires) {

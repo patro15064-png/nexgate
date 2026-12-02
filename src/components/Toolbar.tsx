@@ -42,6 +42,10 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const workspaceMode = useCircuitStore((s) => s.workspaceMode);
   const workspaceBlueprint = useCircuitStore((s) => s.workspaceBlueprint);
   const pinnedBlueprint = useCircuitStore((s) => s.pinnedBlueprint);
+  const timingMode = useCircuitStore((s) => s.timingMode);
+  const ercViolations = useCircuitStore((s) => s.ercViolations);
+  const timingViolations = useCircuitStore((s) => s.timingViolations);
+  const hazardEvents = useCircuitStore((s) => s.hazardEvents);
 
   const setCircuitName = useCircuitStore((s) => s.setCircuitName);
   const setLeftDrawerOpen = useCircuitStore((s) => s.setLeftDrawerOpen);
@@ -51,6 +55,8 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const setWorkspaceMode = useCircuitStore((s) => s.setWorkspaceMode);
   const setWorkspaceBlueprint = useCircuitStore((s) => s.setWorkspaceBlueprint);
   const togglePinBlueprint = useCircuitStore((s) => s.togglePinBlueprint);
+  const setTimingMode = useCircuitStore((s) => s.setTimingMode);
+  const selectNode = useCircuitStore((s) => s.selectNode);
   const setSimulationStatus = useCircuitStore((s) => s.setSimulationStatus);
   const setClockHz = useCircuitStore((s) => s.setClockHz);
   const setRequirePower = useCircuitStore((s) => s.setRequirePower);
@@ -234,6 +240,60 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
             <AlertTriangle className="w-3.5 h-3.5" />
             <span>OSCILLATION DETECTED</span>
           </div>
+        )}
+
+        {ercViolations.length > 0 && (
+          <button
+            type="button"
+            onClick={() => selectNode(ercViolations[0].nodeIds[0] ?? null)}
+            title={ercViolations[0].message}
+            className="inline-flex items-center gap-1 px-2 py-1 border border-[#EF4444] bg-surface rounded-sm font-mono text-[10px] text-[#EF4444] hover:bg-surface-elevated transition-colors"
+          >
+            <AlertTriangle className="w-3 h-3" />
+            <span>ERC: {ercViolations.length} CONTENTION</span>
+          </button>
+        )}
+
+        {workspaceMode === 'research' && timingViolations.length > 0 && (
+          <button
+            type="button"
+            onClick={() => selectNode(timingViolations[0].nodeId)}
+            title={timingViolations[0].message}
+            className="inline-flex items-center gap-1 px-2 py-1 border border-[#EF4444] bg-surface rounded-sm font-mono text-[10px] text-[#EF4444] hover:bg-surface-elevated transition-colors"
+          >
+            <AlertTriangle className="w-3 h-3" />
+            <span>SETUP/HOLD VIOLATION</span>
+          </button>
+        )}
+
+        {workspaceMode === 'research' &&
+          timingViolations.length === 0 &&
+          hazardEvents.length > 0 && (
+            <button
+              type="button"
+              onClick={() => selectNode(hazardEvents[0].nodeId)}
+              title={`Logic glitch on ${hazardEvents[0].pinId}: ${hazardEvents[0].kind} (${hazardEvents[0].startNs}ns–${hazardEvents[0].endNs}ns)`}
+              className="inline-flex items-center gap-1 px-2 py-1 border border-amber-500 bg-surface rounded-sm font-mono text-[10px] text-amber-400 hover:bg-surface-elevated transition-colors"
+            >
+              <AlertTriangle className="w-3 h-3" />
+              <span>GLITCH ({hazardEvents[0].kind.toUpperCase()})</span>
+            </button>
+          )}
+
+        {workspaceMode === 'research' && (
+          <button
+            type="button"
+            onClick={() => setTimingMode(timingMode === 'real' ? 'ideal' : 'real')}
+            aria-pressed={timingMode === 'real'}
+            title="Toggle nanosecond datasheet t_pd physics vs zero-delay ideal evaluation"
+            className={`hidden md:inline-flex items-center gap-1 px-2 py-1 border rounded-sm font-mono text-[10px] transition-colors ${
+              timingMode === 'real'
+                ? 'bg-surface-elevated border-primary text-accent'
+                : 'bg-surface border-outline text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            <span>{timingMode === 'real' ? 'TIMING: REAL (ns)' : 'TIMING: IDEAL'}</span>
+          </button>
         )}
 
         {/* [ LAB | RESEARCH ] Progressive-Disclosure Mode Switch */}

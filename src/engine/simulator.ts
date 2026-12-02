@@ -1,16 +1,37 @@
-import type { CircuitNode, CircuitWire, LogicValue } from '../types/circuit';
+import type {
+  CircuitNode,
+  CircuitWire,
+  ErcViolation,
+  HazardEvent,
+  LogicValue,
+  TimingMode,
+  TimingViolation,
+} from '../types/circuit.ts';
+import { computeTransitionDelayNs, getTimingSpec } from '../data/timingSpecs.ts';
 import {
   computePhase3ClockEdge,
   evaluatePhase3Combinational,
-} from './icEvaluator';
+} from './icEvaluator.ts';
+import {
+  buildBusContentionViolation,
+  resolveNetDrivers,
+  type DriverSample,
+} from './netResolver.ts';
+import {
+  checkHoldViolationOnDataChange,
+  checkSetupViolationAtEdge,
+} from './timingCheck.ts';
+import { MAX_WORKER_DELTA_EVENTS, MinHeapEventQueue } from './simWorkerCore.ts';
 
 export const MAX_PROPAGATION_DEPTH = 64;
 export const MAX_SUBCIRCUIT_DEPTH = 8;
+export const MAX_TIMING_HORIZON_NS = 10_000;
 
 export interface SimulationTickOptions {
   requirePower?: boolean;
   pinOverrides?: Record<string, Record<string, LogicValue>>;
   subDepth?: number;
+  timingMode?: TimingMode;
 }
 
 export interface SimulationTickResult {
@@ -21,11 +42,20 @@ export interface SimulationTickResult {
   wireBusValues: Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>;
   oscillationDetected: boolean;
   iterations: number;
+  ercViolations: ErcViolation[];
+  timingViolations: TimingViolation[];
+  hazardEvents: HazardEvent[];
+  criticalPathNs: number;
 }
 
 interface NetPinRef {
   nodeId: string;
   pinId: string;
+}
+
+interface TimelineSample {
+  t: number;
+  val: LogicValue;
 }
 
 function pinKey(nodeId: string, pinId: string): string {
@@ -34,6 +64,19 @@ function pinKey(nodeId: string, pinId: string): string {
 
 function isWeakPull(node: CircuitNode): boolean {
   return node.type === 'PULL_UP' || node.type === 'PULL_DOWN';
+}
+
+function isPrimarySource(node: CircuitNode): boolean {
+  return (
+    node.type === 'VCC' ||
+    node.type === 'GND' ||
+    node.type === 'PULL_UP' ||
+    node.type === 'PULL_DOWN' ||
+    node.type === 'SWITCH' ||
+    node.type === 'PUSH_BTN' ||
+    node.type === 'CLK' ||
+    node.type === 'DIP_SW4'
+  );
 }
 
 function evaluateAnd(inputs: LogicValue[]): LogicValue {
@@ -66,6 +109,7 @@ function evaluateXor(inputs: LogicValue[]): LogicValue {
 function buildElectricalNets(wires: CircuitWire[]): {
   nets: NetPinRef[][];
   pinToNetIndex: Map<string, number>;
+  wireIdsByNet: Map<number, string[]>;
 } {
   const adjacency = new Map<string, NetPinRef[]>();
   const allKeys = new Set<string>();
@@ -117,19 +161,23 @@ function buildElectricalNets(wires: CircuitWire[]): {
     nets.push(net);
   }
 
-  return { nets, pinToNetIndex };
+  const wireIdsByNet = new Map<number, string[]>();
+  for (const w of wires) {
+    const idx = pinToNetIndex.get(pinKey(w.fromNodeId, w.fromPinId));
+    if (idx === undefined) continue;
+    if (!wireIdsByNet.has(idx)) wireIdsByNet.set(idx, []);
+    wireIdsByNet.get(idx)!.push(w.id);
+  }
+
+  return { nets, pinToNetIndex, wireIdsByNet };
 }
 
-function resolveNetValue(
+function resolveNetValueWithErc(
   net: NetPinRef[],
   nodeMap: Map<string, CircuitNode>,
   drivenOutputs: Record<string, Record<string, LogicValue>>,
-): LogicValue {
-  let strong0 = false;
-  let strong1 = false;
-  let strongX = false;
-  let weak0 = false;
-  let weak1 = false;
+) {
+  const drivers: DriverSample[] = [];
 
   for (const ref of net) {
     const node = nodeMap.get(ref.nodeId);
@@ -137,34 +185,19 @@ function resolveNetValue(
     const pin = node.pins.find((p) => p.id === ref.pinId);
     if (!pin || pin.direction === 'input') continue;
 
-    // Power supply pins (VCC/GND on ICs) are inputs unless the component is VCC/GND source
     if (pin.direction === 'power' && node.type !== 'VCC' && node.type !== 'GND' && !isWeakPull(node)) {
       continue;
     }
 
-    const val = drivenOutputs[ref.nodeId]?.[ref.pinId] ?? 'Z';
-    if (val === 'Z') continue;
-
-    if (isWeakPull(node)) {
-      if (val === 0) weak0 = true;
-      else if (val === 1) weak1 = true;
-      continue;
-    }
-
-    if (val === 0) strong0 = true;
-    else if (val === 1) strong1 = true;
-    else if (val === 'X') strongX = true;
+    drivers.push({
+      nodeId: ref.nodeId,
+      pinId: ref.pinId,
+      value: drivenOutputs[ref.nodeId]?.[ref.pinId] ?? 'Z',
+      weak: isWeakPull(node),
+    });
   }
 
-  if (strongX || (strong0 && strong1)) return 'X';
-  if (strong1) return 1;
-  if (strong0) return 0;
-
-  if (weak0 && weak1) return 'X';
-  if (weak1) return 1;
-  if (weak0) return 0;
-
-  return 'Z';
+  return resolveNetDrivers(drivers);
 }
 
 function readNodeInputs(
@@ -263,29 +296,16 @@ function busTuplesEqual(
   return a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
 }
 
-/**
- * Runs 4-state signal propagation (0 / 1 / Z / X) across basic gates, 74xx DIP ICs,
- * sequential edge-triggered flip-flops/counters, displays, and 4-bit buses,
- * enforcing a 64-iteration cycle guard.
- */
-export function runSimulationTick(
+function initializeWorkingGraph(
   nodes: CircuitNode[],
-  wires: CircuitWire[],
-  options: SimulationTickOptions = {},
-): SimulationTickResult {
-  const requirePower = Boolean(options.requirePower);
-  const pinOverrides = options.pinOverrides;
-  const subDepth = options.subDepth ?? 0;
-  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-  const { nets, pinToNetIndex } = buildElectricalNets(wires);
-
+  pinOverrides?: Record<string, Record<string, LogicValue>>,
+) {
   const workingStates: Record<string, Record<string, LogicValue>> = {};
   const drivenOutputs: Record<string, Record<string, LogicValue>> = {};
   const workingInternal: Record<string, Record<string, number>> = {};
   const preTickInternal: Record<string, Record<string, number>> = {};
   const drivenBus: Record<string, Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>> = {};
   const workingBus: Record<string, Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>> = {};
-  const subLastInputKey = new Map<string, string>();
 
   for (const node of nodes) {
     const initialIn: Record<string, LogicValue> = {};
@@ -314,13 +334,751 @@ export function runSimulationTick(
     workingBus[node.id] = { ...(node.busState ?? {}) };
   }
 
+  return {
+    workingStates,
+    drivenOutputs,
+    workingInternal,
+    preTickInternal,
+    drivenBus,
+    workingBus,
+  };
+}
+
+function finalizeTickResult(
+  nodes: CircuitNode[],
+  wires: CircuitWire[],
+  nets: NetPinRef[][],
+  pinToNetIndex: Map<string, number>,
+  wireIdsByNet: Map<number, string[]>,
+  nodeMap: Map<string, CircuitNode>,
+  labelMap: Map<string, string>,
+  workingStates: Record<string, Record<string, LogicValue>>,
+  drivenOutputs: Record<string, Record<string, LogicValue>>,
+  workingInternal: Record<string, Record<string, number>>,
+  drivenBus: Record<string, Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>>,
+  workingBus: Record<string, Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>>,
+  oscillationDetected: boolean,
+  iterations: number,
+  timingViolations: TimingViolation[],
+  hazardEvents: HazardEvent[],
+  criticalPathNs: number,
+): SimulationTickResult {
+  const ercViolations: ErcViolation[] = [];
+  for (let netIdx = 0; netIdx < nets.length; netIdx++) {
+    const resolved = resolveNetValueWithErc(nets[netIdx], nodeMap, drivenOutputs);
+    const violation = buildBusContentionViolation(
+      netIdx,
+      resolved,
+      wireIdsByNet.get(netIdx) ?? [],
+      labelMap,
+    );
+    if (violation) {
+      ercViolations.push(violation);
+    }
+  }
+
+  const finalStates: Record<string, Record<string, LogicValue>> = {};
+  for (const node of nodes) {
+    const merged: Record<string, LogicValue> = { ...workingStates[node.id] };
+    for (const pin of node.pins) {
+      if (pin.direction === 'output') {
+        merged[pin.id] = drivenOutputs[node.id][pin.id] ?? 'Z';
+      } else if (pin.direction === 'bidirectional') {
+        const driven = drivenOutputs[node.id][pin.id];
+        merged[pin.id] =
+          driven !== undefined && driven !== 'Z'
+            ? driven
+            : workingStates[node.id][pin.id] ?? 'Z';
+      }
+    }
+    finalStates[node.id] = merged;
+  }
+
+  const wireValues: Record<string, LogicValue> = {};
+  const wireBusValues: Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]> = {};
+  for (const wire of wires) {
+    const netIdx = pinToNetIndex.get(pinKey(wire.fromNodeId, wire.fromPinId));
+    if (netIdx !== undefined) {
+      wireValues[wire.id] = resolveNetValueWithErc(
+        nets[netIdx],
+        nodeMap,
+        drivenOutputs,
+      ).value;
+      for (const ref of nets[netIdx]) {
+        const tuple = drivenBus[ref.nodeId]?.[ref.pinId];
+        if (tuple) {
+          wireBusValues[wire.id] = [...tuple];
+          break;
+        }
+      }
+    } else {
+      wireValues[wire.id] = 'Z';
+    }
+  }
+
+  return {
+    nodeStates: finalStates,
+    internalStates: workingInternal,
+    busStates: workingBus,
+    wireValues,
+    wireBusValues,
+    oscillationDetected,
+    iterations,
+    ercViolations,
+    timingViolations,
+    hazardEvents,
+    criticalPathNs,
+  };
+}
+
+function runSubCircuitEval(
+  node: CircuitNode,
+  workingStates: Record<string, Record<string, LogicValue>>,
+  preTickInternal: Record<string, Record<string, number>>,
+  drivenOutputs: Record<string, Record<string, LogicValue>>,
+  workingInternal: Record<string, Record<string, number>>,
+  requirePower: boolean,
+  subDepth: number,
+  timingMode: TimingMode,
+): {
+  changed: boolean;
+  oscillationDetected: boolean;
+  outputs: Array<{ pinId: string; val: LogicValue }>;
+  timingViolations: TimingViolation[];
+} {
+  const sub = node.subCircuit!;
+  if (subDepth >= MAX_SUBCIRCUIT_DEPTH) {
+    return {
+      changed: false,
+      oscillationDetected: true,
+      outputs: [],
+      timingViolations: [],
+    };
+  }
+
+  const innerOverrides: Record<string, Record<string, LogicValue>> = {};
+  for (const port of sub.ports) {
+    if (port.direction !== 'input') continue;
+    const extVal = workingStates[node.id]?.[port.pinId] ?? 'Z';
+    if (!innerOverrides[port.internalNodeId]) {
+      innerOverrides[port.internalNodeId] = {};
+    }
+    innerOverrides[port.internalNodeId][port.internalPinId] = extVal;
+    for (const extra of port.extraTargets ?? []) {
+      if (!innerOverrides[extra.nodeId]) innerOverrides[extra.nodeId] = {};
+      innerOverrides[extra.nodeId][extra.pinId] = extVal;
+    }
+  }
+
+  const preMap = preTickInternal[node.id] ?? {};
+  const innerNodes: CircuitNode[] = sub.nodes.map((inner) => {
+    const restored: Record<string, number> = { ...(inner.internalState ?? {}) };
+    const prefix = `sub:${inner.id}:`;
+    for (const [k, v] of Object.entries(preMap)) {
+      if (k.startsWith(prefix)) {
+        restored[k.slice(prefix.length)] = v;
+      }
+    }
+    return {
+      ...inner,
+      internalState: restored,
+    };
+  });
+
+  const innerSim = runSimulationTick(innerNodes, sub.wires, {
+    requirePower,
+    pinOverrides: innerOverrides,
+    subDepth: subDepth + 1,
+    timingMode,
+  });
+
+  const nextPackedInternal: Record<string, number> = {};
+  for (const [innerId, st] of Object.entries(innerSim.internalStates)) {
+    for (const [k, v] of Object.entries(st)) {
+      nextPackedInternal[`sub:${innerId}:${k}`] = v;
+    }
+  }
+  workingInternal[node.id] = nextPackedInternal;
+
+  const outputs: Array<{ pinId: string; val: LogicValue }> = [];
+  let changed = false;
+  for (const port of sub.ports) {
+    if (port.direction !== 'output') continue;
+    const val = innerSim.nodeStates[port.internalNodeId]?.[port.internalPinId] ?? 'Z';
+    outputs.push({ pinId: port.pinId, val });
+    if (drivenOutputs[node.id][port.pinId] !== val) {
+      changed = true;
+    }
+  }
+
+  return {
+    changed,
+    oscillationDetected: innerSim.oscillationDetected,
+    outputs,
+    timingViolations: innerSim.timingViolations,
+  };
+}
+
+/**
+ * Real-nanosecond discrete-event delta simulation using MinHeapEventQueue ordered by (timeNs, seq).
+ * Simulates datasheet t_PLH/t_PHL delays, static-0/static-1 hazards, and flip-flop t_su/t_h races.
+ */
+function runRealTimingTick(
+  nodes: CircuitNode[],
+  wires: CircuitWire[],
+  requirePower: boolean,
+  pinOverrides: Record<string, Record<string, LogicValue>> | undefined,
+  subDepth: number,
+): SimulationTickResult {
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const labelMap = new Map(nodes.map((n) => [n.id, n.label]));
+  const { nets, pinToNetIndex, wireIdsByNet } = buildElectricalNets(wires);
+  const {
+    workingStates,
+    drivenOutputs,
+    workingInternal,
+    preTickInternal,
+    drivenBus,
+    workingBus,
+  } = initializeWorkingGraph(nodes, pinOverrides);
+
+  const eventQueue = new MinHeapEventQueue(MAX_WORKER_DELTA_EVENTS);
+  const scheduledVal = new Map<string, LogicValue>();
+  const lastPinChangeNs: Record<string, number> = {};
+  const activeClockEdges = new Map<string, number>(); // `${nodeId}:${clockPinId}` -> edgeNs
+  const timingViolationMap = new Map<string, TimingViolation>();
+  const violatedOutputKeys = new Set<string>();
+  const pinTimeline = new Map<string, TimelineSample[]>();
+  const subLastInputKey = new Map<string, string>();
+  const primaryStimulusPins = new Set<string>();
+
+  const recordTimeline = (key: string, t: number, val: LogicValue) => {
+    let arr = pinTimeline.get(key);
+    if (!arr) {
+      arr = [];
+      pinTimeline.set(key, arr);
+    }
+    const last = arr[arr.length - 1];
+    if (!last || last.val !== val) {
+      if (last && last.t === t) {
+        last.val = val;
+      } else {
+        arr.push({ t, val });
+      }
+    }
+  };
+
+  const enqueueOutput = (timeNs: number, nodeId: string, pinId: string, val: LogicValue) => {
+    const key = pinKey(nodeId, pinId);
+    if (violatedOutputKeys.has(key)) return;
+    const currentEffective = scheduledVal.get(key) ?? drivenOutputs[nodeId]?.[pinId];
+    if (currentEffective === val) return;
+    scheduledVal.set(key, val);
+    eventQueue.push(timeNs, nodeId, pinId, val);
+  };
+
+  const markSetupHoldViolation = (
+    node: CircuitNode,
+    outputPinIds: string[],
+    violation: TimingViolation,
+    atTimeNs: number,
+  ) => {
+    timingViolationMap.set(violation.id, violation);
+    for (const outPinId of outputPinIds) {
+      const k = pinKey(node.id, outPinId);
+      violatedOutputKeys.add(k);
+      drivenOutputs[node.id][outPinId] = 'X';
+      workingStates[node.id][outPinId] = 'X';
+      scheduledVal.set(k, 'X');
+      recordTimeline(k, atTimeNs, 'X');
+    }
+  };
+
+  const syncNetsAt = (timeNs: number, recordChanges: boolean): boolean => {
+    let changed = false;
+
+    for (const net of nets) {
+      const resolved = resolveNetValueWithErc(net, nodeMap, drivenOutputs).value;
+
+      let resolvedBus: [LogicValue, LogicValue, LogicValue, LogicValue] | undefined;
+      for (const ref of net) {
+        const tuple = drivenBus[ref.nodeId]?.[ref.pinId];
+        if (tuple) {
+          resolvedBus = tuple;
+          break;
+        }
+      }
+
+      for (const ref of net) {
+        const node = nodeMap.get(ref.nodeId);
+        const pin = node?.pins.find((p) => p.id === ref.pinId);
+        if (!node || !pin) continue;
+
+        const acceptsNetInput =
+          pin.direction === 'input' ||
+          pin.direction === 'bidirectional' ||
+          (pin.direction === 'power' &&
+            node.type !== 'VCC' &&
+            node.type !== 'GND' &&
+            !isWeakPull(node));
+
+        const key = pinKey(ref.nodeId, ref.pinId);
+        if (acceptsNetInput && workingStates[ref.nodeId][ref.pinId] !== resolved) {
+          workingStates[ref.nodeId][ref.pinId] = resolved;
+          changed = true;
+          recordTimeline(key, timeNs, resolved);
+
+          if (recordChanges) {
+            lastPinChangeNs[key] = timeNs;
+            const spec = getTimingSpec(node.type);
+            if (spec.clockDataGroups) {
+              for (const group of spec.clockDataGroups) {
+                const edgeNs = activeClockEdges.get(pinKey(node.id, group.clockPinId));
+                if (edgeNs === undefined) continue;
+                const holdViolation = checkHoldViolationOnDataChange(
+                  node,
+                  group,
+                  ref.pinId,
+                  timeNs,
+                  edgeNs,
+                  workingStates[node.id],
+                );
+                if (holdViolation) {
+                  markSetupHoldViolation(node, group.outputPinIds, holdViolation, timeNs);
+                }
+              }
+            }
+          }
+        }
+
+        if (
+          pin.direction === 'input' &&
+          resolvedBus &&
+          !busTuplesEqual(workingBus[ref.nodeId][ref.pinId], resolvedBus)
+        ) {
+          workingBus[ref.nodeId][ref.pinId] = [...resolvedBus];
+          changed = true;
+        }
+      }
+    }
+
+    for (const node of nodes) {
+      for (const pin of node.pins) {
+        const isInputLike =
+          pin.direction === 'input' ||
+          (pin.direction === 'power' &&
+            node.type !== 'VCC' &&
+            node.type !== 'GND' &&
+            !isWeakPull(node));
+
+        const overrideVal = pinOverrides?.[node.id]?.[pin.id];
+        if (!isInputLike) {
+          if (overrideVal !== undefined && drivenOutputs[node.id][pin.id] !== overrideVal) {
+            drivenOutputs[node.id][pin.id] = overrideVal;
+            workingStates[node.id][pin.id] = overrideVal;
+            changed = true;
+          }
+          continue;
+        }
+        if (overrideVal !== undefined) {
+          if (workingStates[node.id][pin.id] !== overrideVal) {
+            workingStates[node.id][pin.id] = overrideVal;
+            changed = true;
+            if (recordChanges) {
+              lastPinChangeNs[pinKey(node.id, pin.id)] = timeNs;
+            }
+          }
+          continue;
+        }
+        if (!pinToNetIndex.has(pinKey(node.id, pin.id))) {
+          if (workingStates[node.id][pin.id] !== 'Z') {
+            workingStates[node.id][pin.id] = 'Z';
+            changed = true;
+          }
+          if (workingBus[node.id][pin.id]) {
+            delete workingBus[node.id][pin.id];
+            changed = true;
+          }
+        }
+      }
+    }
+
+    return changed;
+  };
+
+  // Seed initial timeline baseline for outputs
+  for (const node of nodes) {
+    for (const pin of node.pins) {
+      if (pin.direction === 'output' || pin.direction === 'bidirectional') {
+        const k = pinKey(node.id, pin.id);
+        recordTimeline(k, 0, drivenOutputs[node.id][pin.id] ?? 'Z');
+      }
+    }
+  }
+
+  // Initial combinational steady-state pull + primary source stimulus detection
+  syncNetsAt(0, false);
+
+  for (const node of nodes) {
+    if (!isPrimarySource(node)) continue;
+    const nextOut = evaluateBaseOutputs(node, workingStates);
+    for (const [pId, val] of Object.entries(nextOut)) {
+      if (pinOverrides?.[node.id]?.[pId] !== undefined) continue;
+      const prev = drivenOutputs[node.id][pId];
+      if (prev !== val) {
+        const key = pinKey(node.id, pId);
+        // Active transition on CLOCK or already-settled switch toggles at t = 0ns
+        if (node.type === 'CLK' || node.state?.[pId] !== undefined) {
+          primaryStimulusPins.add(key);
+        }
+        enqueueOutput(0, node.id, pId, val);
+      }
+    }
+  }
+
+  // Seed initial uninitialized combinational gates cleanly
+  for (const node of nodes) {
+    if (isPrimarySource(node)) continue;
+    if ((node.type === 'SUB_CIRCUIT' || node.subCircuit) && node.subCircuit) {
+      const subRes = runSubCircuitEval(
+        node,
+        workingStates,
+        preTickInternal,
+        drivenOutputs,
+        workingInternal,
+        requirePower,
+        subDepth,
+        'real',
+      );
+      for (const { pinId, val } of subRes.outputs) {
+        if (drivenOutputs[node.id][pinId] !== val) {
+          enqueueOutput(0, node.id, pinId, val);
+        }
+      }
+      continue;
+    }
+
+    const p3 = evaluatePhase3Combinational(
+      node,
+      workingStates[node.id],
+      workingInternal[node.id],
+      workingBus[node.id],
+      requirePower,
+    );
+    if (p3) {
+      for (const [pId, val] of Object.entries(p3.outputs)) {
+        const pin = node.pins.find((p) => p.id === pId);
+        if (!pin || pin.direction === 'input') continue;
+        if (drivenOutputs[node.id][pId] !== val) {
+          const delay = computeTransitionDelayNs(node.type, val);
+          enqueueOutput(delay, node.id, pId, val);
+        }
+      }
+    } else {
+      const nextOut = evaluateBaseOutputs(node, workingStates);
+      for (const [pId, val] of Object.entries(nextOut)) {
+        if (pinOverrides?.[node.id]?.[pId] !== undefined) continue;
+        const pin = node.pins.find((p) => p.id === pId);
+        if (!pin || pin.direction === 'input') continue;
+        if (drivenOutputs[node.id][pId] !== val) {
+          const delay = computeTransitionDelayNs(node.type, val);
+          enqueueOutput(delay, node.id, pId, val);
+        }
+      }
+    }
+  }
+
+  let criticalPathNs = 0;
+  let iterations = 0;
+  let oscillationDetected = false;
+
+  while (eventQueue.size > 0) {
+    const currentTimeNs = eventQueue.peekTimeNs();
+    if (currentTimeNs === undefined) break;
+
+    if (currentTimeNs > MAX_TIMING_HORIZON_NS || eventQueue.overflowed) {
+      oscillationDetected = true;
+      break;
+    }
+
+    iterations += 1;
+    if (iterations > MAX_WORKER_DELTA_EVENTS) {
+      oscillationDetected = true;
+      break;
+    }
+
+    // Pop all events occurring at the exact currentTimeNs timestamp slice
+    let anyDrivenAtSlice = false;
+    while (eventQueue.peekTimeNs() === currentTimeNs) {
+      const evt = eventQueue.pop()!;
+      const k = pinKey(evt.nodeId, evt.pinId);
+      if (violatedOutputKeys.has(k)) continue;
+      if (drivenOutputs[evt.nodeId]?.[evt.pinId] !== evt.value) {
+        drivenOutputs[evt.nodeId][evt.pinId] = evt.value;
+        workingStates[evt.nodeId][evt.pinId] = evt.value;
+        recordTimeline(k, currentTimeNs, evt.value);
+        if (currentTimeNs > 0 || primaryStimulusPins.has(k)) {
+          lastPinChangeNs[k] = currentTimeNs;
+        }
+        criticalPathNs = Math.max(criticalPathNs, currentTimeNs);
+        anyDrivenAtSlice = true;
+      }
+    }
+
+    if (anyDrivenAtSlice) {
+      syncNetsAt(currentTimeNs, true);
+    }
+
+    // Re-evaluate combinational targets after current slice settles onto wires
+    for (const node of nodes) {
+      if (isPrimarySource(node)) continue;
+
+      if ((node.type === 'SUB_CIRCUIT' || node.subCircuit) && node.subCircuit) {
+        const sub = node.subCircuit;
+        const inputKey = sub.ports
+          .filter((p) => p.direction === 'input')
+          .map((p) => `${p.pinId}=${String(workingStates[node.id]?.[p.pinId] ?? 'Z')}`)
+          .join('|');
+        if (subLastInputKey.get(node.id) !== inputKey) {
+          subLastInputKey.set(node.id, inputKey);
+          const subRes = runSubCircuitEval(
+            node,
+            workingStates,
+            preTickInternal,
+            drivenOutputs,
+            workingInternal,
+            requirePower,
+            subDepth,
+            'real',
+          );
+          if (subRes.oscillationDetected) oscillationDetected = true;
+          for (const tv of subRes.timingViolations) {
+            timingViolationMap.set(tv.id, tv);
+          }
+          for (const { pinId, val } of subRes.outputs) {
+            enqueueOutput(currentTimeNs, node.id, pinId, val);
+          }
+        }
+        continue;
+      }
+
+      const p3 = evaluatePhase3Combinational(
+        node,
+        workingStates[node.id],
+        workingInternal[node.id],
+        workingBus[node.id],
+        requirePower,
+      );
+
+      if (p3) {
+        if (p3.internalUpdates) {
+          for (const [k, v] of Object.entries(p3.internalUpdates)) {
+            if (workingInternal[node.id][k] !== v) {
+              workingInternal[node.id][k] = v;
+            }
+          }
+        }
+        if (p3.busOut) {
+          for (const [pId, tuple] of Object.entries(p3.busOut)) {
+            if (!busTuplesEqual(drivenBus[node.id][pId], tuple)) {
+              drivenBus[node.id][pId] = tuple;
+              syncNetsAt(currentTimeNs, true);
+            }
+          }
+        }
+        for (const [pId, val] of Object.entries(p3.outputs)) {
+          const pin = node.pins.find((p) => p.id === pId);
+          if (!pin) continue;
+          if (pin.direction === 'input') {
+            if (workingStates[node.id][pId] !== val) {
+              workingStates[node.id][pId] = val;
+            }
+            continue;
+          }
+          const delay = computeTransitionDelayNs(node.type, val);
+          enqueueOutput(currentTimeNs + delay, node.id, pId, val);
+        }
+      } else {
+        const nextOut = evaluateBaseOutputs(node, workingStates);
+        for (const [pId, val] of Object.entries(nextOut)) {
+          if (pinOverrides?.[node.id]?.[pId] !== undefined) continue;
+          const pin = node.pins.find((p) => p.id === pId);
+          if (!pin || pin.direction === 'input') continue;
+          const delay = computeTransitionDelayNs(node.type, val);
+          enqueueOutput(currentTimeNs + delay, node.id, pId, val);
+        }
+      }
+    }
+
+    // Evaluate active clock edges and Setup time (t_su) at currentTimeNs
+    for (const node of nodes) {
+      const edgeUpdates = computePhase3ClockEdge(
+        node,
+        workingStates[node.id],
+        workingInternal[node.id],
+        requirePower,
+      );
+      if (!edgeUpdates) continue;
+
+      const spec = getTimingSpec(node.type);
+      let hadSetupViolation = false;
+
+      if (spec.clockDataGroups) {
+        for (const group of spec.clockDataGroups) {
+          const prevKey =
+            group.clockPinId === '1CLK'
+              ? 'prevClk1'
+              : group.clockPinId === '2CLK'
+                ? 'prevClk2'
+                : group.clockPinId === 'UP'
+                  ? 'prevUp'
+                  : group.clockPinId === 'DN'
+                    ? 'prevDn'
+                    : group.clockPinId === 'CKA'
+                      ? 'prevCka'
+                      : group.clockPinId === 'CKB'
+                        ? 'prevCkb'
+                        : 'prevClk';
+
+          const prevClkVal = workingInternal[node.id][prevKey] ?? (group.clockPinId === 'UP' || group.clockPinId === 'DN' ? 1 : 0);
+          const curClkVal = workingStates[node.id]?.[group.clockPinId] === 1 ? 1 : 0;
+          const isActiveEdge =
+            group.edge === 'rising'
+              ? prevClkVal === 0 && curClkVal === 1
+              : prevClkVal === 1 && curClkVal === 0;
+
+          if (!isActiveEdge) continue;
+
+          activeClockEdges.set(pinKey(node.id, group.clockPinId), currentTimeNs);
+          const suViolation = checkSetupViolationAtEdge(
+            node,
+            group,
+            currentTimeNs,
+            workingStates[node.id],
+            lastPinChangeNs,
+          );
+          if (suViolation) {
+            hadSetupViolation = true;
+            markSetupHoldViolation(node, group.outputPinIds, suViolation, currentTimeNs);
+          }
+        }
+      }
+
+      for (const [k, v] of Object.entries(edgeUpdates)) {
+        if (hadSetupViolation && !k.startsWith('prev')) continue;
+        workingInternal[node.id][k] = v;
+      }
+
+      if (!hadSetupViolation) {
+        const afterEdge = evaluatePhase3Combinational(
+          node,
+          workingStates[node.id],
+          workingInternal[node.id],
+          workingBus[node.id],
+          requirePower,
+        );
+        if (afterEdge) {
+          for (const [pId, val] of Object.entries(afterEdge.outputs)) {
+            const pin = node.pins.find((p) => p.id === pId);
+            if (!pin || pin.direction === 'input') continue;
+            const delay = computeTransitionDelayNs(node.type, val);
+            enqueueOutput(currentTimeNs + delay, node.id, pId, val);
+          }
+        }
+      }
+    }
+  }
+
+  syncNetsAt(criticalPathNs, false);
+
+  // Detect Static-0 / Static-1 glitches inside pinTimeline
+  const hazardEvents: HazardEvent[] = [];
+  for (const [key, samples] of pinTimeline.entries()) {
+    if (samples.length < 3) continue;
+    const first = samples[0];
+    const last = samples[samples.length - 1];
+    if ((first.val === 0 || first.val === 1) && first.val === last.val) {
+      for (let i = 1; i < samples.length - 1; i++) {
+        const glitch = samples[i];
+        const nextSample = samples[i + 1];
+        if (
+          glitch.val !== first.val &&
+          (glitch.val === 0 || glitch.val === 1) &&
+          nextSample.t > glitch.t
+        ) {
+          const [nodeId, pinId] = key.split(':');
+          hazardEvents.push({
+            nodeId,
+            pinId,
+            kind: first.val === 1 ? 'static-1' : 'static-0',
+            startNs: glitch.t,
+            endNs: nextSample.t,
+          });
+          break;
+        }
+      }
+    }
+  }
+
+  return finalizeTickResult(
+    nodes,
+    wires,
+    nets,
+    pinToNetIndex,
+    wireIdsByNet,
+    nodeMap,
+    labelMap,
+    workingStates,
+    drivenOutputs,
+    workingInternal,
+    drivenBus,
+    workingBus,
+    oscillationDetected || eventQueue.overflowed,
+    iterations,
+    Array.from(timingViolationMap.values()),
+    hazardEvents,
+    criticalPathNs,
+  );
+}
+
+/**
+ * Runs 4-state signal propagation (0 / 1 / Z / X) across basic gates, 74xx DIP ICs,
+ * sequential edge-triggered flip-flops/counters, displays, and 4-bit buses.
+ * Defaults to zero-delay ('ideal') LAB evaluation; 'real' enables datasheet ns timing physics.
+ */
+export function runSimulationTick(
+  nodes: CircuitNode[],
+  wires: CircuitWire[],
+  options: SimulationTickOptions = {},
+): SimulationTickResult {
+  const requirePower = Boolean(options.requirePower);
+  const pinOverrides = options.pinOverrides;
+  const subDepth = options.subDepth ?? 0;
+  const timingMode: TimingMode = options.timingMode ?? 'ideal';
+
+  if (timingMode === 'real') {
+    return runRealTimingTick(nodes, wires, requirePower, pinOverrides, subDepth);
+  }
+
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const labelMap = new Map(nodes.map((n) => [n.id, n.label]));
+  const { nets, pinToNetIndex, wireIdsByNet } = buildElectricalNets(wires);
+  const {
+    workingStates,
+    drivenOutputs,
+    workingInternal,
+    preTickInternal,
+    drivenBus,
+    workingBus,
+  } = initializeWorkingGraph(nodes, pinOverrides);
+  const subLastInputKey = new Map<string, string>();
+
   const syncAllNets = (): boolean => {
     let changed = false;
 
     for (const net of nets) {
-      const resolved = resolveNetValue(net, nodeMap, drivenOutputs);
+      const resolved = resolveNetValueWithErc(net, nodeMap, drivenOutputs).value;
 
-      // Resolve any 4-bit bus tuple driven on this net
       let resolvedBus: [LogicValue, LogicValue, LogicValue, LogicValue] | undefined;
       for (const ref of net) {
         const tuple = drivenBus[ref.nodeId]?.[ref.pinId];
@@ -360,7 +1118,6 @@ export function runSimulationTick(
       }
     }
 
-    // Any unconnected input/power pins read as 'Z' (unless pinned by Sub-Circuit overrides)
     for (const node of nodes) {
       for (const pin of node.pins) {
         const isInputLike =
@@ -409,14 +1166,8 @@ export function runSimulationTick(
     iterations = iter;
     let changed = syncAllNets();
 
-    // 1. Combinational & asynchronous settle sweep (Gauss-Seidel)
     for (const node of nodes) {
       if ((node.type === 'SUB_CIRCUIT' || node.subCircuit) && node.subCircuit) {
-        if (subDepth >= MAX_SUBCIRCUIT_DEPTH) {
-          oscillationDetected = true;
-          continue;
-        }
-
         const sub = node.subCircuit;
         const inputKey = sub.ports
           .filter((p) => p.direction === 'input')
@@ -425,59 +1176,21 @@ export function runSimulationTick(
 
         if (subLastInputKey.get(node.id) !== inputKey) {
           subLastInputKey.set(node.id, inputKey);
-          const innerOverrides: Record<string, Record<string, LogicValue>> = {};
-          for (const port of sub.ports) {
-            if (port.direction !== 'input') continue;
-            const extVal = workingStates[node.id]?.[port.pinId] ?? 'Z';
-            if (!innerOverrides[port.internalNodeId]) {
-              innerOverrides[port.internalNodeId] = {};
-            }
-            innerOverrides[port.internalNodeId][port.internalPinId] = extVal;
-            for (const extra of port.extraTargets ?? []) {
-              if (!innerOverrides[extra.nodeId]) innerOverrides[extra.nodeId] = {};
-              innerOverrides[extra.nodeId][extra.pinId] = extVal;
-            }
-          }
-
-          const preMap = preTickInternal[node.id] ?? {};
-          const innerNodes: CircuitNode[] = sub.nodes.map((inner) => {
-            const restored: Record<string, number> = { ...(inner.internalState ?? {}) };
-            const prefix = `sub:${inner.id}:`;
-            for (const [k, v] of Object.entries(preMap)) {
-              if (k.startsWith(prefix)) {
-                restored[k.slice(prefix.length)] = v;
-              }
-            }
-            return {
-              ...inner,
-              internalState: restored,
-            };
-          });
-
-          const innerSim = runSimulationTick(innerNodes, sub.wires, {
+          const subRes = runSubCircuitEval(
+            node,
+            workingStates,
+            preTickInternal,
+            drivenOutputs,
+            workingInternal,
             requirePower,
-            pinOverrides: innerOverrides,
-            subDepth: subDepth + 1,
-          });
-
-          if (innerSim.oscillationDetected) {
-            oscillationDetected = true;
-          }
-
-          const nextPackedInternal: Record<string, number> = {};
-          for (const [innerId, st] of Object.entries(innerSim.internalStates)) {
-            for (const [k, v] of Object.entries(st)) {
-              nextPackedInternal[`sub:${innerId}:${k}`] = v;
-            }
-          }
-          workingInternal[node.id] = nextPackedInternal;
-
-          for (const port of sub.ports) {
-            if (port.direction !== 'output') continue;
-            const val = innerSim.nodeStates[port.internalNodeId]?.[port.internalPinId] ?? 'Z';
-            if (drivenOutputs[node.id][port.pinId] !== val) {
-              drivenOutputs[node.id][port.pinId] = val;
-              workingStates[node.id][port.pinId] = val;
+            subDepth,
+            'ideal',
+          );
+          if (subRes.oscillationDetected) oscillationDetected = true;
+          for (const { pinId, val } of subRes.outputs) {
+            if (drivenOutputs[node.id][pinId] !== val) {
+              drivenOutputs[node.id][pinId] = val;
+              workingStates[node.id][pinId] = val;
               changed = true;
               syncAllNets();
             }
@@ -542,7 +1255,6 @@ export function runSimulationTick(
       }
     }
 
-    // 2. Synchronous edge-triggered pass (sample settled inputs first, then commit)
     const stagedEdges: Array<{ nodeId: string; updates: Record<string, number> }> = [];
     for (const node of nodes) {
       const edgeUpdates = computePhase3ClockEdge(
@@ -565,7 +1277,6 @@ export function runSimulationTick(
             changed = true;
           }
         }
-        // Immediately reflect latched Q outputs into drivenOutputs for next delta cycle
         const afterEdge = evaluatePhase3Combinational(
           node,
           workingStates[nodeId],
@@ -588,59 +1299,29 @@ export function runSimulationTick(
       syncAllNets();
     }
 
-    if (!changed) {
-      break;
-    }
-
-    if (iter === MAX_PROPAGATION_DEPTH) {
-      oscillationDetected = true;
-    }
+    if (!changed) break;
+    if (iter === MAX_PROPAGATION_DEPTH) oscillationDetected = true;
   }
 
   syncAllNets();
 
-  // Merge output values cleanly into nodeStates for visual display
-  const finalStates: Record<string, Record<string, LogicValue>> = {};
-  for (const node of nodes) {
-    const merged: Record<string, LogicValue> = { ...workingStates[node.id] };
-    for (const pin of node.pins) {
-      if (pin.direction === 'output') {
-        merged[pin.id] = drivenOutputs[node.id][pin.id] ?? 'Z';
-      } else if (pin.direction === 'bidirectional') {
-        const driven = drivenOutputs[node.id][pin.id];
-        merged[pin.id] = driven !== undefined && driven !== 'Z'
-          ? driven
-          : workingStates[node.id][pin.id] ?? 'Z';
-      }
-    }
-    finalStates[node.id] = merged;
-  }
-
-  const wireValues: Record<string, LogicValue> = {};
-  const wireBusValues: Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]> = {};
-  for (const wire of wires) {
-    const netIdx = pinToNetIndex.get(pinKey(wire.fromNodeId, wire.fromPinId));
-    if (netIdx !== undefined) {
-      wireValues[wire.id] = resolveNetValue(nets[netIdx], nodeMap, drivenOutputs);
-      for (const ref of nets[netIdx]) {
-        const tuple = drivenBus[ref.nodeId]?.[ref.pinId];
-        if (tuple) {
-          wireBusValues[wire.id] = [...tuple];
-          break;
-        }
-      }
-    } else {
-      wireValues[wire.id] = 'Z';
-    }
-  }
-
-  return {
-    nodeStates: finalStates,
-    internalStates: workingInternal,
-    busStates: workingBus,
-    wireValues,
-    wireBusValues,
+  return finalizeTickResult(
+    nodes,
+    wires,
+    nets,
+    pinToNetIndex,
+    wireIdsByNet,
+    nodeMap,
+    labelMap,
+    workingStates,
+    drivenOutputs,
+    workingInternal,
+    drivenBus,
+    workingBus,
     oscillationDetected,
     iterations,
-  };
+    [],
+    [],
+    0,
+  );
 }

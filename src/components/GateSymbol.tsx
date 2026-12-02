@@ -1,5 +1,10 @@
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import type { CircuitNode, LogicValue, PinDefinition } from '../types/circuit';
+import type {
+  CircuitNode,
+  LogicValue,
+  PinDefinition,
+  TimingViolation,
+} from '../types/circuit';
 import {
   getComponentSpec,
   getNodeDimensions,
@@ -23,6 +28,8 @@ interface GateSymbolProps {
   lowDetail?: boolean;
   activeWireStart: { nodeId: string; pinId: string } | null;
   hoveredPinId: string | null;
+  timingViolation?: TimingViolation;
+  hasErcContention?: boolean;
   onNodePointerDown: (e: ReactPointerEvent<SVGGElement>, nodeId: string) => void;
   onPinClick: (nodeId: string, pinId: string) => void;
   onPinHover: (info: HoveredPinInfo | null) => void;
@@ -682,6 +689,8 @@ export function GateSymbol({
   onSetSwitchValue,
   onToggleDipBit,
   onToggleSevenSegPolarity,
+  timingViolation,
+  hasErcContention = false,
 }: GateSymbolProps) {
   const spec = getComponentSpec(node.type);
   const { width, height } = getNodeDimensions(node);
@@ -795,8 +804,8 @@ export function GateSymbol({
       onPointerDown={(e) => onNodePointerDown(e, node.id)}
       className="cursor-move select-none"
     >
-      {/* Selection Outline */}
-      {selected && (
+      {/* Selection / ERC Outline */}
+      {(selected || hasErcContention) && (
         <rect
           x="-4"
           y="-4"
@@ -804,11 +813,38 @@ export function GateSymbol({
           height={height + 8}
           rx="2"
           fill="none"
-          stroke="#A78BFA"
+          stroke={hasErcContention ? '#EF4444' : '#A78BFA'}
           strokeWidth="1"
           strokeDasharray="4 3"
           pointerEvents="none"
         />
+      )}
+
+      {/* RESEARCH Mode Inline Timing Violation Badge */}
+      {timingViolation && (
+        <g transform={`translate(${cx}, -12)`} pointerEvents="none">
+          <rect
+            x="-68"
+            y="-10"
+            width="136"
+            height="16"
+            rx="2"
+            fill="#0E0D15"
+            stroke="#EF4444"
+            strokeWidth="1"
+          />
+          <text
+            x="0"
+            y="1"
+            textAnchor="middle"
+            fill="#EF4444"
+            fontFamily="JetBrains Mono, monospace"
+            fontSize="8.5"
+            fontWeight="600"
+          >
+            {timingViolation.kind === 'setup' ? 'SETUP' : 'HOLD'} RACE ({timingViolation.marginNs}ns)
+          </text>
+        </g>
       )}
 
       {/* Rotated Symbol Geometry */}
@@ -924,13 +960,21 @@ export function GateSymbol({
               width="6"
               height="6"
               fill={
-                isSource || isHovered
-                  ? '#A78BFA'
-                  : simActive && pinVal === 1
+                timingViolation &&
+                (timingViolation.pinId === pin.id || timingViolation.clockPinId === pin.id)
+                  ? '#EF4444'
+                  : isSource || isHovered
                     ? '#A78BFA'
-                    : '#0E0D15'
+                    : simActive && pinVal === 1
+                      ? '#A78BFA'
+                      : '#0E0D15'
               }
-              stroke={pinBorderColor(pinVal, simActive, isSource, isHovered)}
+              stroke={
+                timingViolation &&
+                (timingViolation.pinId === pin.id || timingViolation.clockPinId === pin.id)
+                  ? '#EF4444'
+                  : pinBorderColor(pinVal, simActive, isSource, isHovered)
+              }
               strokeWidth="1"
             />
           </g>

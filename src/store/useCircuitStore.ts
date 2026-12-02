@@ -4,9 +4,13 @@ import type {
   AgentSlashCommand,
   CircuitNode,
   CircuitWire,
+  ErcViolation,
+  HazardEvent,
   RightDockTab,
   SavedCircuit,
   SimulationStatus,
+  TimingMode,
+  TimingViolation,
   ViewportState,
   WorkspaceBlueprint,
   WorkspaceMode,
@@ -48,6 +52,11 @@ export interface CircuitState {
   simulationStatus: SimulationStatus;
   clockHz: number;
   requirePower: boolean;
+  timingMode: TimingMode;
+  ercViolations: ErcViolation[];
+  timingViolations: TimingViolation[];
+  hazardEvents: HazardEvent[];
+  criticalPathNs: number;
   leftDrawerOpen: boolean;
   leftDrawerTab: 'components' | 'presets' | 'vault';
   rightDockOpen: boolean;
@@ -92,6 +101,8 @@ export interface CircuitState {
   setSimulationStatus: (status: SimulationStatus) => void;
   setClockHz: (hz: number) => void;
   setRequirePower: (requirePower: boolean) => void;
+  setTimingMode: (mode: TimingMode) => void;
+  clearDiagnostics: () => void;
 
   addNode: (type: string, x: number, y: number) => string | null;
   moveNodes: (updates: Array<{ id: string; x: number; y: number }>) => void;
@@ -139,6 +150,10 @@ function applyTickResultToGraph(
   nodes: CircuitNode[];
   wires: CircuitWire[];
   oscillationDetected: boolean;
+  ercViolations: ErcViolation[];
+  timingViolations: TimingViolation[];
+  hazardEvents: HazardEvent[];
+  criticalPathNs: number;
 } {
   const nextNodes = nodes.map((n) => ({
     ...n,
@@ -155,6 +170,10 @@ function applyTickResultToGraph(
     nodes: nextNodes,
     wires: nextWires,
     oscillationDetected: result.oscillationDetected,
+    ercViolations: result.ercViolations,
+    timingViolations: result.timingViolations,
+    hazardEvents: result.hazardEvents,
+    criticalPathNs: result.criticalPathNs,
   };
 }
 
@@ -162,13 +181,47 @@ function applySimulationToGraph(
   nodes: CircuitNode[],
   wires: CircuitWire[],
   requirePower: boolean,
-): {
-  nodes: CircuitNode[];
-  wires: CircuitWire[];
-  oscillationDetected: boolean;
-} {
-  const result = runSimulationTick(nodes, wires, { requirePower });
+  timingMode: TimingMode = 'ideal',
+) {
+  const result = runSimulationTick(nodes, wires, { requirePower, timingMode });
   return applyTickResultToGraph(nodes, wires, result);
+}
+
+function buildSimTelemetryPatch(
+  sim: ReturnType<typeof applyTickResultToGraph>,
+  previousState?: Pick<CircuitState, 'timingViolations' | 'hazardEvents' | 'criticalPathNs' | 'timingMode'>,
+  preservePreviousOnNoNewEvent = false,
+) {
+  const effectiveTimingMode = previousState?.timingMode ?? 'ideal';
+  if (effectiveTimingMode !== 'real') {
+    return {
+      ercViolations: sim.ercViolations,
+      timingViolations: [] as TimingViolation[],
+      hazardEvents: [] as HazardEvent[],
+      criticalPathNs: 0,
+    };
+  }
+  return {
+    ercViolations: sim.ercViolations,
+    timingViolations:
+      sim.timingViolations.length > 0
+        ? sim.timingViolations
+        : preservePreviousOnNoNewEvent && previousState
+          ? previousState.timingViolations
+          : [],
+    hazardEvents:
+      sim.hazardEvents.length > 0
+        ? sim.hazardEvents
+        : preservePreviousOnNoNewEvent && previousState
+          ? previousState.hazardEvents
+          : [],
+    criticalPathNs:
+      sim.criticalPathNs > 0
+        ? sim.criticalPathNs
+        : preservePreviousOnNoNewEvent && previousState
+          ? previousState.criticalPathNs
+          : 0,
+  };
 }
 
 function clearSimulationFromGraph(
@@ -206,6 +259,11 @@ export const useCircuitStore = create<CircuitState>()(
       simulationStatus: 'idle',
       clockHz: 2,
       requirePower: false,
+      timingMode: 'ideal',
+      ercViolations: [],
+      timingViolations: [],
+      hazardEvents: [],
+      criticalPathNs: 0,
       leftDrawerOpen: initialBlueprintPref.blueprint === 'A',
       leftDrawerTab: 'components',
       rightDockOpen: true,
@@ -248,7 +306,45 @@ export const useCircuitStore = create<CircuitState>()(
           agentMenuOpen: rightDockTab === 'agent',
         }),
       setBottomAnalyzerOpen: (bottomAnalyzerOpen) => set({ bottomAnalyzerOpen }),
-      setWorkspaceMode: (workspaceMode) => set({ workspaceMode }),
+      setWorkspaceMode: (workspaceMode) => {
+        const nextTimingMode: TimingMode = workspaceMode === 'research' ? 'real' : 'ideal';
+        set((state) => {
+          const isSimActive =
+            state.simulationStatus === 'running' ||
+            state.simulationStatus === 'oscillation' ||
+            state.simulationStatus === 'paused';
+          if (isSimActive) {
+            const sim = applySimulationToGraph(
+              state.nodes,
+              state.wires,
+              state.requirePower,
+              nextTimingMode,
+            );
+            return {
+              workspaceMode,
+              timingMode: nextTimingMode,
+              nodes: sim.nodes,
+              wires: sim.wires,
+              simulationStatus: sim.oscillationDetected
+                ? 'oscillation'
+                : state.simulationStatus,
+              ...buildSimTelemetryPatch(sim, {
+                timingMode: nextTimingMode,
+                timingViolations: state.timingViolations,
+                hazardEvents: state.hazardEvents,
+                criticalPathNs: state.criticalPathNs,
+              }),
+            };
+          }
+          return {
+            workspaceMode,
+            timingMode: nextTimingMode,
+            timingViolations: nextTimingMode === 'ideal' ? [] : state.timingViolations,
+            hazardEvents: nextTimingMode === 'ideal' ? [] : state.hazardEvents,
+            criticalPathNs: nextTimingMode === 'ideal' ? 0 : state.criticalPathNs,
+          };
+        });
+      },
       setWorkspaceBlueprint: (workspaceBlueprint) =>
         set((state) => {
           if (workspaceBlueprint === state.workspaceBlueprint) {
@@ -306,20 +402,27 @@ export const useCircuitStore = create<CircuitState>()(
             simulationStatus: 'idle',
             nodes: cleared.nodes,
             wires: cleared.wires,
+            ercViolations: [],
+            timingViolations: [],
+            hazardEvents: [],
+            criticalPathNs: 0,
             simEpoch: state.simEpoch + 1,
           }));
           return;
         }
         if (simulationStatus === 'running') {
+          const st = get();
           const sim = applySimulationToGraph(
-            get().nodes,
-            get().wires,
-            get().requirePower,
+            st.nodes,
+            st.wires,
+            st.requirePower,
+            st.timingMode,
           );
           set({
             simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
             nodes: sim.nodes,
             wires: sim.wires,
+            ...buildSimTelemetryPatch(sim, st, false),
           });
           return;
         }
@@ -331,16 +434,62 @@ export const useCircuitStore = create<CircuitState>()(
 
       setRequirePower: (requirePower) => {
         set({ requirePower });
-        const status = get().simulationStatus;
-        if (status === 'running' || status === 'oscillation') {
-          const sim = applySimulationToGraph(get().nodes, get().wires, requirePower);
+        const st = get();
+        if (st.simulationStatus === 'running' || st.simulationStatus === 'oscillation') {
+          const sim = applySimulationToGraph(st.nodes, st.wires, requirePower, st.timingMode);
           set({
             nodes: sim.nodes,
             wires: sim.wires,
             simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+            ...buildSimTelemetryPatch(sim, st, false),
           });
         }
       },
+
+      setTimingMode: (timingMode) => {
+        set((state) => {
+          const isSimActive =
+            state.simulationStatus === 'running' ||
+            state.simulationStatus === 'oscillation' ||
+            state.simulationStatus === 'paused';
+          if (isSimActive) {
+            const sim = applySimulationToGraph(
+              state.nodes,
+              state.wires,
+              state.requirePower,
+              timingMode,
+            );
+            return {
+              timingMode,
+              nodes: sim.nodes,
+              wires: sim.wires,
+              simulationStatus: sim.oscillationDetected
+                ? 'oscillation'
+                : state.simulationStatus,
+              ...buildSimTelemetryPatch(sim, {
+                timingMode,
+                timingViolations: state.timingViolations,
+                hazardEvents: state.hazardEvents,
+                criticalPathNs: state.criticalPathNs,
+              }),
+            };
+          }
+          return {
+            timingMode,
+            timingViolations: timingMode === 'ideal' ? [] : state.timingViolations,
+            hazardEvents: timingMode === 'ideal' ? [] : state.hazardEvents,
+            criticalPathNs: timingMode === 'ideal' ? 0 : state.criticalPathNs,
+          };
+        });
+      },
+
+      clearDiagnostics: () =>
+        set({
+          ercViolations: [],
+          timingViolations: [],
+          hazardEvents: [],
+          criticalPathNs: 0,
+        }),
 
       addNode: (type, x, y) => {
         const spec = getComponentSpec(type);
@@ -368,11 +517,17 @@ export const useCircuitStore = create<CircuitState>()(
         set((state) => {
           const nextNodes = [...state.nodes, newNode];
           if (state.simulationStatus === 'running' || state.simulationStatus === 'oscillation') {
-            const sim = applySimulationToGraph(nextNodes, state.wires, state.requirePower);
+            const sim = applySimulationToGraph(
+              nextNodes,
+              state.wires,
+              state.requirePower,
+              state.timingMode,
+            );
             return {
               nodes: sim.nodes,
               wires: sim.wires,
               simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+              ...buildSimTelemetryPatch(sim, state, false),
               selectedNodeIds: [id],
               selectedWireId: null,
               nextInstanceIndex: state.nextInstanceIndex + 1,
@@ -452,11 +607,17 @@ export const useCircuitStore = create<CircuitState>()(
           );
 
           if (state.simulationStatus === 'running' || state.simulationStatus === 'oscillation') {
-            const sim = applySimulationToGraph(nextNodes, nextWires, state.requirePower);
+            const sim = applySimulationToGraph(
+              nextNodes,
+              nextWires,
+              state.requirePower,
+              state.timingMode,
+            );
             return {
               nodes: sim.nodes,
               wires: sim.wires,
               simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+              ...buildSimTelemetryPatch(sim, state, false),
               selectedNodeIds: [],
               selectedWireId: null,
               simEpoch: state.simEpoch + 1,
@@ -466,6 +627,10 @@ export const useCircuitStore = create<CircuitState>()(
           return {
             nodes: nextNodes,
             wires: nextWires,
+            ercViolations: [],
+            timingViolations: [],
+            hazardEvents: [],
+            criticalPathNs: 0,
             selectedNodeIds: [],
             selectedWireId: null,
             simEpoch: state.simEpoch + 1,
@@ -502,11 +667,17 @@ export const useCircuitStore = create<CircuitState>()(
         set((state) => {
           const nextWires = [...state.wires, routedWire];
           if (state.simulationStatus === 'running' || state.simulationStatus === 'oscillation') {
-            const sim = applySimulationToGraph(state.nodes, nextWires, state.requirePower);
+            const sim = applySimulationToGraph(
+              state.nodes,
+              nextWires,
+              state.requirePower,
+              state.timingMode,
+            );
             return {
               nodes: sim.nodes,
               wires: sim.wires,
               simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+              ...buildSimTelemetryPatch(sim, state, false),
               selectedWireId: routedWire.id,
               selectedNodeIds: [],
               simEpoch: state.simEpoch + 1,
@@ -580,6 +751,7 @@ export const useCircuitStore = create<CircuitState>()(
             packed.nextNodes,
             packed.nextWires,
             state.requirePower,
+            state.timingMode,
           );
           set({
             nodes: sim.nodes,
@@ -587,6 +759,7 @@ export const useCircuitStore = create<CircuitState>()(
             simulationStatus: sim.oscillationDetected
               ? 'oscillation'
               : state.simulationStatus,
+            ...buildSimTelemetryPatch(sim, state, false),
             selectedNodeIds: [packed.subNode.id],
             selectedWireId: null,
           });
@@ -623,6 +796,7 @@ export const useCircuitStore = create<CircuitState>()(
             unpacked.nextNodes,
             unpacked.nextWires,
             state.requirePower,
+            state.timingMode,
           );
           set({
             nodes: sim.nodes,
@@ -630,6 +804,7 @@ export const useCircuitStore = create<CircuitState>()(
             simulationStatus: sim.oscillationDetected
               ? 'oscillation'
               : state.simulationStatus,
+            ...buildSimTelemetryPatch(sim, state, false),
             selectedNodeIds: [],
             selectedWireId: null,
           });
@@ -652,11 +827,17 @@ export const useCircuitStore = create<CircuitState>()(
               : n,
           );
           if (state.simulationStatus === 'running' || state.simulationStatus === 'oscillation') {
-            const sim = applySimulationToGraph(nextNodes, state.wires, state.requirePower);
+            const sim = applySimulationToGraph(
+              nextNodes,
+              state.wires,
+              state.requirePower,
+              state.timingMode,
+            );
             return {
               nodes: sim.nodes,
               wires: sim.wires,
               simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+              ...buildSimTelemetryPatch(sim, state, true),
               simEpoch: state.simEpoch + 1,
             };
           }
@@ -670,11 +851,17 @@ export const useCircuitStore = create<CircuitState>()(
             n.id === nodeId ? { ...n, switchValue: value } : n,
           );
           if (state.simulationStatus === 'running' || state.simulationStatus === 'oscillation') {
-            const sim = applySimulationToGraph(nextNodes, state.wires, state.requirePower);
+            const sim = applySimulationToGraph(
+              nextNodes,
+              state.wires,
+              state.requirePower,
+              state.timingMode,
+            );
             return {
               nodes: sim.nodes,
               wires: sim.wires,
               simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+              ...buildSimTelemetryPatch(sim, state, true),
               simEpoch: state.simEpoch + 1,
             };
           }
@@ -693,11 +880,17 @@ export const useCircuitStore = create<CircuitState>()(
             return { ...n, dipValues: current };
           });
           if (state.simulationStatus === 'running' || state.simulationStatus === 'oscillation') {
-            const sim = applySimulationToGraph(nextNodes, state.wires, state.requirePower);
+            const sim = applySimulationToGraph(
+              nextNodes,
+              state.wires,
+              state.requirePower,
+              state.timingMode,
+            );
             return {
               nodes: sim.nodes,
               wires: sim.wires,
               simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+              ...buildSimTelemetryPatch(sim, state, true),
               simEpoch: state.simEpoch + 1,
             };
           }
@@ -751,7 +944,7 @@ export const useCircuitStore = create<CircuitState>()(
             set({ nodes: nextNodes });
           }
           void simWorkerClient
-            .evaluateTick(nextNodes, snapshot.wires, snapshot.requirePower)
+            .evaluateTick(nextNodes, snapshot.wires, snapshot.requirePower, snapshot.timingMode)
             .then(({ requestId, result }) => {
               const latest = get();
               if (
@@ -770,22 +963,34 @@ export const useCircuitStore = create<CircuitState>()(
                 nodes: applied.nodes,
                 wires: applied.wires,
                 simulationStatus: applied.oscillationDetected ? 'oscillation' : 'running',
+                ...buildSimTelemetryPatch(applied, latest, true),
               });
             });
           return;
         }
 
-        const sim = applySimulationToGraph(nextNodes, snapshot.wires, snapshot.requirePower);
+        const sim = applySimulationToGraph(
+          nextNodes,
+          snapshot.wires,
+          snapshot.requirePower,
+          snapshot.timingMode,
+        );
         set({
           nodes: sim.nodes,
           wires: sim.wires,
           simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+          ...buildSimTelemetryPatch(sim, snapshot, true),
         });
       },
 
       evaluateSimulation: () => {
         set((state) => {
-          const sim = applySimulationToGraph(state.nodes, state.wires, state.requirePower);
+          const sim = applySimulationToGraph(
+            state.nodes,
+            state.wires,
+            state.requirePower,
+            state.timingMode,
+          );
           return {
             nodes: sim.nodes,
             wires: sim.wires,
@@ -794,6 +999,7 @@ export const useCircuitStore = create<CircuitState>()(
               : state.simulationStatus === 'idle'
                 ? 'paused'
                 : state.simulationStatus,
+            ...buildSimTelemetryPatch(sim, state, false),
             simEpoch: state.simEpoch + 1,
           };
         });
@@ -806,11 +1012,17 @@ export const useCircuitStore = create<CircuitState>()(
               ? { ...n, switchValue: (n.switchValue === 1 ? 0 : 1) as 0 | 1 }
               : n,
           );
-          const sim = applySimulationToGraph(nextNodes, state.wires, state.requirePower);
+          const sim = applySimulationToGraph(
+            nextNodes,
+            state.wires,
+            state.requirePower,
+            state.timingMode,
+          );
           return {
             nodes: sim.nodes,
             wires: sim.wires,
             simulationStatus: sim.oscillationDetected ? 'oscillation' : 'paused',
+            ...buildSimTelemetryPatch(sim, state, true),
             simEpoch: state.simEpoch + 1,
           };
         });
@@ -830,6 +1042,7 @@ export const useCircuitStore = create<CircuitState>()(
               combinedNodes,
               combinedWires,
               state.requirePower,
+              state.timingMode,
             );
             return {
               nodes: sim.nodes,
@@ -837,6 +1050,7 @@ export const useCircuitStore = create<CircuitState>()(
               simulationStatus: sim.oscillationDetected
                 ? 'oscillation'
                 : state.simulationStatus,
+              ...buildSimTelemetryPatch(sim, state, false),
               selectedNodeIds: newNodes.map((n) => n.id),
               selectedWireId: null,
             };
@@ -869,6 +1083,7 @@ export const useCircuitStore = create<CircuitState>()(
               nextNodes,
               routedWires,
               state.requirePower,
+              state.timingMode,
             );
             return {
               nodes: sim.nodes,
@@ -876,6 +1091,7 @@ export const useCircuitStore = create<CircuitState>()(
               simulationStatus: sim.oscillationDetected
                 ? 'oscillation'
                 : state.simulationStatus,
+              ...buildSimTelemetryPatch(sim, state, false),
               selectedNodeIds: [],
               selectedWireId: null,
               nextInstanceIndex: Math.max(state.nextInstanceIndex, maxNum + 1),
@@ -906,10 +1122,12 @@ export const useCircuitStore = create<CircuitState>()(
           get().simulationStatus === 'running' || get().simulationStatus === 'oscillation';
 
         if (wasActive) {
+          const st = get();
           const sim = applySimulationToGraph(
             circuit.nodes,
             routedWires,
-            get().requirePower,
+            st.requirePower,
+            st.timingMode,
           );
           set({
             activeCircuitId: circuit.id,
@@ -918,10 +1136,11 @@ export const useCircuitStore = create<CircuitState>()(
             nodes: sim.nodes,
             wires: sim.wires,
             simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
+            ...buildSimTelemetryPatch(sim, st, false),
             selectedNodeIds: [],
             selectedWireId: null,
             nextInstanceIndex: maxNum + 1,
-            simEpoch: get().simEpoch + 1,
+            simEpoch: st.simEpoch + 1,
           });
         } else {
           set({
@@ -931,6 +1150,10 @@ export const useCircuitStore = create<CircuitState>()(
             nodes: circuit.nodes,
             wires: routedWires,
             simulationStatus: 'idle',
+            ercViolations: [],
+            timingViolations: [],
+            hazardEvents: [],
+            criticalPathNs: 0,
             selectedNodeIds: [],
             selectedWireId: null,
             nextInstanceIndex: maxNum + 1,
@@ -948,6 +1171,10 @@ export const useCircuitStore = create<CircuitState>()(
           circuitName: 'untitled-circuit',
           nodes: [],
           wires: [],
+          ercViolations: [],
+          timingViolations: [],
+          hazardEvents: [],
+          criticalPathNs: 0,
           selectedNodeIds: [],
           selectedWireId: null,
           simulationStatus: 'idle',

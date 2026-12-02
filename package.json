@@ -7,8 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --test tests/securityAndRateLimiter.test.ts tests/phase8ScalingAndEngine.test.ts tests/phase9UiAndPalette.test.ts",
-    "verify": "tsc --noEmit && node --test tests/securityAndRateLimiter.test.ts tests/phase8ScalingAndEngine.test.ts tests/phase9UiAndPalette.test.ts && vite build",
+    "test": "node --test tests/securityAndRateLimiter.test.ts tests/phase8ScalingAndEngine.test.ts tests/phase9UiAndPalette.test.ts tests/phase10TimingAndErc.test.ts",
+    "verify": "tsc --noEmit && node --test tests/securityAndRateLimiter.test.ts tests/phase8ScalingAndEngine.test.ts tests/phase9UiAndPalette.test.ts tests/phase10TimingAndErc.test.ts && vite build",
     "deploy": "cf deploy"
   },
   "dependencies": {
