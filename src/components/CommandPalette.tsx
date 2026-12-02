@@ -46,6 +46,7 @@ export function CommandPalette() {
   const setBottomAnalyzerOpen = useCircuitStore((s) => s.setBottomAnalyzerOpen);
   const setExportModalOpen = useCircuitStore((s) => s.setExportModalOpen);
   const setShortcutsModalOpen = useCircuitStore((s) => s.setShortcutsModalOpen);
+  const setTestbenchModalOpen = useCircuitStore((s) => s.setTestbenchModalOpen);
   const setAgentPromptInput = useCircuitStore((s) => s.setAgentPromptInput);
   const resetViewport = useCircuitStore((s) => s.resetViewport);
   const addNode = useCircuitStore((s) => s.addNode);
@@ -209,6 +210,19 @@ export function CommandPalette() {
         keywords: 'help shortcuts keyboard hotkeys',
         run: () => setShortcutsModalOpen(true),
       },
+      ...(workspaceMode === 'research'
+        ? [
+            {
+              id: 'cmd-open-testbench',
+              group: 'COMMAND' as const,
+              title: 'Open Headless Testbench Runner',
+              subtitle: 'Run up to 10,000 JSON/CSV test vectors inside the Web Worker',
+              badge: 'BENCH',
+              keywords: 'testbench csv json vector simulation coverage worker',
+              run: () => setTestbenchModalOpen(true),
+            },
+          ]
+        : []),
       {
         id: 'cmd-reset-view',
         group: 'COMMAND',
@@ -233,7 +247,9 @@ export function CommandPalette() {
       },
     }));
 
-    const componentItems: PaletteActionItem[] = COMPONENT_CATALOG.map((spec) => ({
+    const componentItems: PaletteActionItem[] = COMPONENT_CATALOG.filter(
+      (spec) => spec.category !== 'memory' || workspaceMode === 'research',
+    ).map((spec) => ({
       id: `part-${spec.type}`,
       group: 'COMPONENT',
       title: `Insert ${spec.name}`,

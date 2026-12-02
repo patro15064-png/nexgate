@@ -30,8 +30,16 @@ interface GateSymbolProps {
   hoveredPinId: string | null;
   timingViolation?: TimingViolation;
   hasErcContention?: boolean;
+  showFaults?: boolean;
   onNodePointerDown: (e: ReactPointerEvent<SVGGElement>, nodeId: string) => void;
+  onNodeDoubleClick?: (nodeId: string) => void;
   onPinClick: (nodeId: string, pinId: string) => void;
+  onPinContextMenu?: (info: {
+    nodeId: string;
+    pin: PinDefinition;
+    clientX: number;
+    clientY: number;
+  }) => void;
   onPinHover: (info: HoveredPinInfo | null) => void;
   onToggleSwitch: (nodeId: string) => void;
   onSetSwitchValue: (nodeId: string, value: 0 | 1) => void;
@@ -691,6 +699,9 @@ export function GateSymbol({
   onToggleSevenSegPolarity,
   timingViolation,
   hasErcContention = false,
+  showFaults = false,
+  onNodeDoubleClick,
+  onPinContextMenu,
 }: GateSymbolProps) {
   const spec = getComponentSpec(node.type);
   const { width, height } = getNodeDimensions(node);
@@ -802,6 +813,12 @@ export function GateSymbol({
       transform={`translate(${node.x}, ${node.y})`}
       data-node-id={node.id}
       onPointerDown={(e) => onNodePointerDown(e, node.id)}
+      onDoubleClick={(e) => {
+        if (onNodeDoubleClick) {
+          e.stopPropagation();
+          onNodeDoubleClick(node.id);
+        }
+      }}
       className="cursor-move select-none"
     >
       {/* Selection / ERC Outline */}
@@ -918,6 +935,8 @@ export function GateSymbol({
           activeWireStart?.nodeId === node.id && activeWireStart?.pinId === pin.id;
         const isHovered = hoveredPinId === pin.id;
         const pinVal = node.state?.[pin.id];
+        const pinFault = showFaults ? node.pinFaults?.[pin.id] : undefined;
+        const isRightSide = localPos.x >= width / 2;
 
         return (
           <g
@@ -930,6 +949,17 @@ export function GateSymbol({
             onClick={(e) => {
               e.stopPropagation();
               onPinClick(node.id, pin.id);
+            }}
+            onContextMenu={(e) => {
+              if (!onPinContextMenu) return;
+              e.preventDefault();
+              e.stopPropagation();
+              onPinContextMenu({
+                nodeId: node.id,
+                pin,
+                clientX: e.clientX,
+                clientY: e.clientY,
+              });
             }}
             onPointerEnter={() =>
               onPinHover({
@@ -960,8 +990,9 @@ export function GateSymbol({
               width="6"
               height="6"
               fill={
-                timingViolation &&
-                (timingViolation.pinId === pin.id || timingViolation.clockPinId === pin.id)
+                pinFault ||
+                (timingViolation &&
+                  (timingViolation.pinId === pin.id || timingViolation.clockPinId === pin.id))
                   ? '#EF4444'
                   : isSource || isHovered
                     ? '#A78BFA'
@@ -970,13 +1001,42 @@ export function GateSymbol({
                       : '#0E0D15'
               }
               stroke={
-                timingViolation &&
-                (timingViolation.pinId === pin.id || timingViolation.clockPinId === pin.id)
+                pinFault ||
+                (timingViolation &&
+                  (timingViolation.pinId === pin.id || timingViolation.clockPinId === pin.id))
                   ? '#EF4444'
                   : pinBorderColor(pinVal, simActive, isSource, isHovered)
               }
               strokeWidth="1"
             />
+            {pinFault && (
+              <g
+                transform={`translate(${isRightSide ? 8 : -76}, -7)`}
+                pointerEvents="none"
+              >
+                <rect
+                  x="0"
+                  y="0"
+                  width="68"
+                  height="13"
+                  rx="2"
+                  fill="#0E0D15"
+                  stroke="#EF4444"
+                  strokeWidth="1"
+                />
+                <text
+                  x="34"
+                  y="9"
+                  textAnchor="middle"
+                  fill="#EF4444"
+                  fontFamily="JetBrains Mono, monospace"
+                  fontSize="7.5"
+                  fontWeight="700"
+                >
+                  FAULT: {pinFault === 'SA0' ? 'S-A-0' : pinFault === 'SA1' ? 'S-A-1' : 'OPEN'}
+                </text>
+              </g>
+            )}
           </g>
         );
       })}

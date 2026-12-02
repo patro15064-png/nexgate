@@ -46,6 +46,7 @@ export function Sidebar() {
   const setRightDockTab = useCircuitStore((s) => s.setRightDockTab);
   const exportModalOpen = useCircuitStore((s) => s.exportModalOpen);
   const setExportModalOpen = useCircuitStore((s) => s.setExportModalOpen);
+  const workspaceMode = useCircuitStore((s) => s.workspaceMode);
 
   const viewport = useCircuitStore((s) => s.viewport);
   const activeCircuitId = useCircuitStore((s) => s.activeCircuitId);
@@ -156,6 +157,15 @@ export function Sidebar() {
       title: 'DISPLAYS & 4-BIT BUS',
       items: filtered.filter((c) => c.category === 'displays'),
     },
+    ...(workspaceMode === 'research'
+      ? [
+          {
+            key: 'memory',
+            title: 'CUSTOM ROM / LUT',
+            items: filtered.filter((c) => c.category === 'memory'),
+          },
+        ]
+      : []),
   ];
 
   const handleDragStart = (event: DragEvent<HTMLButtonElement>, type: string) => {

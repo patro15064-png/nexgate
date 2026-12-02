@@ -743,6 +743,44 @@ export function evaluatePhase3Combinational(
       };
     }
 
+    case 'ROM_LUT': {
+      const cfg = node.romConfig ?? {
+        addressBits: 4,
+        dataBits: 4,
+        table: [],
+      };
+      const addrBits = cfg.addressBits;
+      const dataBits = cfg.dataBits;
+      const maxDepth = Math.min(65536, 1 << addrBits);
+
+      let addr = 0;
+      let hasUnknown = false;
+      for (let i = 0; i < addrBits; i++) {
+        const val = readLogic(states, `A${i}`);
+        if (val === 'X') {
+          hasUnknown = true;
+          break;
+        }
+        if (val === 1) {
+          addr |= 1 << i;
+        }
+      }
+
+      const outputs: Record<string, LogicValue> = {};
+      if (hasUnknown) {
+        for (let b = 0; b < 8; b++) {
+          outputs[`D${b}`] = b < dataBits ? 'X' : 'Z';
+        }
+        return { outputs };
+      }
+
+      const word = addr < maxDepth ? (cfg.table[addr] ?? 0) & 0xff : 0;
+      for (let b = 0; b < 8; b++) {
+        outputs[`D${b}`] = b < dataBits ? (((word >> b) & 1) as 0 | 1) : 'Z';
+      }
+      return { outputs };
+    }
+
     default:
       return null;
   }

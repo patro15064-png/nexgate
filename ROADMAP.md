@@ -69,10 +69,10 @@ Each phase is implemented, verified (`npx tsc --noEmit`, `npm run build`, live b
 - [x] Authentic 74xx datasheet `$t_{pd}$` rise/fall delays (`timingSpecs.ts`) & delta-time event queue (`simulator.ts`)
 - [x] Flip-flop `$t_{su}/t_h$` setup/hold violation checker (`timingCheck.ts`), 4-state bus contention `netResolver.ts` ERC (`1+0 -> X`), static-0/static-1 glitch detection, and `Δt` oscilloscope cursors (`tests/phase10TimingAndErc.test.ts`)
 
-## Phase 11 — ROM/LUT, Stuck-At Faults & Headless Testbench (`PENDING`)
-- [ ] Configurable programmable ROM/LUT hex editor (`MemoryEditor.tsx`) capped at `64 KB`
-- [ ] Right-click pin fault injection (`PinContextMenu.tsx`: `S-A-0`, `S-A-1`, `Open`)
-- [ ] Deterministic JSON/CSV headless `TestbenchModal.tsx` runner inside Web Worker
+## Phase 11 — ROM/LUT, Stuck-At Faults & Headless Testbench (`COMPLETE`)
+- [x] Configurable programmable ROM/LUT hex & binary editor (`MemoryEditor.tsx`, `16x4`–`256x8`, CSV import) capped at `64 KB`
+- [x] Right-click pin fault injection (`PinContextMenu.tsx`: `S-A-0`, `S-A-1`, `Open (Z)`) with inline Canvas overlays (gated behind `RESEARCH` mode)
+- [x] Deterministic JSON/CSV headless `TestbenchModal.tsx` runner (`testbenchRunner.ts`) executing up to `10,000` vectors inside Web Worker (`tests/phase11RomFaultTestbench.test.ts`)
 
 ## Phase 12 — Academic Exports (LaTeX/VCD/Verilog) & Air-Gapped PWA (`PENDING`)
 - [ ] TeX-escaped `CircuiTikZ` (`.tex`), IEEE-1364 structural Verilog (`.v`), and IEEE `.vcd` waveform exports (`academicExport.ts`)

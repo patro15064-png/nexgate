@@ -961,4 +961,34 @@ export const PHASE3_CATALOG: ComponentSpec[] = [
       { id: 'B0', label: 'B0(1)', direction: 'output', offsetX: 80, offsetY: 100 },
     ],
   },
+  // ========================================================================
+  // PROGRAMMABLE MEMORY & LOOKUP TABLES (RESEARCH MODE)
+  // ========================================================================
+  {
+    type: 'ROM_LUT',
+    name: 'Programmable ROM / LUT',
+    shortLabel: 'ROM',
+    category: 'memory',
+    description: 'Configurable 16x4 to 256x8 lookup table block with Hex/CSV table editor (64 KB max)',
+    width: 120,
+    height: 180,
+    pins: [
+      { id: 'A0', label: 'A0', direction: 'input', offsetX: 0, offsetY: 20 },
+      { id: 'A1', label: 'A1', direction: 'input', offsetX: 0, offsetY: 40 },
+      { id: 'A2', label: 'A2', direction: 'input', offsetX: 0, offsetY: 60 },
+      { id: 'A3', label: 'A3', direction: 'input', offsetX: 0, offsetY: 80 },
+      { id: 'A4', label: 'A4', direction: 'input', offsetX: 0, offsetY: 100 },
+      { id: 'A5', label: 'A5', direction: 'input', offsetX: 0, offsetY: 120 },
+      { id: 'A6', label: 'A6', direction: 'input', offsetX: 0, offsetY: 140 },
+      { id: 'A7', label: 'A7', direction: 'input', offsetX: 0, offsetY: 160 },
+      { id: 'D0', label: 'D0', direction: 'output', offsetX: 120, offsetY: 20 },
+      { id: 'D1', label: 'D1', direction: 'output', offsetX: 120, offsetY: 40 },
+      { id: 'D2', label: 'D2', direction: 'output', offsetX: 120, offsetY: 60 },
+      { id: 'D3', label: 'D3', direction: 'output', offsetX: 120, offsetY: 80 },
+      { id: 'D4', label: 'D4', direction: 'output', offsetX: 120, offsetY: 100 },
+      { id: 'D5', label: 'D5', direction: 'output', offsetX: 120, offsetY: 120 },
+      { id: 'D6', label: 'D6', direction: 'output', offsetX: 120, offsetY: 140 },
+      { id: 'D7', label: 'D7', direction: 'output', offsetX: 120, offsetY: 160 },
+    ],
+  },
 ];

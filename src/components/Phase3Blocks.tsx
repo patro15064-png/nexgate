@@ -551,6 +551,106 @@ export function renderPhase3Block({
       );
     }
 
+    case 'ROM_LUT': {
+      const w = spec.width;
+      const h = spec.height;
+      const cfg = node.romConfig ?? { addressBits: 4, dataBits: 4, table: [] };
+      const depth = 1 << cfg.addressBits;
+      let wordVal = 0;
+      for (let b = 0; b < cfg.dataBits; b++) {
+        if (states[`D${b}`] === 1) wordVal |= 1 << b;
+      }
+      const hexDigits = cfg.dataBits === 4 ? 1 : 2;
+      const hexReadout = `0x${wordVal.toString(16).toUpperCase().padStart(hexDigits, '0')}`;
+
+      return (
+        <>
+          <rect
+            x="16"
+            y="8"
+            width={w - 32}
+            height={h - 16}
+            rx="2"
+            fill="#0E0D15"
+            stroke={stroke}
+            strokeWidth="1.5"
+          />
+          <rect
+            x="24"
+            y="26"
+            width={w - 48}
+            height="34"
+            rx="2"
+            fill="#181624"
+            stroke="#231F35"
+            strokeWidth="1"
+          />
+          <text
+            x={w / 2}
+            y="20"
+            textAnchor="middle"
+            fill="#A78BFA"
+            fontFamily="JetBrains Mono, monospace"
+            fontSize="8.5"
+            fontWeight="700"
+          >
+            ROM {depth}x{cfg.dataBits}
+          </text>
+          <text
+            x={w / 2}
+            y="47"
+            textAnchor="middle"
+            fill={simActive ? '#A78BFA' : '#8A84A3'}
+            fontFamily="JetBrains Mono, monospace"
+            fontSize="12"
+            fontWeight="700"
+          >
+            {simActive ? hexReadout : 'LUT'}
+          </text>
+          {node.pins.map((pin) => {
+            const isLeft = pin.offsetX === 0;
+            const idx = Number(pin.id.slice(1));
+            const pinActive = isLeft ? idx < cfg.addressBits : idx < cfg.dataBits;
+            const val = states[pin.id];
+            const leadColor = !pinActive
+              ? '#231F35'
+              : simActive && val === 1
+                ? '#A78BFA'
+                : stroke;
+            return (
+              <g key={pin.id}>
+                <line
+                  x1={isLeft ? 0 : w - 16}
+                  y1={pin.offsetY}
+                  x2={isLeft ? 16 : w}
+                  y2={pin.offsetY}
+                  stroke={leadColor}
+                  strokeWidth="1.5"
+                />
+                <text
+                  x={isLeft ? 20 : w - 20}
+                  y={pin.offsetY + 3}
+                  textAnchor={isLeft ? 'start' : 'end'}
+                  fill={
+                    !pinActive
+                      ? '#3B3558'
+                      : simActive && val === 1
+                        ? '#F0EEF6'
+                        : '#8A84A3'
+                  }
+                  fontFamily="JetBrains Mono, monospace"
+                  fontSize="8"
+                  fontWeight="600"
+                >
+                  {pin.label}
+                </text>
+              </g>
+            );
+          })}
+        </>
+      );
+    }
+
     default:
       return null;
   }

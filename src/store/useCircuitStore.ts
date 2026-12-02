@@ -6,7 +6,9 @@ import type {
   CircuitWire,
   ErcViolation,
   HazardEvent,
+  PinFaultType,
   RightDockTab,
+  RomLutConfig,
   SavedCircuit,
   SimulationStatus,
   TimingMode,
@@ -69,6 +71,8 @@ export interface CircuitState {
   agentMenuOpen: boolean;
   exportModalOpen: boolean;
   shortcutsModalOpen: boolean;
+  testbenchModalOpen: boolean;
+  memoryEditorNodeId: string | null;
   agentMessages: AgentChatEntry[];
   agentPromptInput: string;
   cursorGridPos: { x: number; y: number };
@@ -92,6 +96,11 @@ export interface CircuitState {
   setAgentMenuOpen: (open: boolean) => void;
   setExportModalOpen: (open: boolean) => void;
   setShortcutsModalOpen: (open: boolean) => void;
+  setTestbenchModalOpen: (open: boolean) => void;
+  setMemoryEditorNodeId: (nodeId: string | null) => void;
+  setNodeRomConfig: (nodeId: string, config: RomLutConfig) => void;
+  setPinFault: (nodeId: string, pinId: string, fault: PinFaultType | null) => void;
+  clearAllPinFaults: () => void;
   appendAgentMessage: (entry: AgentChatEntry) => void;
   updateAgentProposalState: (
     entryId: string,
@@ -182,8 +191,13 @@ function applySimulationToGraph(
   wires: CircuitWire[],
   requirePower: boolean,
   timingMode: TimingMode = 'ideal',
+  applyFaults = false,
 ) {
-  const result = runSimulationTick(nodes, wires, { requirePower, timingMode });
+  const result = runSimulationTick(nodes, wires, {
+    requirePower,
+    timingMode,
+    applyFaults,
+  });
   return applyTickResultToGraph(nodes, wires, result);
 }
 
@@ -278,6 +292,8 @@ export const useCircuitStore = create<CircuitState>()(
       agentMenuOpen: false,
       exportModalOpen: false,
       shortcutsModalOpen: false,
+      testbenchModalOpen: false,
+      memoryEditorNodeId: null,
       agentMessages: [],
       agentPromptInput: '',
       cursorGridPos: { x: 0, y: 0 },
@@ -308,6 +324,7 @@ export const useCircuitStore = create<CircuitState>()(
       setBottomAnalyzerOpen: (bottomAnalyzerOpen) => set({ bottomAnalyzerOpen }),
       setWorkspaceMode: (workspaceMode) => {
         const nextTimingMode: TimingMode = workspaceMode === 'research' ? 'real' : 'ideal';
+        const nextFaults = workspaceMode === 'research';
         set((state) => {
           const isSimActive =
             state.simulationStatus === 'running' ||
@@ -319,10 +336,13 @@ export const useCircuitStore = create<CircuitState>()(
               state.wires,
               state.requirePower,
               nextTimingMode,
+              nextFaults,
             );
             return {
               workspaceMode,
               timingMode: nextTimingMode,
+              testbenchModalOpen: nextFaults ? state.testbenchModalOpen : false,
+              memoryEditorNodeId: nextFaults ? state.memoryEditorNodeId : null,
               nodes: sim.nodes,
               wires: sim.wires,
               simulationStatus: sim.oscillationDetected
@@ -339,6 +359,8 @@ export const useCircuitStore = create<CircuitState>()(
           return {
             workspaceMode,
             timingMode: nextTimingMode,
+            testbenchModalOpen: nextFaults ? state.testbenchModalOpen : false,
+            memoryEditorNodeId: nextFaults ? state.memoryEditorNodeId : null,
             timingViolations: nextTimingMode === 'ideal' ? [] : state.timingViolations,
             hazardEvents: nextTimingMode === 'ideal' ? [] : state.hazardEvents,
             criticalPathNs: nextTimingMode === 'ideal' ? 0 : state.criticalPathNs,
@@ -385,6 +407,116 @@ export const useCircuitStore = create<CircuitState>()(
         set({ exportModalOpen }),
       setShortcutsModalOpen: (shortcutsModalOpen) =>
         set({ shortcutsModalOpen }),
+      setTestbenchModalOpen: (testbenchModalOpen) =>
+        set({ testbenchModalOpen }),
+      setMemoryEditorNodeId: (memoryEditorNodeId) =>
+        set({ memoryEditorNodeId }),
+      setNodeRomConfig: (nodeId, config) => {
+        set((state) => {
+          const depth = Math.min(65536, 1 << config.addressBits);
+          const cleanConfig: RomLutConfig = {
+            addressBits: config.addressBits,
+            dataBits: config.dataBits,
+            table: config.table.slice(0, depth),
+          };
+          const nextNodes = state.nodes.map((n) =>
+            n.id === nodeId ? { ...n, romConfig: cleanConfig } : n,
+          );
+          const isSimActive =
+            state.simulationStatus === 'running' ||
+            state.simulationStatus === 'oscillation' ||
+            state.simulationStatus === 'paused';
+          if (isSimActive) {
+            const sim = applySimulationToGraph(
+              nextNodes,
+              state.wires,
+              state.requirePower,
+              state.timingMode,
+              state.workspaceMode === 'research',
+            );
+            return {
+              nodes: sim.nodes,
+              wires: sim.wires,
+              simulationStatus: sim.oscillationDetected
+                ? 'oscillation'
+                : state.simulationStatus,
+              ...buildSimTelemetryPatch(sim, state, false),
+              simEpoch: state.simEpoch + 1,
+            };
+          }
+          return { nodes: nextNodes, simEpoch: state.simEpoch + 1 };
+        });
+      },
+      setPinFault: (nodeId, pinId, fault) => {
+        set((state) => {
+          const nextNodes = state.nodes.map((n) => {
+            if (n.id !== nodeId) return n;
+            const prevFaults = { ...(n.pinFaults ?? {}) };
+            if (fault === null) {
+              delete prevFaults[pinId];
+            } else {
+              prevFaults[pinId] = fault;
+            }
+            return {
+              ...n,
+              pinFaults: Object.keys(prevFaults).length > 0 ? prevFaults : undefined,
+            };
+          });
+          const isSimActive =
+            state.simulationStatus === 'running' ||
+            state.simulationStatus === 'oscillation' ||
+            state.simulationStatus === 'paused';
+          if (isSimActive) {
+            const sim = applySimulationToGraph(
+              nextNodes,
+              state.wires,
+              state.requirePower,
+              state.timingMode,
+              state.workspaceMode === 'research',
+            );
+            return {
+              nodes: sim.nodes,
+              wires: sim.wires,
+              simulationStatus: sim.oscillationDetected
+                ? 'oscillation'
+                : state.simulationStatus,
+              ...buildSimTelemetryPatch(sim, state, false),
+              simEpoch: state.simEpoch + 1,
+            };
+          }
+          return { nodes: nextNodes, simEpoch: state.simEpoch + 1 };
+        });
+      },
+      clearAllPinFaults: () => {
+        set((state) => {
+          const nextNodes = state.nodes.map((n) =>
+            n.pinFaults ? { ...n, pinFaults: undefined } : n,
+          );
+          const isSimActive =
+            state.simulationStatus === 'running' ||
+            state.simulationStatus === 'oscillation' ||
+            state.simulationStatus === 'paused';
+          if (isSimActive) {
+            const sim = applySimulationToGraph(
+              nextNodes,
+              state.wires,
+              state.requirePower,
+              state.timingMode,
+              state.workspaceMode === 'research',
+            );
+            return {
+              nodes: sim.nodes,
+              wires: sim.wires,
+              simulationStatus: sim.oscillationDetected
+                ? 'oscillation'
+                : state.simulationStatus,
+              ...buildSimTelemetryPatch(sim, state, false),
+              simEpoch: state.simEpoch + 1,
+            };
+          }
+          return { nodes: nextNodes, simEpoch: state.simEpoch + 1 };
+        });
+      },
       appendAgentMessage: (entry) =>
         set((state) => ({ agentMessages: [...state.agentMessages, entry] })),
       updateAgentProposalState: (entryId, proposalState) =>
@@ -417,6 +549,7 @@ export const useCircuitStore = create<CircuitState>()(
             st.wires,
             st.requirePower,
             st.timingMode,
+            st.workspaceMode === 'research',
           );
           set({
             simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
@@ -436,7 +569,13 @@ export const useCircuitStore = create<CircuitState>()(
         set({ requirePower });
         const st = get();
         if (st.simulationStatus === 'running' || st.simulationStatus === 'oscillation') {
-          const sim = applySimulationToGraph(st.nodes, st.wires, requirePower, st.timingMode);
+          const sim = applySimulationToGraph(
+            st.nodes,
+            st.wires,
+            requirePower,
+            st.timingMode,
+            st.workspaceMode === 'research',
+          );
           set({
             nodes: sim.nodes,
             wires: sim.wires,
@@ -458,6 +597,7 @@ export const useCircuitStore = create<CircuitState>()(
               state.wires,
               state.requirePower,
               timingMode,
+              state.workspaceMode === 'research',
             );
             return {
               timingMode,
@@ -512,6 +652,10 @@ export const useCircuitStore = create<CircuitState>()(
               ? 0
               : undefined,
           dipValues: spec.type === 'DIP_SW4' ? [0, 0, 0, 0] : undefined,
+          romConfig:
+            spec.type === 'ROM_LUT'
+              ? { addressBits: 4, dataBits: 4, table: Array(16).fill(0) }
+              : undefined,
         };
 
         set((state) => {
@@ -672,6 +816,7 @@ export const useCircuitStore = create<CircuitState>()(
               nextWires,
               state.requirePower,
               state.timingMode,
+              state.workspaceMode === 'research',
             );
             return {
               nodes: sim.nodes,
@@ -832,6 +977,7 @@ export const useCircuitStore = create<CircuitState>()(
               state.wires,
               state.requirePower,
               state.timingMode,
+              state.workspaceMode === 'research',
             );
             return {
               nodes: sim.nodes,
@@ -856,6 +1002,7 @@ export const useCircuitStore = create<CircuitState>()(
               state.wires,
               state.requirePower,
               state.timingMode,
+              state.workspaceMode === 'research',
             );
             return {
               nodes: sim.nodes,
@@ -885,6 +1032,7 @@ export const useCircuitStore = create<CircuitState>()(
               state.wires,
               state.requirePower,
               state.timingMode,
+              state.workspaceMode === 'research',
             );
             return {
               nodes: sim.nodes,
@@ -944,7 +1092,13 @@ export const useCircuitStore = create<CircuitState>()(
             set({ nodes: nextNodes });
           }
           void simWorkerClient
-            .evaluateTick(nextNodes, snapshot.wires, snapshot.requirePower, snapshot.timingMode)
+            .evaluateTick(
+              nextNodes,
+              snapshot.wires,
+              snapshot.requirePower,
+              snapshot.timingMode,
+              snapshot.workspaceMode === 'research',
+            )
             .then(({ requestId, result }) => {
               const latest = get();
               if (
@@ -974,6 +1128,7 @@ export const useCircuitStore = create<CircuitState>()(
           snapshot.wires,
           snapshot.requirePower,
           snapshot.timingMode,
+          snapshot.workspaceMode === 'research',
         );
         set({
           nodes: sim.nodes,
@@ -990,6 +1145,7 @@ export const useCircuitStore = create<CircuitState>()(
             state.wires,
             state.requirePower,
             state.timingMode,
+            state.workspaceMode === 'research',
           );
           return {
             nodes: sim.nodes,
@@ -1017,6 +1173,7 @@ export const useCircuitStore = create<CircuitState>()(
             state.wires,
             state.requirePower,
             state.timingMode,
+            state.workspaceMode === 'research',
           );
           return {
             nodes: sim.nodes,
@@ -1128,6 +1285,7 @@ export const useCircuitStore = create<CircuitState>()(
             routedWires,
             st.requirePower,
             st.timingMode,
+            st.workspaceMode === 'research',
           );
           set({
             activeCircuitId: circuit.id,

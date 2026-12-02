@@ -32,6 +32,32 @@ export interface SimulationTickOptions {
   pinOverrides?: Record<string, Record<string, LogicValue>>;
   subDepth?: number;
   timingMode?: TimingMode;
+  applyFaults?: boolean;
+}
+
+function mergeFaultOverrides(
+  nodes: CircuitNode[],
+  baseOverrides: Record<string, Record<string, LogicValue>> | undefined,
+  applyFaults: boolean,
+): Record<string, Record<string, LogicValue>> | undefined {
+  if (!applyFaults) return baseOverrides;
+  let merged: Record<string, Record<string, LogicValue>> | undefined = baseOverrides
+    ? { ...baseOverrides }
+    : undefined;
+  for (const node of nodes) {
+    if (!node.pinFaults) continue;
+    for (const [pinId, fault] of Object.entries(node.pinFaults)) {
+      if (!merged) merged = {};
+      if (!merged[node.id]) merged[node.id] = {};
+      else if (merged[node.id] === baseOverrides?.[node.id]) {
+        merged[node.id] = { ...merged[node.id] };
+      }
+      if (merged[node.id][pinId] === undefined) {
+        merged[node.id][pinId] = fault === 'SA0' ? 0 : fault === 'SA1' ? 1 : 'Z';
+      }
+    }
+  }
+  return merged;
 }
 
 export interface SimulationTickResult {
@@ -623,7 +649,11 @@ function runRealTimingTick(
             !isWeakPull(node));
 
         const key = pinKey(ref.nodeId, ref.pinId);
-        if (acceptsNetInput && workingStates[ref.nodeId][ref.pinId] !== resolved) {
+        if (
+          acceptsNetInput &&
+          pinOverrides?.[ref.nodeId]?.[ref.pinId] === undefined &&
+          workingStates[ref.nodeId][ref.pinId] !== resolved
+        ) {
           workingStates[ref.nodeId][ref.pinId] = resolved;
           changed = true;
           recordTimeline(key, timeNs, resolved);
@@ -767,6 +797,7 @@ function runRealTimingTick(
     );
     if (p3) {
       for (const [pId, val] of Object.entries(p3.outputs)) {
+        if (pinOverrides?.[node.id]?.[pId] !== undefined) continue;
         const pin = node.pins.find((p) => p.id === pId);
         if (!pin || pin.direction === 'input') continue;
         if (drivenOutputs[node.id][pId] !== val) {
@@ -887,6 +918,7 @@ function runRealTimingTick(
           }
         }
         for (const [pId, val] of Object.entries(p3.outputs)) {
+          if (pinOverrides?.[node.id]?.[pId] !== undefined) continue;
           const pin = node.pins.find((p) => p.id === pId);
           if (!pin) continue;
           if (pin.direction === 'input') {
@@ -979,6 +1011,7 @@ function runRealTimingTick(
         );
         if (afterEdge) {
           for (const [pId, val] of Object.entries(afterEdge.outputs)) {
+            if (pinOverrides?.[node.id]?.[pId] !== undefined) continue;
             const pin = node.pins.find((p) => p.id === pId);
             if (!pin || pin.direction === 'input') continue;
             const delay = computeTransitionDelayNs(node.type, val);
@@ -1052,7 +1085,8 @@ export function runSimulationTick(
   options: SimulationTickOptions = {},
 ): SimulationTickResult {
   const requirePower = Boolean(options.requirePower);
-  const pinOverrides = options.pinOverrides;
+  const applyFaults = Boolean(options.applyFaults);
+  const pinOverrides = mergeFaultOverrides(nodes, options.pinOverrides, applyFaults);
   const subDepth = options.subDepth ?? 0;
   const timingMode: TimingMode = options.timingMode ?? 'ideal';
 
@@ -1102,7 +1136,11 @@ export function runSimulationTick(
             node.type !== 'GND' &&
             !isWeakPull(node));
 
-        if (acceptsNetInput && workingStates[ref.nodeId][ref.pinId] !== resolved) {
+        if (
+          acceptsNetInput &&
+          pinOverrides?.[ref.nodeId]?.[ref.pinId] === undefined &&
+          workingStates[ref.nodeId][ref.pinId] !== resolved
+        ) {
           workingStates[ref.nodeId][ref.pinId] = resolved;
           changed = true;
         }
@@ -1224,6 +1262,7 @@ export function runSimulationTick(
           }
         }
         for (const [pId, val] of Object.entries(p3.outputs)) {
+          if (pinOverrides?.[node.id]?.[pId] !== undefined) continue;
           const pin = node.pins.find((p) => p.id === pId);
           if (!pin) continue;
           if (pin.direction === 'input') {
@@ -1286,6 +1325,7 @@ export function runSimulationTick(
         );
         if (afterEdge) {
           for (const [pId, val] of Object.entries(afterEdge.outputs)) {
+            if (pinOverrides?.[node.id]?.[pId] !== undefined) continue;
             const pin = node.pins.find((p) => p.id === pId);
             if (!pin || pin.direction === 'input') continue;
             if (drivenOutputs[nodeId][pId] !== val) {

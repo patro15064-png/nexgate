@@ -12,6 +12,7 @@ import type { SavedCircuit } from '../types/circuit';
 export const MAX_IMPORT_BYTES = 2 * 1024 * 1024; // 2 MB
 export const MAX_CIRCUIT_NODES = 500;
 export const MAX_CIRCUIT_WIRES = 1500;
+export const MAX_ROM_BYTES = 64 * 1024; // 64 KB hard DoS cap (PRD Part 2 Sec 5)
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -105,6 +106,14 @@ const SubCircuitPortMappingSchema = z.object({
     .optional(),
 });
 
+const PinFaultTypeSchema = z.enum(['SA0', 'SA1', 'OPEN']);
+
+const RomLutConfigSchema = z.object({
+  addressBits: z.union([z.literal(4), z.literal(5), z.literal(6), z.literal(8)]),
+  dataBits: z.union([z.literal(4), z.literal(8)]),
+  table: z.array(z.number().int().min(0).max(255)).max(MAX_ROM_BYTES),
+});
+
 const BaseCircuitNodeFields = {
   id: z.string().min(1).max(64),
   type: z.string().min(1).max(40),
@@ -129,6 +138,8 @@ const BaseCircuitNodeFields = {
     .string()
     .regex(/^(?:[A-Z]|Space)$/)
     .optional(),
+  romConfig: RomLutConfigSchema.optional(),
+  pinFaults: z.record(z.string().max(32), PinFaultTypeSchema).optional(),
 };
 
 const InnerSubCircuitNodeSchema = z.object(BaseCircuitNodeFields);

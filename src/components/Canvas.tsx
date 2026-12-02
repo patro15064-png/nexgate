@@ -17,7 +17,7 @@ import {
   snapToGrid,
 } from '../data/components';
 import { useCircuitStore } from '../store/useCircuitStore';
-import type { LogicValue, WirePoint } from '../types/circuit';
+import type { LogicValue, PinDefinition, WirePoint } from '../types/circuit';
 import {
   computeWorldViewportRect,
   cullVisibleNodes,
@@ -32,6 +32,7 @@ import {
   getWirePoints,
 } from '../utils/wireRouter';
 import { GateSymbol, type HoveredPinInfo } from './GateSymbol';
+import { PinContextMenu } from './PinContextMenu';
 
 interface DragSession {
   startWorldX: number;
@@ -114,6 +115,8 @@ export function Canvas() {
   const resetViewport = useCircuitStore((s) => s.resetViewport);
   const setCursorGridPos = useCircuitStore((s) => s.setCursorGridPos);
   const setCommandPaletteOpen = useCircuitStore((s) => s.setCommandPaletteOpen);
+  const setMemoryEditorNodeId = useCircuitStore((s) => s.setMemoryEditorNodeId);
+  const setPinFault = useCircuitStore((s) => s.setPinFault);
   const addNode = useCircuitStore((s) => s.addNode);
   const moveNodes = useCircuitStore((s) => s.moveNodes);
   const rotateSelectedNodes = useCircuitStore((s) => s.rotateSelectedNodes);
@@ -141,6 +144,13 @@ export function Canvas() {
   const [subError, setSubError] = useState<string | null>(null);
   const [wireDraft, setWireDraft] = useState<{ nodeId: string; pinId: string } | null>(null);
   const [hoveredPin, setHoveredPin] = useState<HoveredPinInfo | null>(null);
+  const [pinContextMenu, setPinContextMenu] = useState<{
+    nodeId: string;
+    nodeLabel: string;
+    pin: PinDefinition;
+    clientX: number;
+    clientY: number;
+  } | null>(null);
   const [awaitingKeyBindNodeId, setAwaitingKeyBindNodeId] = useState<string | null>(null);
   const [canvasSize, setCanvasSize] = useState<{ width: number; height: number }>({
     width: 1280,
@@ -843,8 +853,26 @@ export function Canvas() {
                 workspaceMode === 'research' ? timingViolationByNodeId.get(node.id) : undefined
               }
               hasErcContention={ercNodeIds.has(node.id)}
+              showFaults={workspaceMode === 'research'}
               onNodePointerDown={handleNodePointerDown}
+              onNodeDoubleClick={(nId) => {
+                if (workspaceMode === 'research' && node.type === 'ROM_LUT') {
+                  setMemoryEditorNodeId(nId);
+                }
+              }}
               onPinClick={handlePinClick}
+              onPinContextMenu={(info) => {
+                if (workspaceMode !== 'research') return;
+                const targetNode = nodes.find((n) => n.id === info.nodeId);
+                if (!targetNode) return;
+                setPinContextMenu({
+                  nodeId: info.nodeId,
+                  nodeLabel: targetNode.label,
+                  pin: info.pin,
+                  clientX: info.clientX,
+                  clientY: info.clientY,
+                });
+              }}
               onPinHover={setHoveredPin}
               onToggleSwitch={toggleSwitchNode}
               onSetSwitchValue={setSwitchNodeValue}
@@ -906,21 +934,40 @@ export function Canvas() {
       {selectedNodeIds.length === 1 &&
         (() => {
           const single = nodes.find((n) => n.id === selectedNodeIds[0]);
-          if (!single?.subCircuit) return null;
-          return (
-            <div className="absolute top-3 left-3 border border-primary bg-surface-container px-2.5 py-1.5 rounded-sm flex items-center gap-2 font-mono text-mono-sm">
-              <span className="text-accent">
-                IC:{single.label} ({single.subCircuit.nodes.length} nodes)
-              </span>
-              <button
-                type="button"
-                onClick={() => unpackSelectedSubCircuit()}
-                className="px-2 py-0.5 bg-surface border border-outline rounded-sm text-on-surface hover:border-primary transition-colors"
-              >
-                UNPACK
-              </button>
-            </div>
-          );
+          if (single?.subCircuit) {
+            return (
+              <div className="absolute top-3 left-3 border border-primary bg-surface-container px-2.5 py-1.5 rounded-sm flex items-center gap-2 font-mono text-mono-sm">
+                <span className="text-accent">
+                  IC:{single.label} ({single.subCircuit.nodes.length} nodes)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => unpackSelectedSubCircuit()}
+                  className="px-2 py-0.5 bg-surface border border-outline rounded-sm text-on-surface hover:border-primary transition-colors"
+                >
+                  UNPACK
+                </button>
+              </div>
+            );
+          }
+          if (workspaceMode === 'research' && single?.type === 'ROM_LUT') {
+            const cfg = single.romConfig ?? { addressBits: 4, dataBits: 4, table: [] };
+            return (
+              <div className="absolute top-3 left-3 border border-primary bg-surface-container px-2.5 py-1.5 rounded-sm flex items-center gap-2 font-mono text-mono-sm">
+                <span className="text-accent">
+                  {single.label} ({1 << cfg.addressBits}x{cfg.dataBits})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMemoryEditorNodeId(single.id)}
+                  className="px-2 py-0.5 bg-primary border border-primary rounded-sm text-on-primary font-semibold hover:bg-primary-strong transition-colors"
+                >
+                  EDIT MEMORY TABLE
+                </button>
+              </div>
+            );
+          }
+          return null;
         })()}
 
       {/* Empty Canvas Prompt */}
@@ -1058,6 +1105,25 @@ export function Canvas() {
         <span>DEL: DELETE</span>
         <span>SPACE+DRAG: PAN</span>
       </div>
+
+      {/* RESEARCH Mode Right-Click Pin Fault Injection Menu */}
+      {workspaceMode === 'research' && pinContextMenu && (
+        <PinContextMenu
+          x={pinContextMenu.clientX}
+          y={pinContextMenu.clientY}
+          nodeLabel={pinContextMenu.nodeLabel}
+          pinLabel={pinContextMenu.pin.label}
+          currentFault={
+            nodes.find((n) => n.id === pinContextMenu.nodeId)?.pinFaults?.[
+              pinContextMenu.pin.id
+            ]
+          }
+          onSelectFault={(fault) =>
+            setPinFault(pinContextMenu.nodeId, pinContextMenu.pin.id, fault)
+          }
+          onClose={() => setPinContextMenu(null)}
+        />
+      )}
     </main>
   );
 }

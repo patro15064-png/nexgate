@@ -17,6 +17,8 @@ import { Instruments } from './Instruments';
 import { ExportModal } from './ExportModal';
 import { ShortcutsModal } from './ShortcutsModal';
 import { CommandPalette } from './CommandPalette';
+import { MemoryEditor } from './MemoryEditor';
+import { TestbenchModal } from './TestbenchModal';
 import { ErrorBoundary } from './ErrorBoundary';
 
 interface WorkspaceProps {
@@ -198,6 +200,8 @@ export function Workspace({ onBackToLanding }: WorkspaceProps) {
           </ErrorBoundary>
         )}
         <CommandPalette />
+        <MemoryEditor />
+        <TestbenchModal />
         {exportModalOpen && <ExportModal />}
         {shortcutsModalOpen && <ShortcutsModal />}
       </div>

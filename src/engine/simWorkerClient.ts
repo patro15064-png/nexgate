@@ -1,11 +1,29 @@
-import type { CircuitNode, CircuitWire, TimingMode } from '../types/circuit';
+import type {
+  CircuitNode,
+  CircuitWire,
+  TestbenchRow,
+  TestbenchRunReport,
+  TimingMode,
+} from '../types/circuit';
 import { runSimulationTick, type SimulationTickResult } from './simulator';
-import type { WorkerTickRequest, WorkerTickResponse } from './simWorker';
+import { runHeadlessTestbench } from './testbenchRunner';
+import type {
+  WorkerResponse,
+  WorkerTestbenchRequest,
+  WorkerTickRequest,
+} from './simWorker';
 
-type PendingResolver = {
-  resolve: (res: SimulationTickResult) => void;
-  reject: (err: Error) => void;
-};
+type PendingResolver =
+  | {
+      kind: 'tick';
+      resolve: (res: SimulationTickResult) => void;
+      reject: (err: Error) => void;
+    }
+  | {
+      kind: 'testbench';
+      resolve: (report: TestbenchRunReport) => void;
+      reject: (err: Error) => void;
+    };
 
 class SimulationWorkerClient {
   private worker: Worker | null = null;
@@ -25,12 +43,17 @@ class SimulationWorkerClient {
         type: 'module',
       });
 
-      worker.onmessage = (event: MessageEvent<WorkerTickResponse>) => {
-        const { requestId, result } = event.data;
-        const entry = this.pending.get(requestId);
+      worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
+        const data = event.data;
+        const entry = this.pending.get(data.requestId);
         if (!entry) return;
-        this.pending.delete(requestId);
-        entry.resolve(result);
+        this.pending.delete(data.requestId);
+
+        if (data.kind === 'testbench' && entry.kind === 'testbench') {
+          entry.resolve(data.report);
+        } else if (data.kind === 'tick' && entry.kind === 'tick') {
+          entry.resolve(data.result);
+        }
       };
 
       worker.onerror = () => {
@@ -59,6 +82,7 @@ class SimulationWorkerClient {
     wires: CircuitWire[],
     requirePower: boolean,
     timingMode: TimingMode = 'ideal',
+    applyFaults = false,
   ): Promise<{ requestId: number; result: SimulationTickResult }> {
     const requestId = this.nextRequestId;
     this.nextRequestId += 1;
@@ -66,26 +90,73 @@ class SimulationWorkerClient {
 
     const worker = this.ensureWorker();
     if (!worker) {
-      const result = runSimulationTick(nodes, wires, { requirePower, timingMode });
+      const result = runSimulationTick(nodes, wires, {
+        requirePower,
+        timingMode,
+        applyFaults,
+      });
       return { requestId, result };
     }
 
     try {
       const result = await new Promise<SimulationTickResult>((resolve, reject) => {
-        this.pending.set(requestId, { resolve, reject });
+        this.pending.set(requestId, { kind: 'tick', resolve, reject });
         const payload: WorkerTickRequest = {
+          kind: 'tick',
           requestId,
           nodes,
           wires,
           requirePower,
           timingMode,
+          applyFaults,
         };
         worker.postMessage(payload);
       });
       return { requestId, result };
     } catch {
-      const result = runSimulationTick(nodes, wires, { requirePower, timingMode });
+      const result = runSimulationTick(nodes, wires, {
+        requirePower,
+        timingMode,
+        applyFaults,
+      });
       return { requestId, result };
+    }
+  }
+
+  /**
+   * Executes batch JSON/CSV test vectors headlessly inside the Web Worker.
+   */
+  async runTestbench(
+    nodes: CircuitNode[],
+    wires: CircuitWire[],
+    vectors: TestbenchRow[],
+    options: { requirePower: boolean; timingMode: TimingMode; applyFaults: boolean },
+  ): Promise<TestbenchRunReport> {
+    const requestId = this.nextRequestId;
+    this.nextRequestId += 1;
+
+    const worker = this.ensureWorker();
+    if (!worker) {
+      return runHeadlessTestbench(nodes, wires, vectors, options);
+    }
+
+    try {
+      return await new Promise<TestbenchRunReport>((resolve, reject) => {
+        this.pending.set(requestId, { kind: 'testbench', resolve, reject });
+        const payload: WorkerTestbenchRequest = {
+          kind: 'testbench',
+          requestId,
+          nodes,
+          wires,
+          vectors,
+          requirePower: options.requirePower,
+          timingMode: options.timingMode,
+          applyFaults: options.applyFaults,
+        };
+        worker.postMessage(payload);
+      });
+    } catch {
+      return runHeadlessTestbench(nodes, wires, vectors, options);
     }
   }
 

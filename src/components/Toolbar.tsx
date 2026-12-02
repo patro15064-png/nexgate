@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  FlaskConical,
   HelpCircle,
   PanelLeft,
   PanelRight,
@@ -46,17 +47,25 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const ercViolations = useCircuitStore((s) => s.ercViolations);
   const timingViolations = useCircuitStore((s) => s.timingViolations);
   const hazardEvents = useCircuitStore((s) => s.hazardEvents);
+  const testbenchModalOpen = useCircuitStore((s) => s.testbenchModalOpen);
 
   const setCircuitName = useCircuitStore((s) => s.setCircuitName);
   const setLeftDrawerOpen = useCircuitStore((s) => s.setLeftDrawerOpen);
   const setLeftDrawerTab = useCircuitStore((s) => s.setLeftDrawerTab);
   const setRightDockOpen = useCircuitStore((s) => s.setRightDockOpen);
   const setShortcutsModalOpen = useCircuitStore((s) => s.setShortcutsModalOpen);
+  const setTestbenchModalOpen = useCircuitStore((s) => s.setTestbenchModalOpen);
   const setWorkspaceMode = useCircuitStore((s) => s.setWorkspaceMode);
   const setWorkspaceBlueprint = useCircuitStore((s) => s.setWorkspaceBlueprint);
   const togglePinBlueprint = useCircuitStore((s) => s.togglePinBlueprint);
   const setTimingMode = useCircuitStore((s) => s.setTimingMode);
   const selectNode = useCircuitStore((s) => s.selectNode);
+  const clearAllPinFaults = useCircuitStore((s) => s.clearAllPinFaults);
+
+  const activeFaultCount = nodes.reduce(
+    (sum, n) => sum + (n.pinFaults ? Object.keys(n.pinFaults).length : 0),
+    0,
+  );
   const setSimulationStatus = useCircuitStore((s) => s.setSimulationStatus);
   const setClockHz = useCircuitStore((s) => s.setClockHz);
   const setRequirePower = useCircuitStore((s) => s.setRequirePower);
@@ -293,6 +302,34 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
             }`}
           >
             <span>{timingMode === 'real' ? 'TIMING: REAL (ns)' : 'TIMING: IDEAL'}</span>
+          </button>
+        )}
+
+        {workspaceMode === 'research' && activeFaultCount > 0 && (
+          <button
+            type="button"
+            onClick={clearAllPinFaults}
+            title="Clear all Stuck-At / Open pin faults across the schematic"
+            className="inline-flex items-center gap-1 px-2 py-1 border border-[#EF4444] bg-surface rounded-sm font-mono text-[10px] text-[#EF4444] hover:bg-surface-elevated transition-colors"
+          >
+            <span>FAULTS: {activeFaultCount} (CLR)</span>
+          </button>
+        )}
+
+        {workspaceMode === 'research' && (
+          <button
+            type="button"
+            onClick={() => setTestbenchModalOpen(!testbenchModalOpen)}
+            aria-pressed={testbenchModalOpen}
+            title="Open Deterministic JSON/CSV Headless Testbench Runner"
+            className={`hidden md:inline-flex items-center gap-1 px-2 py-1 border rounded-sm font-mono text-[10px] transition-colors ${
+              testbenchModalOpen
+                ? 'bg-surface-elevated border-primary text-accent'
+                : 'bg-surface border-outline text-on-surface-variant hover:text-on-surface hover:border-primary'
+            }`}
+          >
+            <FlaskConical className="w-3 h-3 text-accent" />
+            <span>TESTBENCH</span>
           </button>
         )}
 
