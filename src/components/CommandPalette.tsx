@@ -13,6 +13,7 @@ import { AGENT_SLASH_COMMANDS } from '../agent/providerClient';
 import { COMPONENT_CATALOG, snapToGrid } from '../data/components';
 import { useCircuitStore } from '../store/useCircuitStore';
 import { fuzzyMatchScore } from '../utils/fuzzySearch';
+import { WORKSPACE_LAYOUTS } from '../utils/layoutPrefs';
 import { isAirGappedMode, setAirGappedMode } from '../utils/offlineGuard';
 
 interface PaletteActionItem {
@@ -30,14 +31,14 @@ export function CommandPalette() {
   const setOpen = useCircuitStore((s) => s.setCommandPaletteOpen);
 
   const workspaceMode = useCircuitStore((s) => s.workspaceMode);
-  const workspaceBlueprint = useCircuitStore((s) => s.workspaceBlueprint);
+  const workspaceLayout = useCircuitStore((s) => s.workspaceLayout);
   const simulationStatus = useCircuitStore((s) => s.simulationStatus);
   const requirePower = useCircuitStore((s) => s.requirePower);
   const viewport = useCircuitStore((s) => s.viewport);
 
   const setWorkspaceMode = useCircuitStore((s) => s.setWorkspaceMode);
-  const setWorkspaceBlueprint = useCircuitStore((s) => s.setWorkspaceBlueprint);
-  const togglePinBlueprint = useCircuitStore((s) => s.togglePinBlueprint);
+  const setWorkspaceLayout = useCircuitStore((s) => s.setWorkspaceLayout);
+  const togglePinLayout = useCircuitStore((s) => s.togglePinLayout);
   const setSimulationStatus = useCircuitStore((s) => s.setSimulationStatus);
   const stepSimulation = useCircuitStore((s) => s.stepSimulation);
   const setRequirePower = useCircuitStore((s) => s.setRequirePower);
@@ -81,27 +82,23 @@ export function CommandPalette() {
         run: () =>
           setWorkspaceMode(workspaceMode === 'lab' ? 'research' : 'lab'),
       },
-      {
-        id: 'cmd-view-toggle',
-        group: 'COMMAND',
-        title:
-          workspaceBlueprint === 'A'
-            ? 'Switch to Blueprint B (Zero-Sidebar Canvas)'
-            : 'Switch to Blueprint A (Activity-Rail Studio)',
-        subtitle: 'Hot-swap workspace layout without resetting schematic or AI chat',
-        badge: `VIEW ${workspaceBlueprint === 'A' ? 'B' : 'A'}`,
-        keywords: 'blueprint view a b layout switcher workspace',
-        run: () =>
-          setWorkspaceBlueprint(workspaceBlueprint === 'A' ? 'B' : 'A'),
-      },
+      ...WORKSPACE_LAYOUTS.map((layout) => ({
+        id: `cmd-layout-${layout.id}`,
+        group: 'COMMAND' as const,
+        title: `Switch to ${layout.name}`,
+        subtitle: layout.description,
+        badge: `VIEW ${layout.id}`,
+        keywords: `layout view ${layout.id} ${layout.name} ${layout.shortLabel} workspace blueprint`,
+        run: () => setWorkspaceLayout(layout.id),
+      })),
       {
         id: 'cmd-pin-view',
         group: 'COMMAND',
-        title: `Pin / Unpin Blueprint ${workspaceBlueprint} as Default`,
+        title: `Pin / Unpin Layout ${workspaceLayout} as Default`,
         subtitle: 'Persist preferred layout in localStorage (Zod-validated)',
         badge: 'PIN ★',
-        keywords: 'pin star default blueprint preference',
-        run: () => togglePinBlueprint(),
+        keywords: 'pin star default layout blueprint preference',
+        run: () => togglePinLayout(),
       },
       {
         id: 'cmd-sim-run',
@@ -162,7 +159,12 @@ export function CommandPalette() {
         badge: 'SCOPE',
         keywords: 'logic analyzer oscilloscope waveform ch1',
         run: () => {
-          if (workspaceBlueprint === 'B') {
+          if (
+            workspaceLayout === '2' ||
+            workspaceLayout === '3' ||
+            workspaceLayout === '5' ||
+            workspaceLayout === '6'
+          ) {
             setRightDockTab('analyzer');
           } else {
             setBottomAnalyzerOpen(true);
@@ -177,8 +179,14 @@ export function CommandPalette() {
         badge: 'LABS (6)',
         keywords: 'labs presets examples 74ls83 74ls90',
         run: () => {
-          setLeftDrawerTab('presets');
-          setLeftDrawerOpen(true);
+          if (workspaceLayout === '1' || workspaceLayout === '7') {
+            setLeftDrawerTab('presets');
+            setLeftDrawerOpen(true);
+          } else if (workspaceLayout === '6') {
+            setRightDockTab('parts');
+          } else {
+            setRightDockTab('vault');
+          }
         },
       },
       {
@@ -189,8 +197,14 @@ export function CommandPalette() {
         badge: 'VAULT',
         keywords: 'vault save load import export json',
         run: () => {
-          setLeftDrawerTab('vault');
-          setLeftDrawerOpen(true);
+          if (workspaceLayout === '1' || workspaceLayout === '7') {
+            setLeftDrawerTab('vault');
+            setLeftDrawerOpen(true);
+          } else if (workspaceLayout === '6') {
+            setRightDockTab('parts');
+          } else {
+            setRightDockTab('vault');
+          }
         },
       },
       {
@@ -278,15 +292,15 @@ export function CommandPalette() {
     return [...commandItems, ...slashItems, ...componentItems];
   }, [
     workspaceMode,
-    workspaceBlueprint,
+    workspaceLayout,
     simulationStatus,
     requirePower,
     viewport.panX,
     viewport.panY,
     viewport.zoom,
     setWorkspaceMode,
-    setWorkspaceBlueprint,
-    togglePinBlueprint,
+    setWorkspaceLayout,
+    togglePinLayout,
     setSimulationStatus,
     stepSimulation,
     setRequirePower,

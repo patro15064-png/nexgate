@@ -15,6 +15,7 @@ import type {
   TimingViolation,
   ViewportState,
   WorkspaceBlueprint,
+  WorkspaceLayoutId,
   WorkspaceMode,
 } from '../types/circuit';
 import type { CompiledAgentPlan } from '../agent/circuitTools';
@@ -26,6 +27,11 @@ import {
   loadPreferredBlueprint,
   savePreferredBlueprint,
 } from '../utils/blueprintPrefs';
+import {
+  clearPreferredLayout,
+  loadPreferredLayout,
+  savePreferredLayout,
+} from '../utils/layoutPrefs';
 import {
   packSelectionIntoSubCircuit,
   unpackSubCircuitNode,
@@ -67,6 +73,8 @@ export interface CircuitState {
   workspaceMode: WorkspaceMode;
   workspaceBlueprint: WorkspaceBlueprint;
   pinnedBlueprint: WorkspaceBlueprint | null;
+  workspaceLayout: WorkspaceLayoutId;
+  pinnedLayout: WorkspaceLayoutId | null;
   commandPaletteOpen: boolean;
   agentMenuOpen: boolean;
   exportModalOpen: boolean;
@@ -92,6 +100,8 @@ export interface CircuitState {
   setWorkspaceMode: (mode: WorkspaceMode) => void;
   setWorkspaceBlueprint: (blueprint: WorkspaceBlueprint) => void;
   togglePinBlueprint: () => void;
+  setWorkspaceLayout: (layout: WorkspaceLayoutId) => void;
+  togglePinLayout: () => void;
   setCommandPaletteOpen: (open: boolean) => void;
   setAgentMenuOpen: (open: boolean) => void;
   setExportModalOpen: (open: boolean) => void;
@@ -254,6 +264,7 @@ function clearSimulationFromGraph(
 }
 
 const initialBlueprintPref = loadPreferredBlueprint();
+const initialLayoutPref = loadPreferredLayout();
 
 export const useCircuitStore = create<CircuitState>()(
   temporal(
@@ -278,16 +289,24 @@ export const useCircuitStore = create<CircuitState>()(
       timingViolations: [],
       hazardEvents: [],
       criticalPathNs: 0,
-      leftDrawerOpen: initialBlueprintPref.blueprint === 'A',
+      leftDrawerOpen: initialLayoutPref.layout === '1' || initialLayoutPref.layout === '7',
       leftDrawerTab: 'components',
-      rightDockOpen: true,
-      rightDockTab: initialBlueprintPref.blueprint === 'B' ? 'analyzer' : 'converter',
+      rightDockOpen:
+        initialLayoutPref.layout !== '1' && initialLayoutPref.layout !== '5',
+      rightDockTab:
+        initialLayoutPref.layout === '2' || initialLayoutPref.layout === '6'
+          ? 'parts'
+          : initialLayoutPref.layout === '3'
+            ? 'analyzer'
+            : 'converter',
       bottomAnalyzerOpen: true,
       workspaceMode: 'lab',
       workspaceBlueprint: initialBlueprintPref.blueprint,
       pinnedBlueprint: initialBlueprintPref.pinned
         ? initialBlueprintPref.blueprint
         : null,
+      workspaceLayout: initialLayoutPref.layout,
+      pinnedLayout: initialLayoutPref.pinned ? initialLayoutPref.layout : null,
       commandPaletteOpen: false,
       agentMenuOpen: false,
       exportModalOpen: false,
@@ -394,6 +413,76 @@ export const useCircuitStore = create<CircuitState>()(
           }
           savePreferredBlueprint(state.workspaceBlueprint);
           return { pinnedBlueprint: state.workspaceBlueprint };
+        }),
+      setWorkspaceLayout: (workspaceLayout) =>
+        set((state) => {
+          if (workspaceLayout === state.workspaceLayout) {
+            return {};
+          }
+          if (workspaceLayout === '1') {
+            return {
+              workspaceLayout: '1',
+              leftDrawerOpen: true,
+              rightDockOpen: false,
+              rightDockTab: 'agent',
+            };
+          }
+          if (workspaceLayout === '2') {
+            return {
+              workspaceLayout: '2',
+              rightDockOpen: true,
+              rightDockTab:
+                state.rightDockTab === 'agent' ? 'parts' : state.rightDockTab,
+            };
+          }
+          if (workspaceLayout === '3') {
+            return {
+              workspaceLayout: '3',
+              rightDockOpen: true,
+              rightDockTab:
+                state.rightDockTab === 'parts' || state.rightDockTab === 'labs'
+                  ? 'analyzer'
+                  : state.rightDockTab,
+            };
+          }
+          if (workspaceLayout === '4') {
+            return {
+              workspaceLayout: '4',
+              leftDrawerOpen: true,
+              rightDockOpen: true,
+            };
+          }
+          if (workspaceLayout === '5') {
+            return {
+              workspaceLayout: '5',
+              leftDrawerOpen: false,
+              rightDockOpen: false,
+            };
+          }
+          if (workspaceLayout === '6') {
+            return {
+              workspaceLayout: '6',
+              rightDockOpen: true,
+              rightDockTab:
+                state.rightDockTab === 'converter' || state.rightDockTab === 'labs'
+                  ? 'parts'
+                  : state.rightDockTab,
+            };
+          }
+          return {
+            workspaceLayout: '7',
+            leftDrawerOpen: true,
+            rightDockOpen: true,
+          };
+        }),
+      togglePinLayout: () =>
+        set((state) => {
+          if (state.pinnedLayout === state.workspaceLayout) {
+            clearPreferredLayout();
+            return { pinnedLayout: null };
+          }
+          savePreferredLayout(state.workspaceLayout);
+          return { pinnedLayout: state.workspaceLayout };
         }),
       setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
       setAgentMenuOpen: (agentMenuOpen) =>

@@ -96,9 +96,13 @@ function readNodeSignalValue(node: CircuitNode | undefined, pinId: string): Logi
 
 interface LogicAnalyzerProps {
   embedded?: boolean;
+  heightClass?: string;
 }
 
-export function LogicAnalyzer({ embedded = false }: LogicAnalyzerProps) {
+export function LogicAnalyzer({
+  embedded = false,
+  heightClass = 'h-[156px]',
+}: LogicAnalyzerProps) {
   const nodes = useCircuitStore((s) => s.nodes);
   const circuitName = useCircuitStore((s) => s.circuitName);
   const simulationStatus = useCircuitStore((s) => s.simulationStatus);
@@ -500,7 +504,7 @@ export function LogicAnalyzer({ embedded = false }: LogicAnalyzerProps) {
       className={`${
         embedded
           ? 'flex-1 min-h-0 bg-surface-container flex flex-col'
-          : `${bottomAnalyzerOpen ? 'h-[156px]' : 'h-7'} border-t border-outline bg-surface-container flex flex-col shrink-0`
+          : `${bottomAnalyzerOpen ? heightClass : 'h-7'} border-t border-outline bg-surface-container flex flex-col shrink-0`
       }`}
     >
       {/* Compact Horizontal Oscilloscope Header */}

@@ -4,6 +4,11 @@ import {
   BlueprintIdSchema,
   parseBlueprintPreference,
 } from '../src/utils/blueprintPrefs.ts';
+import {
+  WORKSPACE_LAYOUTS,
+  WorkspaceLayoutSchema,
+  parseWorkspaceLayout,
+} from '../src/utils/layoutPrefs.ts';
 import { fuzzyMatchScore } from '../src/utils/fuzzySearch.ts';
 
 test('parseBlueprintPreference validates A/B and fails safe to A on tampered input', () => {
@@ -16,6 +21,19 @@ test('parseBlueprintPreference validates A/B and fails safe to A on tampered inp
   assert.equal(parseBlueprintPreference('C_INJECTED'), 'A');
   assert.equal(parseBlueprintPreference('__proto__'), 'A');
   assert.equal(parseBlueprintPreference({ blueprint: 'B' }), 'A');
+});
+
+test('parseWorkspaceLayout validates 1..7 and fails safe to 1 on tampered input', () => {
+  assert.equal(WORKSPACE_LAYOUTS.length, 7);
+  for (const id of ['1', '2', '3', '4', '5', '6', '7'] as const) {
+    assert.equal(WorkspaceLayoutSchema.parse(id), id);
+    assert.equal(parseWorkspaceLayout(id), id);
+  }
+  assert.equal(parseWorkspaceLayout(null), '1');
+  assert.equal(parseWorkspaceLayout('99'), '1');
+  assert.equal(parseWorkspaceLayout('0'), '1');
+  assert.equal(parseWorkspaceLayout('__proto__'), '1');
+  assert.equal(parseWorkspaceLayout({ layout: '4' }), '1');
 });
 
 test('fuzzyMatchScore ranks exact, prefix, substring, and subsequence matches cleanly', () => {

@@ -104,8 +104,12 @@ export function Canvas() {
   const simulationStatus = useCircuitStore((s) => s.simulationStatus);
   const clockHz = useCircuitStore((s) => s.clockHz);
   const requirePower = useCircuitStore((s) => s.requirePower);
-  const workspaceBlueprint = useCircuitStore((s) => s.workspaceBlueprint);
+  const workspaceLayout = useCircuitStore((s) => s.workspaceLayout);
   const workspaceMode = useCircuitStore((s) => s.workspaceMode);
+  const rightDockOpen = useCircuitStore((s) => s.rightDockOpen);
+  const rightDockTab = useCircuitStore((s) => s.rightDockTab);
+  const setRightDockOpen = useCircuitStore((s) => s.setRightDockOpen);
+  const setRightDockTab = useCircuitStore((s) => s.setRightDockTab);
   const timingMode = useCircuitStore((s) => s.timingMode);
   const ercViolations = useCircuitStore((s) => s.ercViolations);
   const timingViolations = useCircuitStore((s) => s.timingViolations);
@@ -1054,8 +1058,8 @@ export function Canvas() {
         </div>
       )}
 
-      {/* Blueprint B Centered Floating Command/Component Search Trigger */}
-      {workspaceBlueprint === 'B' && !wireDraft && (
+      {/* Layout 5 Zen Mode Centered Floating Command/Component Search Trigger */}
+      {workspaceLayout === '5' && !wireDraft && (
         <button
           type="button"
           onClick={() => setCommandPaletteOpen(true)}
@@ -1063,7 +1067,7 @@ export function Canvas() {
           className="absolute top-3 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-2.5 px-3 py-1.5 bg-surface-container border border-outline-strong hover:border-primary rounded-sm font-mono text-[11px] text-on-surface-variant hover:text-on-surface transition-colors"
         >
           <Search className="w-3.5 h-3.5 text-accent shrink-0" />
-          <span>&gt; Search components, commands...</span>
+          <span>&gt; Type a gate, 74xx IC, or /build command...</span>
           <span className="px-1.5 py-0.5 bg-surface border border-outline rounded-sm text-[10px] text-accent">
             Ctrl+K
           </span>
@@ -1098,13 +1102,57 @@ export function Canvas() {
         </button>
       </div>
 
-      {/* Bottom-right Controls Legend */}
-      <div className="hidden lg:flex absolute right-3 bottom-3 border border-outline bg-surface-container px-2.5 py-1 rounded-sm items-center gap-3 font-mono text-mono-sm text-on-surface-variant">
-        <span>CTRL+Z/Y: UNDO/REDO</span>
-        <span>R: ROTATE</span>
-        <span>DEL: DELETE</span>
-        <span>SPACE+DRAG: PAN</span>
-      </div>
+      {/* Bottom-right Zen Quick Triggers (Layout 5) or Controls Legend */}
+      {workspaceLayout === '5' ? (
+        <div
+          role="group"
+          aria-label="Zen workspace quick drawer triggers"
+          className="absolute right-3 bottom-3 z-20 inline-flex items-center border border-outline bg-surface-container rounded-sm overflow-hidden"
+        >
+          {(
+            [
+              { id: 'parts', label: 'PARTS' },
+              { id: 'analyzer', label: 'ANALYZER' },
+              { id: 'converter', label: 'K-MAP' },
+              { id: 'vault', label: 'VAULT' },
+              { id: 'agent', label: 'AI AGENT' },
+            ] as const
+          ).map((btn, idx) => {
+            const active = rightDockOpen && rightDockTab === btn.id;
+            return (
+              <button
+                key={btn.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  if (active) {
+                    setRightDockOpen(false);
+                  } else {
+                    setRightDockTab(btn.id);
+                    setRightDockOpen(true);
+                  }
+                }}
+                className={`px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider transition-colors ${
+                  idx > 0 ? 'border-l border-outline' : ''
+                } ${
+                  active
+                    ? 'bg-surface-elevated text-accent font-semibold'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
+                }`}
+              >
+                {btn.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="hidden lg:flex absolute right-3 bottom-3 border border-outline bg-surface-container px-2.5 py-1 rounded-sm items-center gap-3 font-mono text-mono-sm text-on-surface-variant">
+          <span>CTRL+Z/Y: UNDO/REDO</span>
+          <span>R: ROTATE</span>
+          <span>DEL: DELETE</span>
+          <span>SPACE+DRAG: PAN</span>
+        </div>
+      )}
 
       {/* RESEARCH Mode Right-Click Pin Fault Injection Menu */}
       {workspaceMode === 'research' && pinContextMenu && (

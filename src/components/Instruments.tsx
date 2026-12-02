@@ -1,91 +1,327 @@
 import { useState } from 'react';
-import { Maximize2, Minimize2 } from 'lucide-react';
+import { Maximize2, Minimize2, X } from 'lucide-react';
 import { hasAnyStoredKey } from '../agent/keyVault';
 import { useCircuitStore } from '../store/useCircuitStore';
+import type { RightDockTab } from '../types/circuit';
 import { AgentMenu } from './AgentMenu';
+import { LiveHdlPanel } from './LiveHdlPanel';
 import { LogicAnalyzer } from './LogicAnalyzer';
 import { LogicConverter } from './LogicConverter';
+import { LabsPresetsView, PartsLibraryView, VaultView } from './Sidebar';
+
+function VaultWithLabsPanel() {
+  const [subTab, setSubTab] = useState<'vault' | 'labs'>('vault');
+  return (
+    <div className="flex-1 flex flex-col min-h-0">
+      <div className="border-b border-outline bg-surface grid grid-cols-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => setSubTab('vault')}
+          className={`py-1.5 font-mono text-[10px] uppercase tracking-wider border-r border-outline transition-colors ${
+            subTab === 'vault'
+              ? 'bg-surface-elevated text-accent font-semibold'
+              : 'text-on-surface-variant hover:text-on-surface'
+          }`}
+        >
+          CIRCUITS VAULT
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('labs')}
+          className={`py-1.5 font-mono text-[10px] uppercase tracking-wider transition-colors ${
+            subTab === 'labs'
+              ? 'bg-surface-elevated text-accent font-semibold'
+              : 'text-on-surface-variant hover:text-on-surface'
+          }`}
+        >
+          LAB PRESETS (6)
+        </button>
+      </div>
+      {subTab === 'vault' ? <VaultView /> : <LabsPresetsView />}
+    </div>
+  );
+}
+
+function PartsWithLabsVaultPanel() {
+  const [subTab, setSubTab] = useState<'parts' | 'labs' | 'vault'>('parts');
+  return (
+    <div className="flex-1 flex flex-col min-h-0">
+      <div className="border-b border-outline bg-surface grid grid-cols-3 shrink-0">
+        <button
+          type="button"
+          onClick={() => setSubTab('parts')}
+          className={`py-1.5 font-mono text-[10px] uppercase tracking-wider border-r border-outline transition-colors ${
+            subTab === 'parts'
+              ? 'bg-surface-elevated text-accent font-semibold'
+              : 'text-on-surface-variant hover:text-on-surface'
+          }`}
+        >
+          PARTS
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('labs')}
+          className={`py-1.5 font-mono text-[10px] uppercase tracking-wider border-r border-outline transition-colors ${
+            subTab === 'labs'
+              ? 'bg-surface-elevated text-accent font-semibold'
+              : 'text-on-surface-variant hover:text-on-surface'
+          }`}
+        >
+          LABS (6)
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('vault')}
+          className={`py-1.5 font-mono text-[10px] uppercase tracking-wider transition-colors ${
+            subTab === 'vault'
+              ? 'bg-surface-elevated text-accent font-semibold'
+              : 'text-on-surface-variant hover:text-on-surface'
+          }`}
+        >
+          VAULT
+        </button>
+      </div>
+      {subTab === 'parts' ? (
+        <PartsLibraryView />
+      ) : subTab === 'labs' ? (
+        <LabsPresetsView />
+      ) : (
+        <VaultView />
+      )}
+    </div>
+  );
+}
+
+function renderTabBody(tab: RightDockTab, includePartsLabsToggle = false) {
+  switch (tab) {
+    case 'parts':
+      return includePartsLabsToggle ? <PartsWithLabsVaultPanel /> : <PartsLibraryView />;
+    case 'labs':
+      return <LabsPresetsView />;
+    case 'vault':
+      return <VaultWithLabsPanel />;
+    case 'analyzer':
+      return <LogicAnalyzer embedded />;
+    case 'converter':
+      return <LogicConverter />;
+    case 'agent':
+      return <AgentMenu />;
+  }
+}
 
 export function Instruments() {
+  const workspaceLayout = useCircuitStore((s) => s.workspaceLayout);
   const rightDockTab = useCircuitStore((s) => s.rightDockTab);
   const setRightDockTab = useCircuitStore((s) => s.setRightDockTab);
-  const workspaceBlueprint = useCircuitStore((s) => s.workspaceBlueprint);
+  const setRightDockOpen = useCircuitStore((s) => s.setRightDockOpen);
   const [expanded, setExpanded] = useState(false);
   const hasKey = hasAnyStoredKey();
-  const isBlueprintB = workspaceBlueprint === 'B';
-  const activeTab = !isBlueprintB && rightDockTab === 'analyzer' ? 'converter' : rightDockTab;
+
+  // Layout 1: Right slide-over 340px AI Agent drawer
+  if (workspaceLayout === '1') {
+    return (
+      <aside
+        aria-label="Slide-over AI Circuit Agent"
+        className={`absolute top-0 right-0 bottom-0 z-30 ${
+          expanded ? 'w-[440px]' : 'w-[340px]'
+        } max-w-[92vw] border-l border-outline bg-surface-container flex flex-col min-h-0`}
+      >
+        <div className="h-9 px-3 border-b border-outline bg-surface flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-accent font-semibold">
+            <span>AI CIRCUIT AGENT</span>
+            {hasKey && (
+              <span
+                className="w-1.5 h-1.5 bg-primary rounded-[1px]"
+                title="BYOK key connected"
+              />
+            )}
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setExpanded((prev) => !prev)}
+              title={expanded ? 'Compact Drawer (340px)' : 'Expand Drawer (440px)'}
+              aria-label={expanded ? 'Compact Drawer' : 'Expand Drawer'}
+              className="w-6 h-6 inline-flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated rounded-sm transition-colors"
+            >
+              {expanded ? (
+                <Minimize2 className="w-3.5 h-3.5" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRightDockOpen(false)}
+              title="Close AI Agent Drawer"
+              aria-label="Close AI Agent Drawer"
+              className="w-6 h-6 inline-flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated rounded-sm transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+        <AgentMenu />
+      </aside>
+    );
+  }
+
+  // Layout 4: Quad-Pane Engineering Cockpit — vertical 45/55 split (K-Map over AI Agent)
+  if (workspaceLayout === '4') {
+    return (
+      <aside
+        aria-label="Right Quad-Pane Split Dock"
+        className={`${
+          expanded ? 'w-[420px]' : 'w-80'
+        } border-l border-outline bg-surface-container flex flex-col shrink-0 min-h-0`}
+      >
+        <div className="h-7 px-2.5 border-b border-outline bg-surface flex items-center justify-between shrink-0">
+          <span className="font-mono text-[10px] text-accent uppercase tracking-wider font-semibold">
+            K-MAP &bull; AI AGENT SPLIT
+          </span>
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            title={expanded ? 'Compact Split (320px)' : 'Expand Split (420px)'}
+            aria-label={expanded ? 'Compact Split' : 'Expand Split'}
+            className="w-6 h-6 inline-flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated rounded-sm transition-colors"
+          >
+            {expanded ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+          </button>
+        </div>
+        <div className="h-[45%] min-h-[180px] border-b border-outline flex flex-col min-h-0">
+          <LogicConverter />
+        </div>
+        <div className="flex-1 min-h-[200px] flex flex-col min-h-0">
+          <AgentMenu />
+        </div>
+      </aside>
+    );
+  }
+
+  // Layout 7: Hardware HDL Split Studio — 360px vertical 50/50 split (HDL/Testbench over AI Agent)
+  if (workspaceLayout === '7') {
+    return (
+      <aside
+        aria-label="Hardware HDL and AI Split Dock"
+        className={`${
+          expanded ? 'w-[440px]' : 'w-[360px]'
+        } border-l border-outline bg-surface-container flex flex-col shrink-0 min-h-0`}
+      >
+        <div className="h-1/2 min-h-[190px] border-b border-outline flex flex-col min-h-0">
+          <LiveHdlPanel />
+        </div>
+        <div className="h-1/2 min-h-[190px] flex flex-col min-h-0">
+          <AgentMenu />
+        </div>
+      </aside>
+    );
+  }
+
+  // Tabbed Right Docks / Drawers for Layouts 2, 3, 5, 6
+  const tabs: Array<{ id: RightDockTab; label: string; dot?: boolean }> =
+    workspaceLayout === '2'
+      ? [
+          { id: 'parts', label: 'PARTS' },
+          { id: 'analyzer', label: 'ANALYZER' },
+          { id: 'converter', label: 'K-MAP' },
+          { id: 'vault', label: 'VAULT' },
+        ]
+      : workspaceLayout === '3'
+        ? [
+            { id: 'analyzer', label: 'ANALYZER' },
+            { id: 'converter', label: 'K-MAP' },
+            { id: 'agent', label: 'AI CHAT', dot: hasKey },
+            { id: 'vault', label: 'VAULT' },
+          ]
+        : workspaceLayout === '5'
+          ? [
+              { id: 'parts', label: 'PARTS' },
+              { id: 'analyzer', label: 'ANALYZER' },
+              { id: 'converter', label: 'K-MAP' },
+              { id: 'vault', label: 'VAULT' },
+              { id: 'agent', label: 'AI', dot: hasKey },
+            ]
+          : [
+              { id: 'parts', label: 'PARTS' },
+              { id: 'analyzer', label: 'ANALYZER' },
+              { id: 'agent', label: 'AI AGENT', dot: hasKey },
+            ];
+
+  const resolvedTab = tabs.some((t) => t.id === rightDockTab)
+    ? rightDockTab
+    : workspaceLayout === '5' && rightDockTab === 'labs'
+      ? 'vault'
+      : tabs[0].id;
+
+  const isZenOverlay = workspaceLayout === '5';
+  const baseWidthClass =
+    workspaceLayout === '3' || workspaceLayout === '5'
+      ? expanded
+        ? 'w-[440px]'
+        : 'w-[340px]'
+      : expanded
+        ? 'w-[440px]'
+        : 'w-80';
 
   return (
     <aside
       aria-label="Right Workbench Dock"
       className={`${
-        expanded ? 'w-[440px]' : 'w-80'
-      } border-l border-outline bg-surface-container flex flex-col shrink-0 transition-[width] duration-150 min-h-0`}
+        isZenOverlay ? 'absolute top-0 right-0 bottom-0 z-30 max-w-[92vw]' : 'shrink-0'
+      } ${baseWidthClass} border-l border-outline bg-surface-container flex flex-col min-h-0`}
     >
-      {/* Top-Level Dock Tabs + Compact/Expand Toggle */}
       <div className="border-b border-outline bg-surface flex items-stretch justify-between shrink-0">
-        <div className={`flex-1 grid ${isBlueprintB ? 'grid-cols-3' : 'grid-cols-2'}`}>
-          {isBlueprintB && (
-            <button
-              type="button"
-              onClick={() => setRightDockTab('analyzer')}
-              className={`py-2 px-1.5 font-mono text-[10px] uppercase tracking-wider border-r border-outline border-b-2 transition-colors truncate ${
-                activeTab === 'analyzer'
-                  ? 'bg-surface-container text-accent font-semibold border-b-primary'
-                  : 'text-on-surface-variant border-b-transparent hover:text-on-surface hover:bg-surface-elevated'
-              }`}
-            >
-              8-CH ANALYZER
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setRightDockTab('converter')}
-            className={`py-2 px-2 font-mono text-[10px] uppercase tracking-wider border-r border-outline border-b-2 transition-colors truncate ${
-              activeTab === 'converter'
-                ? 'bg-surface-container text-accent font-semibold border-b-primary'
-                : 'text-on-surface-variant border-b-transparent hover:text-on-surface hover:bg-surface-elevated'
-            }`}
-          >
-            {isBlueprintB ? 'K-MAP / CONV' : 'LOGIC CONV / KMAP'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setRightDockTab('agent')}
-            className={`py-2 px-2 font-mono text-[10px] uppercase tracking-wider border-r border-outline border-b-2 inline-flex items-center justify-center gap-1.5 transition-colors truncate ${
-              activeTab === 'agent'
-                ? 'bg-surface-container text-accent font-semibold border-b-primary'
-                : 'text-on-surface-variant border-b-transparent hover:text-on-surface hover:bg-surface-elevated'
-            }`}
-          >
-            <span>{isBlueprintB ? 'AI CHAT' : 'AI AGENT'}</span>
-            {hasKey && (
-              <span
-                className="w-1.5 h-1.5 bg-primary rounded-[1px] shrink-0"
-                title="BYOK key connected"
-              />
-            )}
-          </button>
+        <div className="flex-1 flex items-stretch min-w-0">
+          {tabs.map((tab) => {
+            const active = resolvedTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setRightDockTab(tab.id)}
+                className={`flex-1 py-2 px-1.5 font-mono text-[10px] uppercase tracking-wider border-r border-outline border-b-2 inline-flex items-center justify-center gap-1 transition-colors truncate ${
+                  active
+                    ? 'bg-surface-container text-accent font-semibold border-b-primary'
+                    : 'text-on-surface-variant border-b-transparent hover:text-on-surface hover:bg-surface-elevated'
+                }`}
+              >
+                <span className="truncate">{tab.label}</span>
+                {tab.dot && (
+                  <span
+                    className="w-1.5 h-1.5 bg-primary rounded-[1px] shrink-0"
+                    title="BYOK key connected"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
-          title={expanded ? 'Compact Right Dock (320px)' : 'Expand Right Dock (440px)'}
+          title={expanded ? 'Compact Right Dock' : 'Expand Right Dock (440px)'}
           aria-label={expanded ? 'Compact Right Dock' : 'Expand Right Dock'}
           className="w-8 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated transition-colors shrink-0"
         >
           {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
         </button>
+
+        {isZenOverlay && (
+          <button
+            type="button"
+            onClick={() => setRightDockOpen(false)}
+            title="Close Zen Drawer"
+            aria-label="Close Zen Drawer"
+            className="w-8 border-l border-outline flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated transition-colors shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
-      {activeTab === 'analyzer' ? (
-        <LogicAnalyzer embedded />
-      ) : activeTab === 'converter' ? (
-        <LogicConverter />
-      ) : (
-        <AgentMenu />
-      )}
+      {renderTabBody(resolvedTab, workspaceLayout === '6')}
     </aside>
   );
 }

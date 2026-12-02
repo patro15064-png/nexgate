@@ -119,7 +119,15 @@ export type WorkspaceMode = 'lab' | 'research';
 
 export type WorkspaceBlueprint = 'A' | 'B';
 
-export type RightDockTab = 'converter' | 'agent' | 'analyzer';
+export type WorkspaceLayoutId = '1' | '2' | '3' | '4' | '5' | '6' | '7';
+
+export type RightDockTab =
+  | 'converter'
+  | 'agent'
+  | 'analyzer'
+  | 'parts'
+  | 'vault'
+  | 'labs';
 
 export type TimingMode = 'ideal' | 'real';
 

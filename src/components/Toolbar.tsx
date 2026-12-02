@@ -19,6 +19,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useCircuitStore } from '../store/useCircuitStore';
+import { WORKSPACE_LAYOUTS } from '../utils/layoutPrefs';
 import {
   isAirGappedMode,
   setAirGappedMode,
@@ -48,8 +49,8 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const rightDockOpen = useCircuitStore((s) => s.rightDockOpen);
   const shortcutsModalOpen = useCircuitStore((s) => s.shortcutsModalOpen);
   const workspaceMode = useCircuitStore((s) => s.workspaceMode);
-  const workspaceBlueprint = useCircuitStore((s) => s.workspaceBlueprint);
-  const pinnedBlueprint = useCircuitStore((s) => s.pinnedBlueprint);
+  const workspaceLayout = useCircuitStore((s) => s.workspaceLayout);
+  const pinnedLayout = useCircuitStore((s) => s.pinnedLayout);
   const timingMode = useCircuitStore((s) => s.timingMode);
   const ercViolations = useCircuitStore((s) => s.ercViolations);
   const timingViolations = useCircuitStore((s) => s.timingViolations);
@@ -63,8 +64,8 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const setShortcutsModalOpen = useCircuitStore((s) => s.setShortcutsModalOpen);
   const setTestbenchModalOpen = useCircuitStore((s) => s.setTestbenchModalOpen);
   const setWorkspaceMode = useCircuitStore((s) => s.setWorkspaceMode);
-  const setWorkspaceBlueprint = useCircuitStore((s) => s.setWorkspaceBlueprint);
-  const togglePinBlueprint = useCircuitStore((s) => s.togglePinBlueprint);
+  const setWorkspaceLayout = useCircuitStore((s) => s.setWorkspaceLayout);
+  const togglePinLayout = useCircuitStore((s) => s.togglePinLayout);
   const setTimingMode = useCircuitStore((s) => s.setTimingMode);
   const selectNode = useCircuitStore((s) => s.selectNode);
   const clearAllPinFaults = useCircuitStore((s) => s.clearAllPinFaults);
@@ -379,64 +380,60 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
           </button>
         </div>
 
-        {/* [ VIEW: A | B ] ★ Live Layout Blueprint Switcher & Pin */}
+        {/* [ VIEW: 1 | 2 | 3 | 4 | 5 | 6 | 7 ] ★ Live 7-Layout Switcher & Pin */}
         <div
           role="group"
-          aria-label="Layout blueprint switcher"
+          aria-label="Workspace layout switcher"
           className="hidden sm:inline-flex items-center border border-outline bg-surface rounded-sm overflow-hidden shrink-0"
         >
           <span className="px-1.5 py-1 font-mono text-[10px] text-on-surface-variant border-r border-outline select-none">
             VIEW:
           </span>
+          {WORKSPACE_LAYOUTS.map((layout, idx) => {
+            const active = workspaceLayout === layout.id;
+            return (
+              <button
+                key={layout.id}
+                type="button"
+                onClick={() => setWorkspaceLayout(layout.id)}
+                aria-pressed={active}
+                aria-label={layout.name}
+                title={`${layout.name} — ${layout.description}`}
+                className={`px-1.5 py-1 font-mono text-[10px] font-semibold transition-colors ${
+                  idx > 0 ? 'border-l border-outline' : ''
+                } ${
+                  active
+                    ? 'bg-primary text-on-primary'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
+                }`}
+              >
+                {layout.id}
+              </button>
+            );
+          })}
           <button
             type="button"
-            onClick={() => setWorkspaceBlueprint('A')}
-            aria-pressed={workspaceBlueprint === 'A'}
-            title="Blueprint A: Classic Wide Drawer + Bottom 8-CH Oscilloscope"
-            className={`px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
-              workspaceBlueprint === 'A'
-                ? 'bg-surface-elevated text-accent'
-                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
-            }`}
-          >
-            A
-          </button>
-          <button
-            type="button"
-            onClick={() => setWorkspaceBlueprint('B')}
-            aria-pressed={workspaceBlueprint === 'B'}
-            title="Blueprint B: Canvas-Max Compact Rail + Floating Ctrl+K Search + Docked Analyzer"
-            className={`px-2 py-1 font-mono text-[10px] font-semibold border-l border-outline transition-colors ${
-              workspaceBlueprint === 'B'
-                ? 'bg-surface-elevated text-accent'
-                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
-            }`}
-          >
-            B
-          </button>
-          <button
-            type="button"
-            onClick={togglePinBlueprint}
-            aria-pressed={pinnedBlueprint === workspaceBlueprint}
+            onClick={togglePinLayout}
+            aria-pressed={pinnedLayout === workspaceLayout}
             title={
-              pinnedBlueprint === workspaceBlueprint
-                ? `Blueprint ${workspaceBlueprint} pinned in localStorage (click to unpin)`
-                : `Pin Blueprint ${workspaceBlueprint} as your default startup layout`
+              pinnedLayout === workspaceLayout
+                ? `Layout ${workspaceLayout} pinned in localStorage (click to unpin)`
+                : `Pin Layout ${workspaceLayout} as your default startup layout`
             }
             aria-label={
-              pinnedBlueprint === workspaceBlueprint
-                ? `Unpin Blueprint ${workspaceBlueprint}`
-                : `Pin Blueprint ${workspaceBlueprint}`
+              pinnedLayout === workspaceLayout
+                ? `Unpin Layout ${workspaceLayout}`
+                : `Pin Layout ${workspaceLayout}`
             }
             className={`px-1.5 py-1 border-l border-outline inline-flex items-center justify-center transition-colors ${
-              pinnedBlueprint === workspaceBlueprint
+              pinnedLayout === workspaceLayout
                 ? 'bg-surface-elevated text-accent'
                 : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
             }`}
           >
             <Star
               className={`w-3 h-3 ${
-                pinnedBlueprint === workspaceBlueprint ? 'fill-current' : ''
+                pinnedLayout === workspaceLayout ? 'fill-current' : ''
               }`}
             />
           </button>

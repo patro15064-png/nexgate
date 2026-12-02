@@ -45,7 +45,7 @@ University Digital Logic Design (DLD) labs deserve modern EDA ergonomics without
 | **8-Channel Logic Analyzer** | Full-width collapsible `156px` bottom oscilloscope capturing at `60fps` with `CH1–CH8` color probes, `0.5s–10.0s` time window, history scroll, and `T={ms}ms` crosshair. |
 | **Bidirectional Logic Converter** | Scans live circuits into Truth Tables + SOP/POS, renders interactive `2–4` variable Gray-code **K-Maps** (with Quine-McCluskey simplifier), and auto-wires Gate or NAND-Only circuits via **ELKjs**. |
 | **BYOK OpenCode AI Agent** | Embedded Right-Dock multi-turn chat (`Ctrl+K`) supporting OpenAI, Anthropic, Google Gemini & OpenRouter via your own key, Zod-checked tool calls, rate limiting, and **Apply / Reject** diff previews. |
-| **Dual-Mode & Live Layout Switcher** | Progressive **`[ LAB \| RESEARCH ]`** disclosure toggle (zero research clutter in `LAB`) plus live **`[ VIEW: A \| B ] ★`** workspace blueprint switcher (`localStorage`-pinned via Zod `BlueprintIdSchema`) and `Ctrl+K` fuzzy **`CommandPalette`**. |
+| **Dual-Mode & 7-Layout Switcher** | Progressive **`[ LAB \| RESEARCH ]`** disclosure toggle (zero research clutter in `LAB`) plus live **`[ VIEW: 1 \| 2 \| 3 \| 4 \| 5 \| 6 \| 7 ] ★`** hot-swappable workspace layouts (Oscilloscope Bench Split, AI Co-Pilot Left-Rail, Bottom Component Tray, Quad-Pane Cockpit, Zen Canvas + `Ctrl+K`, Logic-First Split Lab, Hardware HDL Studio) persisted via Zod `WorkspaceLayoutSchema` (`nexgate_layout_id`). |
 | **Nanosecond Timing & IEEE-1164 ERC** | Authentic SN74LSxx datasheet `$t_{PLH}/t_{PHL}$` delta-time event simulation (`TIMING: REAL (ns)`), static-0/static-1 glitch detection, flip-flop `$t_{su}/t_h$` race alerts (`SETUP RACE`), Always-Active `1+0 -> X` bus contention ERC, and `T1/T2` `Δt` oscilloscope cursors. |
 | **ROM/LUT, Faults & Testbench** | Configurable programmable **`ROM / LUT`** block (`16x4`–`256x8` Hex/Bin/CSV editor, capped at `64 KB`), right-click **`S-A-0` / `S-A-1` / `OPEN`** pin fault injection, and headless Web Worker JSON/CSV **Testbench Runner** (`<= 10,000` cycles, coverage & timing metrics). |
 | **Academic Exports & Air-Gap PWA** | TeX-escaped **`CircuiTikZ` (`.tex`)**, IEEE-1364 **Structural Verilog (`.v`)**, IEEE **`.vcd`** waveform dumps, offline Service Worker PWA cache (`sw.js`), and 1-click **Air-Gapped Institutional Lock** blocking external network, AI API, and cross-origin bridge calls. |
@@ -150,12 +150,12 @@ nexgate/
 │   └── phase12AcademicAndOffline.test.ts # LaTeX/Verilog/VCD sanitization & Air-Gapped lock tests
 └── src/
     ├── agent/                # keyVault.ts · rateLimiter.ts · circuitTools.ts · providerClient.ts
-    ├── components/           # LandingPage · Workspace · Toolbar · Sidebar · Canvas · CommandPalette · LogicAnalyzer · LogicConverter · AgentMenu · MemoryEditor · PinContextMenu · TestbenchModal · ExportModal · ShortcutsModal · ErrorBoundary
+    ├── components/           # LandingPage · Workspace · Toolbar · Sidebar · BottomPartsTray · LiveHdlPanel · Canvas · CommandPalette · LogicAnalyzer · LogicConverter · AgentMenu · MemoryEditor · PinContextMenu · TestbenchModal · ExportModal · ShortcutsModal · ErrorBoundary
     ├── data/                 # components.ts · icCatalog.ts (26 74xx ICs + ROM_LUT) · timingSpecs.ts · presets.ts (6 DLD labs)
     ├── engine/               # simulator.ts · simWorker.ts · simWorkerCore.ts · simWorkerClient.ts · testbenchRunner.ts · netResolver.ts · timingCheck.ts · icEvaluator.ts · booleanParser.ts · synthesizer.ts
-    ├── store/                # useCircuitStore.ts (Zustand + Zundo + Worker Epoch Sync + Blueprint Switcher)
+    ├── store/                # useCircuitStore.ts (Zustand + Zundo + Worker Epoch Sync + 7-Layout Switcher)
     ├── types/                # circuit.ts
-    └── utils/                # security.ts · academicExport.ts · offlineGuard.ts · blueprintPrefs.ts · fuzzySearch.ts · viewportCulling.ts · wireRouter.ts · subCircuit.ts · vaultStorage.ts · appBridge.ts · export.ts
+    └── utils/                # security.ts · academicExport.ts · offlineGuard.ts · layoutPrefs.ts · blueprintPrefs.ts · fuzzySearch.ts · viewportCulling.ts · wireRouter.ts · subCircuit.ts · vaultStorage.ts · appBridge.ts · export.ts
 ```
 
 ---
@@ -196,6 +196,7 @@ npm run deploy
 - [x] **Phase 10:** Authentic 74xx `$t_{pd}$` Datasheet Propagation Delays, Delta-Time Event Queue, Flip-Flop `$t_{su}/t_h$` Race Checker, Static-0/1 Glitch Detection, IEEE-1164 `1+0 -> X` Bus Contention ERC & `Δt` Oscilloscope Cursors
 - [x] **Phase 11:** Programmable `ROM / LUT` Hex/Binary/CSV Editor (`MemoryEditor.tsx`, 64 KB cap), Right-Click `S-A-0` / `S-A-1` / `OPEN` Fault Injection (`PinContextMenu.tsx`), and Headless Web Worker JSON/CSV `TestbenchModal.tsx` Runner (`<= 10,000` cycles)
 - [x] **Phase 12:** TeX-Escaped `CircuiTikZ` (`.tex`), IEEE-1364 Structural Verilog (`.v`), IEEE `.vcd` Waveform Exports, Offline Service Worker PWA Cache & 1-Click Air-Gapped Institutional Lock (`offlineGuard.ts`)
+- [x] **7-Layout Hot-Swap UI:** Top-bar `[ VIEW: 1 | 2 | 3 | 4 | 5 | 6 | 7 ] ★` switcher with Zod-validated `nexgate_layout_id` persistence, `BottomPartsTray.tsx` (Layout 3), `LiveHdlPanel.tsx` (Layout 7), and zero-reset preservation across all 7 workspace layouts
 
 ---
 
