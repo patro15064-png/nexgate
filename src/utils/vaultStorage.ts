@@ -7,9 +7,12 @@ import {
 } from './security';
 
 const DB_NAME = 'nexgate-vault-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'circuits';
+const AUTOSAVE_STORE_NAME = 'autosave';
+const AUTOSAVE_KEY = 'latest-recovery';
 const FALLBACK_STORAGE_KEY = 'nexgate.vault.circuits.v1';
+const FALLBACK_AUTOSAVE_KEY = 'nexgate.autosave.recovery.v1';
 
 function openVaultDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -23,6 +26,9 @@ function openVaultDb(): Promise<IDBDatabase> {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(AUTOSAVE_STORE_NAME)) {
+        db.createObjectStore(AUTOSAVE_STORE_NAME, { keyPath: 'slot' });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -192,4 +198,81 @@ export async function importCircuitJsonFile(
   }
   const text = await file.text();
   return parseSafeCircuitJson(text, file.size);
+}
+
+/**
+ * Persists a sanitized 15-second crash-recovery snapshot into IndexedDB
+ * (with localStorage fallback) so accidental refreshes never lose work.
+ */
+export async function saveCrashRecoverySnapshot(
+  circuit: SavedCircuit,
+): Promise<void> {
+  const clean = sanitizeJsonValue(circuit);
+  try {
+    const db = await openVaultDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(AUTOSAVE_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(AUTOSAVE_STORE_NAME);
+      const req = store.put({ slot: AUTOSAVE_KEY, circuit: clean });
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => db.close();
+    });
+  } catch {
+    try {
+      window.localStorage.setItem(FALLBACK_AUTOSAVE_KEY, JSON.stringify(clean));
+    } catch {
+      // Ignore storage quota issues in restricted browsers
+    }
+  }
+}
+
+export async function loadCrashRecoverySnapshot(): Promise<SavedCircuit | null> {
+  try {
+    const db = await openVaultDb();
+    const raw = await new Promise<unknown>((resolve, reject) => {
+      const tx = db.transaction(AUTOSAVE_STORE_NAME, 'readonly');
+      const store = tx.objectStore(AUTOSAVE_STORE_NAME);
+      const req = store.get(AUTOSAVE_KEY);
+      req.onsuccess = () => {
+        const row = req.result as { circuit?: unknown } | undefined;
+        resolve(row?.circuit ?? null);
+      };
+      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => db.close();
+    });
+    if (!raw) return null;
+    const check = SavedCircuitSchema.safeParse(sanitizeJsonValue(raw));
+    return check.success ? (check.data as SavedCircuit) : null;
+  } catch {
+    try {
+      const raw = window.localStorage.getItem(FALLBACK_AUTOSAVE_KEY);
+      if (!raw) return null;
+      const check = SavedCircuitSchema.safeParse(sanitizeJsonValue(JSON.parse(raw)));
+      return check.success ? (check.data as SavedCircuit) : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+export async function clearCrashRecoverySnapshot(): Promise<void> {
+  try {
+    const db = await openVaultDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(AUTOSAVE_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(AUTOSAVE_STORE_NAME);
+      const req = store.delete(AUTOSAVE_KEY);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => db.close();
+    });
+  } catch {
+    // Ignore IndexedDB cleanup errors
+  }
+  try {
+    window.localStorage.removeItem(FALLBACK_AUTOSAVE_KEY);
+  } catch {
+    // Ignore localStorage cleanup errors
+  }
 }

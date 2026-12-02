@@ -49,3 +49,31 @@ Each phase is implemented, verified (`npx tsc --noEmit`, `npm run build`, live b
 ## Phase 7 — Security Hardening, Craftable & Launch (`COMPLETE`)
 - [x] Full security audit (`security.ts`, bounded safe Boolean parser, prototype-pollution & graph-integrity guards, XML-escaped SVG export, `npm audit`, client-side per-API-key BYOK rate limiter)
 - [x] `?` Shortcuts modal, SecurityHeaders verification, Craftable AI import readiness, `node --test` security suite, and final `README.md` sync
+
+---
+
+## PRD Part 2: PhD Research, Scaling & Dual-Mode EDA (Phases 8–12)
+
+## Phase 8 — Invisible Scaling Engine, Viewport Culling & Reliability Gates (`COMPLETE`)
+- [x] Web Worker off-thread netlist evaluator (`src/engine/simWorker.ts`, `simWorkerCore.ts`, `simWorkerClient.ts`) with `Uint8Array` flat pin buffers, `MinHeapEventQueue`, and `50,000` event DoS cap
+- [x] Camera viewport culling (`src/utils/viewportCulling.ts` + `Canvas.tsx`) and `<40%` zoom LOD rendering (`GateSymbol.tsx`)
+- [x] Isolated panel React `ErrorBoundary.tsx` (`Canvas`, `LogicAnalyzer`, `Instruments`) + 15-second IndexedDB crash auto-recovery snapshot (`vaultStorage.ts` + `Workspace.tsx`)
+- [x] `npm run verify` gate (`tsc --noEmit && node --test ... && vite build`) + Phase 8 unit tests (`tests/phase8ScalingAndEngine.test.ts`)
+
+## Phase 9 — `LAB | RESEARCH` UI, Blueprint Switcher & Palette (`PENDING`)
+- [ ] `[ LAB | RESEARCH ]` segmented progressive-disclosure toggle (zero research clutter in `LAB` mode)
+- [ ] Live `[ VIEW: A | B ] ★` top-bar workspace blueprint switcher + Zod-validated `nexgate_preferred_blueprint` persistence
+- [ ] `Ctrl/Cmd+K` fuzzy `CommandPalette.tsx`
+
+## Phase 10 — Nanosecond Timing & IEEE-1164 ERC (`PENDING`)
+- [ ] Authentic 74xx datasheet `$t_{pd}$` rise/fall delays (`timingSpecs.ts`) & delta-time event queue
+- [ ] Flip-flop `$t_{su}/t_h$` setup/hold violation checker (`timingCheck.ts`), 4-state bus contention `netResolver.ts` ERC, and `Δt` oscilloscope cursors
+
+## Phase 11 — ROM/LUT, Stuck-At Faults & Headless Testbench (`PENDING`)
+- [ ] Configurable programmable ROM/LUT hex editor (`MemoryEditor.tsx`) capped at `64 KB`
+- [ ] Right-click pin fault injection (`PinContextMenu.tsx`: `S-A-0`, `S-A-1`, `Open`)
+- [ ] Deterministic JSON/CSV headless `TestbenchModal.tsx` runner inside Web Worker
+
+## Phase 12 — Academic Exports (LaTeX/VCD/Verilog) & Air-Gapped PWA (`PENDING`)
+- [ ] TeX-escaped `CircuiTikZ` (`.tex`), IEEE-1364 structural Verilog (`.v`), and IEEE `.vcd` waveform exports (`academicExport.ts`)
+- [ ] Service Worker offline PWA cache + 1-click Air-Gapped Local Lock (`offlineGuard.ts`) and final security audit

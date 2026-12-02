@@ -20,6 +20,7 @@ interface GateSymbolProps {
   selected: boolean;
   simActive: boolean;
   requirePower: boolean;
+  lowDetail?: boolean;
   activeWireStart: { nodeId: string; pinId: string } | null;
   hoveredPinId: string | null;
   onNodePointerDown: (e: ReactPointerEvent<SVGGElement>, nodeId: string) => void;
@@ -671,6 +672,7 @@ export function GateSymbol({
   selected,
   simActive,
   requirePower,
+  lowDetail = false,
   activeWireStart,
   hoveredPinId,
   onNodePointerDown,
@@ -713,6 +715,78 @@ export function GateSymbol({
 
   const showCenterTag =
     !spec?.packageType && !phase3Custom && !hideCenterTag.has(node.type);
+
+  if (lowDetail) {
+    const hasHigh =
+      simActive &&
+      node.state !== undefined &&
+      Object.values(node.state).some((v) => v === 1);
+    const hasError =
+      simActive &&
+      node.state !== undefined &&
+      Object.values(node.state).some((v) => v === 'X');
+    const lodStroke = selected
+      ? '#A78BFA'
+      : hasError
+        ? '#F59E0B'
+        : hasHigh
+          ? '#A78BFA'
+          : '#3B3558';
+
+    return (
+      <g
+        transform={`translate(${node.x}, ${node.y})`}
+        data-node-id={node.id}
+        onPointerDown={(e) => onNodePointerDown(e, node.id)}
+        className="cursor-move select-none"
+      >
+        <g transform={`rotate(${node.rotation} ${cx} ${cy})`}>
+          <rect
+            x="2"
+            y="2"
+            width={Math.max(16, width - 4)}
+            height={Math.max(16, height - 4)}
+            rx="2"
+            fill="#0E0D15"
+            stroke={lodStroke}
+            strokeWidth={selected || hasHigh ? '2' : '1.5'}
+          />
+          <text
+            x={cx}
+            y={cy + 4}
+            textAnchor="middle"
+            fill={hasHigh ? '#A78BFA' : '#F0EEF6'}
+            fontFamily="JetBrains Mono, monospace"
+            fontSize="11"
+            fontWeight="700"
+            pointerEvents="none"
+          >
+            {node.subCircuit ? node.subCircuit.name : (spec?.shortLabel ?? node.type)}
+          </text>
+        </g>
+        {node.pins.map((pin) => {
+          const localPos = rotateLocalPoint(
+            pin.offsetX,
+            pin.offsetY,
+            width,
+            height,
+            node.rotation,
+          );
+          return (
+            <rect
+              key={pin.id}
+              x={localPos.x - 2}
+              y={localPos.y - 2}
+              width="4"
+              height="4"
+              fill={simActive && node.state?.[pin.id] === 1 ? '#A78BFA' : '#3B3558'}
+              pointerEvents="none"
+            />
+          );
+        })}
+      </g>
+    );
+  }
 
   return (
     <g

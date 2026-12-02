@@ -15,7 +15,14 @@ import {
   snapToGrid,
 } from '../data/components';
 import { useCircuitStore } from '../store/useCircuitStore';
-import type { LogicValue } from '../types/circuit';
+import type { LogicValue, WirePoint } from '../types/circuit';
+import {
+  computeWorldViewportRect,
+  cullVisibleNodes,
+  cullVisibleWires,
+  isPointInWorldRect,
+  LOD_ZOOM_THRESHOLD,
+} from '../utils/viewportCulling';
 import {
   computeJunctionDots,
   computeOrthogonalRoute,
@@ -126,8 +133,28 @@ export function Canvas() {
   const [wireDraft, setWireDraft] = useState<{ nodeId: string; pinId: string } | null>(null);
   const [hoveredPin, setHoveredPin] = useState<HoveredPinInfo | null>(null);
   const [awaitingKeyBindNodeId, setAwaitingKeyBindNodeId] = useState<string | null>(null);
+  const [canvasSize, setCanvasSize] = useState<{ width: number; height: number }>({
+    width: 1280,
+    height: 720,
+  });
 
   const pinchRef = useRef<{ dist: number; midX: number; midY: number } | null>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const syncSize = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setCanvasSize({ width: rect.width, height: rect.height });
+      }
+    };
+    syncSize();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(syncSize);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const simActive = simulationStatus !== 'idle';
 
@@ -529,11 +556,47 @@ export function Canvas() {
     [wires, nodes],
   );
 
+  const wirePointsById = useMemo(() => {
+    const map = new Map<string, WirePoint[]>();
+    for (const wire of wires) {
+      map.set(wire.id, getWirePoints(wire, nodes));
+    }
+    return map;
+  }, [wires, nodes]);
+
+  const worldViewRect = useMemo(
+    () => computeWorldViewportRect(viewport, canvasSize.width, canvasSize.height),
+    [viewport, canvasSize.width, canvasSize.height],
+  );
+
+  const pinnedNodeIds = useMemo(() => {
+    const set = new Set(selectedNodeIds);
+    if (wireDraft) set.add(wireDraft.nodeId);
+    return set;
+  }, [selectedNodeIds, wireDraft]);
+
+  const visibleNodes = useMemo(
+    () => cullVisibleNodes(nodes, worldViewRect, pinnedNodeIds),
+    [nodes, worldViewRect, pinnedNodeIds],
+  );
+
+  const visibleWires = useMemo(
+    () => cullVisibleWires(wires, wirePointsById, worldViewRect, highlightedNetWireIds),
+    [wires, wirePointsById, worldViewRect, highlightedNetWireIds],
+  );
+
+  const visibleJunctionDots = useMemo(
+    () => junctionDots.filter((pt) => isPointInWorldRect(pt, worldViewRect)),
+    [junctionDots, worldViewRect],
+  );
+
+  const lowDetail = viewport.zoom < LOD_ZOOM_THRESHOLD;
+
   const junctionMetaMap = useMemo(() => {
     const map = new Map<string, { highlighted: boolean; value: LogicValue | undefined }>();
-    for (const wire of wires) {
+    for (const wire of visibleWires) {
       const isHighlighted = highlightedNetWireIds.has(wire.id);
-      const pts = getWirePoints(wire, nodes);
+      const pts = wirePointsById.get(wire.id) ?? [];
       for (const pt of pts) {
         const key = `${pt.x},${pt.y}`;
         const prev = map.get(key);
@@ -544,7 +607,7 @@ export function Canvas() {
       }
     }
     return map;
-  }, [wires, nodes, highlightedNetWireIds]);
+  }, [visibleWires, wirePointsById, highlightedNetWireIds]);
 
   const draftPreviewPoints = useMemo(() => {
     if (!wireDraft) return null;
@@ -651,9 +714,9 @@ export function Canvas() {
         <rect width="100%" height="100%" fill="url(#nexgate-infinite-dot-grid)" />
 
         <g transform={`translate(${viewport.panX}, ${viewport.panY}) scale(${viewport.zoom})`}>
-          {/* Orthogonal 90-degree Wires */}
-          {wires.map((wire) => {
-            const pts = getWirePoints(wire, nodes);
+          {/* Orthogonal 90-degree Wires (Viewport-Culled) */}
+          {visibleWires.map((wire) => {
+            const pts = wirePointsById.get(wire.id) ?? [];
             if (pts.length < 2) return null;
             const pointsAttr = pts.map((p) => `${p.x},${p.y}`).join(' ');
             const isHighlighted = highlightedNetWireIds.has(wire.id);
@@ -703,8 +766,8 @@ export function Canvas() {
             />
           )}
 
-          {/* Junction Dots */}
-          {junctionDots.map((pt) => {
+          {/* Junction Dots (Viewport-Culled) */}
+          {visibleJunctionDots.map((pt) => {
             const key = `${pt.x},${pt.y}`;
             const meta = junctionMetaMap.get(key);
             const fillColor = meta?.highlighted
@@ -726,14 +789,15 @@ export function Canvas() {
             );
           })}
 
-          {/* Placed Components */}
-          {nodes.map((node) => (
+          {/* Placed Components (Viewport-Culled + <40% Zoom LOD) */}
+          {visibleNodes.map((node) => (
             <GateSymbol
               key={node.id}
               node={node}
               selected={selectedNodeIds.includes(node.id)}
               simActive={simActive}
               requirePower={requirePower}
+              lowDetail={lowDetail}
               activeWireStart={wireDraft}
               hoveredPinId={hoveredPin?.nodeId === node.id ? hoveredPin.pin.id : null}
               onNodePointerDown={handleNodePointerDown}

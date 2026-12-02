@@ -137,12 +137,12 @@ nexgate/
 │   └── securityAndRateLimiter.test.ts # Built-in node:test security & rate-limiter suite
 └── src/
     ├── agent/                # keyVault.ts · rateLimiter.ts · circuitTools.ts · providerClient.ts
-    ├── components/           # LandingPage · Workspace · Toolbar · Sidebar · Canvas · LogicAnalyzer · LogicConverter · AgentMenu · ExportModal · ShortcutsModal
+    ├── components/           # LandingPage · Workspace · Toolbar · Sidebar · Canvas · LogicAnalyzer · LogicConverter · AgentMenu · ExportModal · ShortcutsModal · ErrorBoundary
     ├── data/                 # components.ts · icCatalog.ts (26 74xx ICs) · presets.ts (6 DLD labs)
-    ├── engine/               # simulator.ts · icEvaluator.ts · booleanParser.ts · synthesizer.ts
-    ├── store/                # useCircuitStore.ts (Zustand + Zundo)
+    ├── engine/               # simulator.ts · simWorker.ts · simWorkerCore.ts · simWorkerClient.ts · icEvaluator.ts · booleanParser.ts · synthesizer.ts
+    ├── store/                # useCircuitStore.ts (Zustand + Zundo + Worker Epoch Sync)
     ├── types/                # circuit.ts
-    └── utils/                # security.ts · wireRouter.ts · subCircuit.ts · vaultStorage.ts · appBridge.ts · export.ts
+    └── utils/                # security.ts · viewportCulling.ts · wireRouter.ts · subCircuit.ts · vaultStorage.ts · appBridge.ts · export.ts
 ```
 
 ---
@@ -156,11 +156,11 @@ npm install
 # Run local dev server (http://localhost:5173)
 npm run dev
 
-# Run security & rate-limiter unit tests
-npm test
+# Single-command verification gate (typecheck + all unit tests + production build)
+npm run verify
 
-# Typecheck & build production bundle
-npm run build
+# Run unit & scaling tests directly
+npm test
 
 # Deploy to Cloudflare Workers Static Assets
 npm run deploy
@@ -168,7 +168,7 @@ npm run deploy
 
 ---
 
-## Completed Delivery Roadmap (Phases 0–7)
+## Completed Delivery Roadmap (Phases 0–8)
 
 - [x] **Phase 0:** GitHub Repo, Vite + React + TS + Tailwind + Zustand + Zundo + Zod, Violet-Obsidian Landing Page & Workspace Shell
 - [x] **Phase 1:** Infinite Canvas, `20px` Snap, Cursor-Anchored Zoom, Rotate (`R`), Delete (`Del`), 90° Orthogonal Wiring & Net Highlighting
@@ -178,6 +178,8 @@ npm run deploy
 - [x] **Phase 5:** OpenCode-Style BYOK AI Circuit Agent with Zod Tool Validation & Diff Preview
 - [x] **Phase 6:** Hierarchical Sub-Circuits, 6 Lab Presets, Dark/Clean Print PNG & SVG Export, Markdown Truth Tables & `lz-string` App Bridge
 - [x] **Phase 7:** Full Security Audit, Client-Side Per-Key Rate Limiter, `?` Shortcuts Modal, CI Workflow, Cloudflare Workers Deployment & Launch
+- [x] **Phase 8:** Web Worker Scaling Engine (`Uint8Array` pin buffers + Min-Heap event queue + `50k` event DoS cap), Camera Viewport Culling & `<40%` Zoom LOD, Isolated Panel Error Boundaries, `15s` IndexedDB Crash Auto-Recovery & `npm run verify` Gate
+- [ ] **Phases 9–12:** `LAB | RESEARCH` Dual-Mode Toggle & `[ VIEW: A | B ] ★` Switcher, Nanosecond Timing & IEEE-1164 ERC, Programmable ROM/LUT + Fault Injection + Headless Testbench, and LaTeX `CircuiTikZ` / Verilog / `.vcd` + Air-Gapped PWA
 
 ---
 
