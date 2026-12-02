@@ -150,12 +150,12 @@ nexgate/
 │   └── phase12AcademicAndOffline.test.ts # LaTeX/Verilog/VCD sanitization & Air-Gapped lock tests
 └── src/
     ├── agent/                # keyVault.ts · rateLimiter.ts · circuitTools.ts · providerClient.ts
-    ├── components/           # LandingPage · Workspace · Toolbar · Sidebar · BottomPartsTray · LiveHdlPanel · Canvas · CommandPalette · LogicAnalyzer · LogicConverter · AgentMenu · MemoryEditor · PinContextMenu · TestbenchModal · ExportModal · ShortcutsModal · ErrorBoundary
+    ├── components/           # LandingPage · Workspace · Toolbar · Sidebar · BottomPartsTray · LiveHdlPanel · ResizeHandle · Canvas · CommandPalette · LogicAnalyzer · LogicConverter · AgentMenu · MemoryEditor · PinContextMenu · TestbenchModal · ExportModal · ShortcutsModal · ErrorBoundary
     ├── data/                 # components.ts · icCatalog.ts (26 74xx ICs + ROM_LUT) · timingSpecs.ts · presets.ts (6 DLD labs)
     ├── engine/               # simulator.ts · simWorker.ts · simWorkerCore.ts · simWorkerClient.ts · testbenchRunner.ts · netResolver.ts · timingCheck.ts · icEvaluator.ts · booleanParser.ts · synthesizer.ts
     ├── store/                # useCircuitStore.ts (Zustand + Zundo + Worker Epoch Sync + 7-Layout Switcher)
     ├── types/                # circuit.ts
-    └── utils/                # security.ts · academicExport.ts · offlineGuard.ts · layoutPrefs.ts · blueprintPrefs.ts · fuzzySearch.ts · viewportCulling.ts · wireRouter.ts · subCircuit.ts · vaultStorage.ts · appBridge.ts · export.ts
+    └── utils/                # security.ts · academicExport.ts · offlineGuard.ts · layoutPrefs.ts · panelSizePrefs.ts · blueprintPrefs.ts · fuzzySearch.ts · viewportCulling.ts · wireRouter.ts · subCircuit.ts · vaultStorage.ts · appBridge.ts · export.ts
 ```
 
 ---
@@ -196,7 +196,7 @@ npm run deploy
 - [x] **Phase 10:** Authentic 74xx `$t_{pd}$` Datasheet Propagation Delays, Delta-Time Event Queue, Flip-Flop `$t_{su}/t_h$` Race Checker, Static-0/1 Glitch Detection, IEEE-1164 `1+0 -> X` Bus Contention ERC & `Δt` Oscilloscope Cursors
 - [x] **Phase 11:** Programmable `ROM / LUT` Hex/Binary/CSV Editor (`MemoryEditor.tsx`, 64 KB cap), Right-Click `S-A-0` / `S-A-1` / `OPEN` Fault Injection (`PinContextMenu.tsx`), and Headless Web Worker JSON/CSV `TestbenchModal.tsx` Runner (`<= 10,000` cycles)
 - [x] **Phase 12:** TeX-Escaped `CircuiTikZ` (`.tex`), IEEE-1364 Structural Verilog (`.v`), IEEE `.vcd` Waveform Exports, Offline Service Worker PWA Cache & 1-Click Air-Gapped Institutional Lock (`offlineGuard.ts`)
-- [x] **7-Layout Hot-Swap UI:** Top-bar `[ VIEW: 1 | 2 | 3 | 4 | 5 | 6 | 7 ] ★` switcher with Zod-validated `nexgate_layout_id` persistence, `BottomPartsTray.tsx` (Layout 3), `LiveHdlPanel.tsx` (Layout 7), and zero-reset preservation across all 7 workspace layouts
+- [x] **7-Layout Hot-Swap UI & Resizable Splitters:** Top-bar `[ VIEW: 1 | 2 | 3 | 4 | 5 | 6 | 7 ] ★` switcher with Zod-validated `nexgate_layout_id` persistence, draggable vertical/horizontal panel splitters (`ResizeHandle.tsx` + `panelSizePrefs.ts`) with double-click reset & bench minimize toggle across all 7 layouts, `BottomPartsTray.tsx`, and `LiveHdlPanel.tsx`
 
 ---
 

@@ -9,6 +9,11 @@ import {
   WorkspaceLayoutSchema,
   parseWorkspaceLayout,
 } from '../src/utils/layoutPrefs.ts';
+import {
+  DEFAULT_PANEL_SIZES,
+  clampPanelValue,
+  parsePanelSizes,
+} from '../src/utils/panelSizePrefs.ts';
 import { fuzzyMatchScore } from '../src/utils/fuzzySearch.ts';
 
 test('parseBlueprintPreference validates A/B and fails safe to A on tampered input', () => {
@@ -34,6 +39,22 @@ test('parseWorkspaceLayout validates 1..7 and fails safe to 1 on tampered input'
   assert.equal(parseWorkspaceLayout('0'), '1');
   assert.equal(parseWorkspaceLayout('__proto__'), '1');
   assert.equal(parseWorkspaceLayout({ layout: '4' }), '1');
+});
+
+test('parsePanelSizes validates and clamps tampered panel dimensions safely', () => {
+  assert.equal(clampPanelValue(9999, 110, 560), 560);
+  assert.equal(clampPanelValue(12, 110, 560), 110);
+  assert.deepEqual(parsePanelSizes(null), DEFAULT_PANEL_SIZES);
+  const clamped = parsePanelSizes({
+    leftDrawerWidth: 9999,
+    benchBottomHeight: 10,
+    rightDockWidth: 'bad',
+    bottomSplitPct: 70,
+  });
+  assert.equal(clamped.leftDrawerWidth, 520);
+  assert.equal(clamped.benchBottomHeight, 110);
+  assert.equal(clamped.rightDockWidth, DEFAULT_PANEL_SIZES.rightDockWidth);
+  assert.equal(clamped.bottomSplitPct, 70);
 });
 
 test('fuzzyMatchScore ranks exact, prefix, substring, and subsequence matches cleanly', () => {

@@ -13,11 +13,15 @@ const TRAY_TABS: Array<{ id: ComponentCategory; label: string }> = [
   { id: 'flipflops', label: 'FLIP-FLOPS' },
 ];
 
+interface BottomPartsTrayProps {
+  height?: number;
+}
+
 /**
- * Layout 3: Horizontally scrollable 112px bottom component & 74xx IC tray
+ * Layout 3: Horizontally scrollable resizable bottom component & 74xx IC tray
  * with category filter pills and drag-and-drop / click placement cards.
  */
-export function BottomPartsTray() {
+export function BottomPartsTray({ height }: BottomPartsTrayProps) {
   const workspaceMode = useCircuitStore((s) => s.workspaceMode);
   const viewport = useCircuitStore((s) => s.viewport);
   const addNode = useCircuitStore((s) => s.addNode);
@@ -46,7 +50,8 @@ export function BottomPartsTray() {
   return (
     <section
       aria-label="Bottom Component and IC Tray"
-      className="h-[112px] border-t border-outline bg-surface-container flex flex-col shrink-0 select-none"
+      style={height ? { height } : undefined}
+      className={`${height ? '' : 'h-[112px]'} bg-surface-container flex flex-col shrink-0 select-none overflow-hidden`}
     >
       {/* Category Filter Pills */}
       <div className="h-7 px-2.5 border-b border-outline bg-surface flex items-center justify-between gap-2 shrink-0 overflow-x-auto">

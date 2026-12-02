@@ -452,11 +452,13 @@ export function VaultView() {
 
 interface SidebarProps {
   drawerWidthClass?: string;
+  drawerWidth?: number;
   showAgentRailButton?: boolean;
 }
 
 export function Sidebar({
   drawerWidthClass = 'w-56',
+  drawerWidth,
   showAgentRailButton = true,
 }: SidebarProps) {
   const leftDrawerOpen = useCircuitStore((s) => s.leftDrawerOpen);
@@ -588,7 +590,10 @@ export function Sidebar({
 
       {/* Collapsible Workbench Drawer */}
       {leftDrawerOpen && (
-        <div className={`${drawerWidthClass} border-r border-outline bg-surface-container flex flex-col shrink-0 min-h-0`}>
+        <div
+          style={drawerWidth ? { width: drawerWidth } : undefined}
+          className={`${drawerWidth ? '' : drawerWidthClass} border-r border-outline bg-surface-container flex flex-col shrink-0 min-h-0`}
+        >
           <div className="px-3 py-2 border-b border-outline bg-surface flex items-center justify-between shrink-0">
             <span className="font-mono text-mono-sm text-accent uppercase tracking-wider">
               {leftDrawerTab === 'components'
