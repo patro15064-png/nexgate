@@ -35,6 +35,72 @@ function readLogic(states: Record<string, LogicValue>, pinId: string): LogicValu
   return states[pinId] ?? 'Z';
 }
 
+const ENC_ZERO = 0;
+const ENC_ONE = 1;
+const ENC_Z = 2;
+const ENC_X = 3;
+
+export function encodeInternalLogic(val: LogicValue): number {
+  if (val === 0) return ENC_ZERO;
+  if (val === 1) return ENC_ONE;
+  if (val === 'Z') return ENC_Z;
+  return ENC_X;
+}
+
+export function decodeInternalLogic(raw: number | undefined, fallback: LogicValue = 0): LogicValue {
+  if (raw === undefined) return fallback;
+  if (raw === ENC_ZERO) return 0;
+  if (raw === ENC_ONE) return 1;
+  if (raw === ENC_Z) return 'Z';
+  if (raw === ENC_X) return 'X';
+  return fallback;
+}
+
+export type ClockEdgeKind = 'rising' | 'falling' | 'none' | 'invalid_x';
+
+/**
+ * Strict IEEE-1164 4-state clock edge classifier:
+ * - Only 0 -> 1 is 'rising'
+ * - Only 1 -> 0 is 'falling'
+ * - Any changing transition involving 'X' or 'Z' (e.g. X->1, Z->1, 0->X, 1->Z) is 'invalid_x'
+ */
+export function classifyClockEdge(prevVal: LogicValue, currVal: LogicValue): ClockEdgeKind {
+  if (prevVal === currVal) return 'none';
+  if (prevVal === 0 && currVal === 1) return 'rising';
+  if (prevVal === 1 && currVal === 0) return 'falling';
+  return 'invalid_x';
+}
+
+function readAsyncPin(
+  states: Record<string, LogicValue>,
+  pinId: string,
+  floatingDefault: 0 | 1,
+): 0 | 1 | 'X' {
+  const v = states[pinId];
+  if (v === 0) return 0;
+  if (v === 1) return 1;
+  if (v === 'X') return 'X';
+  return floatingDefault;
+}
+
+function readDataPin(
+  states: Record<string, LogicValue>,
+  pinId: string,
+  floatingDefault: 0 | 1 = 0,
+): 0 | 1 | 'X' {
+  const v = states[pinId];
+  if (v === 0) return 0;
+  if (v === 1) return 1;
+  if (v === 'X') return 'X';
+  return floatingDefault;
+}
+
+function complementStored(v: LogicValue): LogicValue {
+  if (v === 0) return 1;
+  if (v === 1) return 0;
+  return 'X';
+}
+
 function evalAnd2(a: LogicValue, b: LogicValue): LogicValue {
   if (a === 0 || b === 0) return 0;
   if (a === 'X' || a === 'Z' || b === 'X' || b === 'Z') return 'X';
@@ -63,8 +129,9 @@ export function isIcNodePowered(
   states: Record<string, LogicValue>,
   requirePower: boolean,
 ): boolean {
+  if (!requirePower) return true;
   const spec = getComponentSpec(node.type);
-  if (!spec?.packageType || !requirePower) return true;
+  if (!spec?.packageType) return true;
   return states.VCC === 1 && states.GND === 0;
 }
 
@@ -509,33 +576,39 @@ export function evaluatePhase3Combinational(
 
     // Sequential devices: handle async preset/clear + expose current latched outputs
     case 'SR_LATCH': {
-      const s = readBit(states, 'S', 0);
-      const r = readBit(states, 'R', 0);
-      let q = internal.q ?? 0;
-      let qn = q === 1 ? 0 : 1;
+      const sRaw = readDataPin(states, 'S', 0);
+      const rRaw = readDataPin(states, 'R', 0);
+      if (sRaw === 'X' || rRaw === 'X') {
+        return {
+          outputs: { Q: 'X', Qn: 'X' },
+          internalUpdates: { q: ENC_X, qn: ENC_X },
+        };
+      }
+      let q = decodeInternalLogic(internal.q, 0);
+      let qn = decodeInternalLogic(internal.qn, complementStored(q));
 
-      if (s === 1 && r === 0) {
+      if (sRaw === 1 && rRaw === 0) {
         q = 1;
         qn = 0;
-      } else if (s === 0 && r === 1) {
+      } else if (sRaw === 0 && rRaw === 1) {
         q = 0;
         qn = 1;
-      } else if (s === 1 && r === 1) {
+      } else if (sRaw === 1 && rRaw === 1) {
         q = 0;
         qn = 0;
       }
 
       return {
-        outputs: { Q: q as 0 | 1, Qn: qn as 0 | 1 },
-        internalUpdates: { q, qn },
+        outputs: { Q: q, Qn: qn },
+        internalUpdates: { q: encodeInternalLogic(q), qn: encodeInternalLogic(qn) },
       };
     }
 
     case 'D_FF': {
-      const pre = readBit(states, 'PREn', 1);
-      const clr = readBit(states, 'CLRn', 1);
-      let q = internal.q ?? 0;
-      let qn = internal.qn ?? (q === 1 ? 0 : 1);
+      const pre = readAsyncPin(states, 'PREn', 1);
+      const clr = readAsyncPin(states, 'CLRn', 1);
+      let q = decodeInternalLogic(internal.q, 0);
+      let qn = decodeInternalLogic(internal.qn, complementStored(q));
 
       if (pre === 0 && clr === 0) {
         q = 1;
@@ -546,21 +619,24 @@ export function evaluatePhase3Combinational(
       } else if (clr === 0) {
         q = 0;
         qn = 1;
+      } else if (pre === 'X' || clr === 'X') {
+        q = 'X';
+        qn = 'X';
       } else {
-        qn = q === 1 ? 0 : 1;
+        qn = complementStored(q);
       }
 
       return {
-        outputs: { Q: q as 0 | 1, Qn: qn as 0 | 1 },
-        internalUpdates: { q, qn },
+        outputs: { Q: q, Qn: qn },
+        internalUpdates: { q: encodeInternalLogic(q), qn: encodeInternalLogic(qn) },
       };
     }
 
     case 'JK_FF': {
-      const pre = readBit(states, 'PREn', 1);
-      const clr = readBit(states, 'CLRn', 1);
-      let q = internal.q ?? 0;
-      let qn = internal.qn ?? (q === 1 ? 0 : 1);
+      const pre = readAsyncPin(states, 'PREn', 1);
+      const clr = readAsyncPin(states, 'CLRn', 1);
+      let q = decodeInternalLogic(internal.q, 0);
+      let qn = decodeInternalLogic(internal.qn, complementStored(q));
 
       if (pre === 0 && clr === 0) {
         q = 1;
@@ -571,69 +647,86 @@ export function evaluatePhase3Combinational(
       } else if (clr === 0) {
         q = 0;
         qn = 1;
+      } else if (pre === 'X' || clr === 'X') {
+        q = 'X';
+        qn = 'X';
       } else {
-        qn = q === 1 ? 0 : 1;
+        qn = complementStored(q);
       }
 
       return {
-        outputs: { Q: q as 0 | 1, Qn: qn as 0 | 1 },
-        internalUpdates: { q, qn },
+        outputs: { Q: q, Qn: qn },
+        internalUpdates: { q: encodeInternalLogic(q), qn: encodeInternalLogic(qn) },
       };
     }
 
     case 'T_FF': {
-      const clr = readBit(states, 'CLRn', 1);
-      let q = internal.q ?? 0;
+      const clr = readAsyncPin(states, 'CLRn', 1);
+      let q = decodeInternalLogic(internal.q, 0);
       if (clr === 0) q = 0;
+      else if (clr === 'X') q = 'X';
+      const qn = complementStored(q);
       return {
-        outputs: { Q: q as 0 | 1, Qn: (q === 1 ? 0 : 1) as 0 | 1 },
-        internalUpdates: { q },
+        outputs: { Q: q, Qn: qn },
+        internalUpdates: { q: encodeInternalLogic(q) },
       };
     }
 
     case '74LS73N': {
-      const clr1 = readBit(states, '1CLR', 1);
-      const clr2 = readBit(states, '2CLR', 1);
-      const q1 = clr1 === 0 ? 0 : (internal.q1 ?? 0);
-      const q2 = clr2 === 0 ? 0 : (internal.q2 ?? 0);
+      const clr1 = readAsyncPin(states, '1CLR', 1);
+      const clr2 = readAsyncPin(states, '2CLR', 1);
+      const q1: LogicValue =
+        clr1 === 0 ? 0 : clr1 === 'X' ? 'X' : decodeInternalLogic(internal.q1, 0);
+      const q2: LogicValue =
+        clr2 === 0 ? 0 : clr2 === 'X' ? 'X' : decodeInternalLogic(internal.q2, 0);
       return {
         outputs: {
-          '1Q': q1 as 0 | 1,
-          '1Qn': (q1 === 1 ? 0 : 1) as 0 | 1,
-          '2Q': q2 as 0 | 1,
-          '2Qn': (q2 === 1 ? 0 : 1) as 0 | 1,
+          '1Q': q1,
+          '1Qn': complementStored(q1),
+          '2Q': q2,
+          '2Qn': complementStored(q2),
         },
-        internalUpdates: { q1, q2 },
+        internalUpdates: { q1: encodeInternalLogic(q1), q2: encodeInternalLogic(q2) },
       };
     }
 
     case '74LS74': {
-      const resolveAsync = (pre: 0 | 1, clr: 0 | 1, storedQ: number): [number, number] => {
+      const resolveAsync = (
+        pre: 0 | 1 | 'X',
+        clr: 0 | 1 | 'X',
+        storedQ: LogicValue,
+      ): [LogicValue, LogicValue] => {
         if (pre === 0 && clr === 0) return [1, 1];
         if (pre === 0) return [1, 0];
         if (clr === 0) return [0, 1];
-        return [storedQ, storedQ === 1 ? 0 : 1];
+        if (pre === 'X' || clr === 'X') return ['X', 'X'];
+        return [storedQ, complementStored(storedQ)];
       };
 
       const [q1, qn1] = resolveAsync(
-        readBit(states, '1PR', 1),
-        readBit(states, '1CLR', 1),
-        internal.q1 ?? 0,
+        readAsyncPin(states, '1PR', 1),
+        readAsyncPin(states, '1CLR', 1),
+        decodeInternalLogic(internal.q1, 0),
       );
       const [q2, qn2] = resolveAsync(
-        readBit(states, '2PR', 1),
-        readBit(states, '2CLR', 1),
-        internal.q2 ?? 0,
+        readAsyncPin(states, '2PR', 1),
+        readAsyncPin(states, '2CLR', 1),
+        decodeInternalLogic(internal.q2, 0),
       );
 
       return {
         outputs: {
-          '1Q': q1 as 0 | 1,
-          '1Qn': qn1 as 0 | 1,
-          '2Q': q2 as 0 | 1,
-          '2Qn': qn2 as 0 | 1,
+          '1Q': q1,
+          '1Qn': qn1,
+          '2Q': q2,
+          '2Qn': qn2,
         },
-        internalUpdates: { q1, qn1, q2, qn2 },
+        internalUpdates: {
+          q1: encodeInternalLogic(q1),
+          qn1: encodeInternalLogic(qn1),
+          q2: encodeInternalLogic(q2),
+          qn2: encodeInternalLogic(qn2),
+        },
       };
     }
 
@@ -802,48 +895,109 @@ export function computePhase3ClockEdge(
 
   switch (node.type) {
     case 'D_FF': {
-      const clk = readBit(states, 'CLK', 0);
-      const prevClk = internal.prevClk ?? 0;
-      const pre = readBit(states, 'PREn', 1);
-      const clr = readBit(states, 'CLRn', 1);
-      if (pre === 1 && clr === 1 && prevClk === 0 && clk === 1) {
-        const d = readBit(states, 'D', 0);
-        return { q: d, qn: d === 1 ? 0 : 1, prevClk: clk };
+      const currClk = readLogic(states, 'CLK');
+      const prevClk = decodeInternalLogic(
+        internal.prevClk,
+        node.state?.CLK ?? 0,
+      );
+      const pre = readAsyncPin(states, 'PREn', 1);
+      const clr = readAsyncPin(states, 'CLRn', 1);
+      const edge = classifyClockEdge(prevClk, currClk);
+      const encCurrClk = encodeInternalLogic(currClk);
+
+      if (pre === 0 || clr === 0) {
+        return prevClk !== currClk ? { prevClk: encCurrClk } : null;
       }
-      if (prevClk !== clk) return { prevClk: clk };
+      if (pre === 'X' || clr === 'X') {
+        return { q: ENC_X, qn: ENC_X, prevClk: encCurrClk };
+      }
+      if (edge === 'rising') {
+        const d = readDataPin(states, 'D', 0);
+        if (d === 'X') {
+          return { q: ENC_X, qn: ENC_X, prevClk: encCurrClk };
+        }
+        return { q: d, qn: d === 1 ? 0 : 1, prevClk: encCurrClk };
+      }
+      if (edge === 'invalid_x') {
+        return { q: ENC_X, qn: ENC_X, prevClk: encCurrClk };
+      }
+      if (prevClk !== currClk) return { prevClk: encCurrClk };
       return null;
     }
 
     case 'JK_FF': {
-      const clk = readBit(states, 'CLK', 0);
-      const prevClk = internal.prevClk ?? 0;
-      const pre = readBit(states, 'PREn', 1);
-      const clr = readBit(states, 'CLRn', 1);
-      if (pre === 1 && clr === 1 && prevClk === 1 && clk === 0) {
-        const j = readBit(states, 'J', 0);
-        const k = readBit(states, 'K', 0);
-        const curQ = internal.q ?? 0;
-        let nextQ = curQ;
-        if (j === 0 && k === 1) nextQ = 0;
-        else if (j === 1 && k === 0) nextQ = 1;
-        else if (j === 1 && k === 1) nextQ = curQ === 1 ? 0 : 1;
-        return { q: nextQ, qn: nextQ === 1 ? 0 : 1, prevClk: clk };
+      const currClk = readLogic(states, 'CLK');
+      const prevClk = decodeInternalLogic(
+        internal.prevClk,
+        node.state?.CLK ?? 0,
+      );
+      const pre = readAsyncPin(states, 'PREn', 1);
+      const clr = readAsyncPin(states, 'CLRn', 1);
+      const edge = classifyClockEdge(prevClk, currClk);
+      const encCurrClk = encodeInternalLogic(currClk);
+
+      if (pre === 0 || clr === 0) {
+        return prevClk !== currClk ? { prevClk: encCurrClk } : null;
       }
-      if (prevClk !== clk) return { prevClk: clk };
+      if (pre === 'X' || clr === 'X') {
+        return { q: ENC_X, qn: ENC_X, prevClk: encCurrClk };
+      }
+      if (edge === 'falling') {
+        const j = readDataPin(states, 'J', 0);
+        const k = readDataPin(states, 'K', 0);
+        const curQ = decodeInternalLogic(internal.q, 0);
+        let nextQ: LogicValue = curQ;
+        if (j === 'X' || k === 'X') {
+          if (j === 0 && k === 'X' && curQ === 0) nextQ = 0;
+          else if (j === 'X' && k === 0 && curQ === 1) nextQ = 1;
+          else nextQ = 'X';
+        } else if (j === 0 && k === 1) {
+          nextQ = 0;
+        } else if (j === 1 && k === 0) {
+          nextQ = 1;
+        } else if (j === 1 && k === 1) {
+          nextQ = complementStored(curQ);
+        }
+        return {
+          q: encodeInternalLogic(nextQ),
+          qn: encodeInternalLogic(complementStored(nextQ)),
+          prevClk: encCurrClk,
+        };
+      }
+      if (edge === 'invalid_x') {
+        return { q: ENC_X, qn: ENC_X, prevClk: encCurrClk };
+      }
+      if (prevClk !== currClk) return { prevClk: encCurrClk };
       return null;
     }
 
     case 'T_FF': {
-      const clk = readBit(states, 'CLK', 0);
-      const prevClk = internal.prevClk ?? 0;
-      const clr = readBit(states, 'CLRn', 1);
-      if (clr === 1 && prevClk === 0 && clk === 1) {
-        const t = readBit(states, 'T', 0);
-        const curQ = internal.q ?? 0;
-        const nextQ = t === 1 ? (curQ === 1 ? 0 : 1) : curQ;
-        return { q: nextQ, prevClk: clk };
+      const currClk = readLogic(states, 'CLK');
+      const prevClk = decodeInternalLogic(
+        internal.prevClk,
+        node.state?.CLK ?? 0,
+      );
+      const clr = readAsyncPin(states, 'CLRn', 1);
+      const edge = classifyClockEdge(prevClk, currClk);
+      const encCurrClk = encodeInternalLogic(currClk);
+
+      if (clr === 0) {
+        return prevClk !== currClk ? { prevClk: encCurrClk } : null;
       }
-      if (prevClk !== clk) return { prevClk: clk };
+      if (clr === 'X') {
+        return { q: ENC_X, prevClk: encCurrClk };
+      }
+      if (edge === 'rising') {
+        const t = readDataPin(states, 'T', 0);
+        const curQ = decodeInternalLogic(internal.q, 0);
+        const nextQ: LogicValue =
+          t === 'X' ? 'X' : t === 1 ? complementStored(curQ) : curQ;
+        return { q: encodeInternalLogic(nextQ), prevClk: encCurrClk };
+      }
+      if (edge === 'invalid_x') {
+        return { q: ENC_X, prevClk: encCurrClk };
+      }
+      if (prevClk !== currClk) return { prevClk: encCurrClk };
       return null;
     }
 
@@ -852,42 +1006,74 @@ export function computePhase3ClockEdge(
       let changed = false;
 
       // FF1 (negative-edge triggered, active-LOW 1CLR)
-      const clk1 = readBit(states, '1CLK', 0);
-      const prevClk1 = internal.prevClk1 ?? 0;
-      const clr1 = readBit(states, '1CLR', 1);
-      if (clr1 === 1 && prevClk1 === 1 && clk1 === 0) {
-        const j = readBit(states, '1J', 0);
-        const k = readBit(states, '1K', 0);
-        const curQ = internal.q1 ?? 0;
-        let nextQ = curQ;
-        if (j === 0 && k === 1) nextQ = 0;
-        else if (j === 1 && k === 0) nextQ = 1;
-        else if (j === 1 && k === 1) nextQ = curQ === 1 ? 0 : 1;
-        updates.q1 = nextQ;
+      const clk1 = readLogic(states, '1CLK');
+      const prevClk1 = decodeInternalLogic(
+        internal.prevClk1,
+        node.state?.['1CLK'] ?? 0,
+      );
+      const clr1 = readAsyncPin(states, '1CLR', 1);
+      const edge1 = classifyClockEdge(prevClk1, clk1);
+      if (clr1 === 'X') {
+        updates.q1 = ENC_X;
         changed = true;
+      } else if (clr1 === 1) {
+        if (edge1 === 'falling') {
+          const j = readDataPin(states, '1J', 0);
+          const k = readDataPin(states, '1K', 0);
+          const curQ = decodeInternalLogic(internal.q1, 0);
+          let nextQ: LogicValue = curQ;
+          if (j === 'X' || k === 'X') {
+            if (j === 0 && k === 'X' && curQ === 0) nextQ = 0;
+            else if (j === 'X' && k === 0 && curQ === 1) nextQ = 1;
+            else nextQ = 'X';
+          } else if (j === 0 && k === 1) nextQ = 0;
+          else if (j === 1 && k === 0) nextQ = 1;
+          else if (j === 1 && k === 1) nextQ = complementStored(curQ);
+          updates.q1 = encodeInternalLogic(nextQ);
+          changed = true;
+        } else if (edge1 === 'invalid_x') {
+          updates.q1 = ENC_X;
+          changed = true;
+        }
       }
       if (prevClk1 !== clk1) {
-        updates.prevClk1 = clk1;
+        updates.prevClk1 = encodeInternalLogic(clk1);
         changed = true;
       }
 
       // FF2 (negative-edge triggered, active-LOW 2CLR)
-      const clk2 = readBit(states, '2CLK', 0);
-      const prevClk2 = internal.prevClk2 ?? 0;
-      const clr2 = readBit(states, '2CLR', 1);
-      if (clr2 === 1 && prevClk2 === 1 && clk2 === 0) {
-        const j = readBit(states, '2J', 0);
-        const k = readBit(states, '2K', 0);
-        const curQ = internal.q2 ?? 0;
-        let nextQ = curQ;
-        if (j === 0 && k === 1) nextQ = 0;
-        else if (j === 1 && k === 0) nextQ = 1;
-        else if (j === 1 && k === 1) nextQ = curQ === 1 ? 0 : 1;
-        updates.q2 = nextQ;
+      const clk2 = readLogic(states, '2CLK');
+      const prevClk2 = decodeInternalLogic(
+        internal.prevClk2,
+        node.state?.['2CLK'] ?? 0,
+      );
+      const clr2 = readAsyncPin(states, '2CLR', 1);
+      const edge2 = classifyClockEdge(prevClk2, clk2);
+      if (clr2 === 'X') {
+        updates.q2 = ENC_X;
         changed = true;
+      } else if (clr2 === 1) {
+        if (edge2 === 'falling') {
+          const j = readDataPin(states, '2J', 0);
+          const k = readDataPin(states, '2K', 0);
+          const curQ = decodeInternalLogic(internal.q2, 0);
+          let nextQ: LogicValue = curQ;
+          if (j === 'X' || k === 'X') {
+            if (j === 0 && k === 'X' && curQ === 0) nextQ = 0;
+            else if (j === 'X' && k === 0 && curQ === 1) nextQ = 1;
+            else nextQ = 'X';
+          } else if (j === 0 && k === 1) nextQ = 0;
+          else if (j === 1 && k === 0) nextQ = 1;
+          else if (j === 1 && k === 1) nextQ = complementStored(curQ);
+          updates.q2 = encodeInternalLogic(nextQ);
+          changed = true;
+        } else if (edge2 === 'invalid_x') {
+          updates.q2 = ENC_X;
+          changed = true;
+        }
       }
       if (prevClk2 !== clk2) {
-        updates.prevClk2 = clk2;
+        updates.prevClk2 = encodeInternalLogic(clk2);
         changed = true;
       }
 
@@ -899,40 +1085,76 @@ export function computePhase3ClockEdge(
       let changed = false;
 
       // FF1 (positive-edge triggered)
-      const clk1 = readBit(states, '1CLK', 0);
-      const prevClk1 = internal.prevClk1 ?? 0;
-      if (
-        readBit(states, '1PR', 1) === 1 &&
-        readBit(states, '1CLR', 1) === 1 &&
-        prevClk1 === 0 &&
-        clk1 === 1
-      ) {
-        const d = readBit(states, '1D', 0);
-        updates.q1 = d;
-        updates.qn1 = d === 1 ? 0 : 1;
-        changed = true;
+      const clk1 = readLogic(states, '1CLK');
+      const prevClk1 = decodeInternalLogic(
+        internal.prevClk1,
+        node.state?.['1CLK'] ?? 0,
+      );
+      const pre1 = readAsyncPin(states, '1PR', 1);
+      const clr1 = readAsyncPin(states, '1CLR', 1);
+      const edge1 = classifyClockEdge(prevClk1, clk1);
+      if (pre1 === 1 && clr1 === 1) {
+        if (edge1 === 'rising') {
+          const d = readDataPin(states, '1D', 0);
+          if (d === 'X') {
+            updates.q1 = ENC_X;
+            updates.qn1 = ENC_X;
+          } else {
+            updates.q1 = d;
+            updates.qn1 = d === 1 ? 0 : 1;
+          }
+          changed = true;
+        } else if (edge1 === 'invalid_x') {
+          updates.q1 = ENC_X;
+          updates.qn1 = ENC_X;
+          changed = true;
+        }
+      } else if (pre1 === 'X' || clr1 === 'X') {
+        if (pre1 !== 0 && clr1 !== 0) {
+          updates.q1 = ENC_X;
+          updates.qn1 = ENC_X;
+          changed = true;
+        }
       }
       if (prevClk1 !== clk1) {
-        updates.prevClk1 = clk1;
+        updates.prevClk1 = encodeInternalLogic(clk1);
         changed = true;
       }
 
       // FF2 (positive-edge triggered)
-      const clk2 = readBit(states, '2CLK', 0);
-      const prevClk2 = internal.prevClk2 ?? 0;
-      if (
-        readBit(states, '2PR', 1) === 1 &&
-        readBit(states, '2CLR', 1) === 1 &&
-        prevClk2 === 0 &&
-        clk2 === 1
-      ) {
-        const d = readBit(states, '2D', 0);
-        updates.q2 = d;
-        updates.qn2 = d === 1 ? 0 : 1;
-        changed = true;
+      const clk2 = readLogic(states, '2CLK');
+      const prevClk2 = decodeInternalLogic(
+        internal.prevClk2,
+        node.state?.['2CLK'] ?? 0,
+      );
+      const pre2 = readAsyncPin(states, '2PR', 1);
+      const clr2 = readAsyncPin(states, '2CLR', 1);
+      const edge2 = classifyClockEdge(prevClk2, clk2);
+      if (pre2 === 1 && clr2 === 1) {
+        if (edge2 === 'rising') {
+          const d = readDataPin(states, '2D', 0);
+          if (d === 'X') {
+            updates.q2 = ENC_X;
+            updates.qn2 = ENC_X;
+          } else {
+            updates.q2 = d;
+            updates.qn2 = d === 1 ? 0 : 1;
+          }
+          changed = true;
+        } else if (edge2 === 'invalid_x') {
+          updates.q2 = ENC_X;
+          updates.qn2 = ENC_X;
+          changed = true;
+        }
+      } else if (pre2 === 'X' || clr2 === 'X') {
+        if (pre2 !== 0 && clr2 !== 0) {
+          updates.q2 = ENC_X;
+          updates.qn2 = ENC_X;
+          changed = true;
+        }
       }
       if (prevClk2 !== clk2) {
-        updates.prevClk2 = clk2;
+        updates.prevClk2 = encodeInternalLogic(clk2);
         changed = true;
       }
 
@@ -942,31 +1164,31 @@ export function computePhase3ClockEdge(
     case '74LS90': {
       const r0 = readBit(states, 'R01', 0) === 1 && readBit(states, 'R02', 0) === 1;
       const r9 = readBit(states, 'R91', 0) === 1 && readBit(states, 'R92', 0) === 1;
-      const cka = readBit(states, 'CKA', 0);
-      const ckb = readBit(states, 'CKB', 0);
-      const prevCka = internal.prevCka ?? 0;
-      const prevCkb = internal.prevCkb ?? 0;
+      const cka = readLogic(states, 'CKA');
+      const ckb = readLogic(states, 'CKB');
+      const prevCka = decodeInternalLogic(internal.prevCka, node.state?.CKA ?? 0);
+      const prevCkb = decodeInternalLogic(internal.prevCkb, node.state?.CKB ?? 0);
 
       const updates: Record<string, number> = {};
       let changed = false;
 
       if (!r0 && !r9) {
-        if (prevCka === 1 && cka === 0) {
+        if (classifyClockEdge(prevCka, cka) === 'falling') {
           updates.qa = (internal.qa ?? 0) === 1 ? 0 : 1;
           changed = true;
         }
-        if (prevCkb === 1 && ckb === 0) {
+        if (classifyClockEdge(prevCkb, ckb) === 'falling') {
           const cur = internal.qbcd ?? 0;
           updates.qbcd = cur >= 4 ? 0 : cur + 1;
           changed = true;
         }
       }
       if (prevCka !== cka) {
-        updates.prevCka = cka;
+        updates.prevCka = encodeInternalLogic(cka);
         changed = true;
       }
       if (prevCkb !== ckb) {
-        updates.prevCkb = ckb;
+        updates.prevCkb = encodeInternalLogic(ckb);
         changed = true;
       }
       return changed ? updates : null;
@@ -974,40 +1196,41 @@ export function computePhase3ClockEdge(
 
     case '74LS93': {
       const r0 = readBit(states, 'R01', 0) === 1 && readBit(states, 'R02', 0) === 1;
-      const cka = readBit(states, 'CKA', 0);
-      const ckb = readBit(states, 'CKB', 0);
-      const prevCka = internal.prevCka ?? 0;
-      const prevCkb = internal.prevCkb ?? 0;
+      const cka = readLogic(states, 'CKA');
+      const ckb = readLogic(states, 'CKB');
+      const prevCka = decodeInternalLogic(internal.prevCka, node.state?.CKA ?? 0);
+      const prevCkb = decodeInternalLogic(internal.prevCkb, node.state?.CKB ?? 0);
 
       const updates: Record<string, number> = {};
       let changed = false;
 
       if (!r0) {
-        if (prevCka === 1 && cka === 0) {
+        if (classifyClockEdge(prevCka, cka) === 'falling') {
           updates.qa = (internal.qa ?? 0) === 1 ? 0 : 1;
           changed = true;
         }
-        if (prevCkb === 1 && ckb === 0) {
+        if (classifyClockEdge(prevCkb, ckb) === 'falling') {
           updates.q3 = ((internal.q3 ?? 0) + 1) & 0x7;
           changed = true;
         }
       }
       if (prevCka !== cka) {
-        updates.prevCka = cka;
+        updates.prevCka = encodeInternalLogic(cka);
         changed = true;
       }
       if (prevCkb !== ckb) {
-        updates.prevCkb = ckb;
+        updates.prevCkb = encodeInternalLogic(ckb);
         changed = true;
       }
       return changed ? updates : null;
     }
 
     case '74LS161': {
-      const clr = readBit(states, 'CLR', 1);
-      const clk = readBit(states, 'CLK', 0);
-      const prevClk = internal.prevClk ?? 0;
-      if (clr === 1 && prevClk === 0 && clk === 1) {
+      const clr = readAsyncPin(states, 'CLR', 1);
+      const clk = readLogic(states, 'CLK');
+      const prevClk = decodeInternalLogic(internal.prevClk, node.state?.CLK ?? 0);
+      const encClk = encodeInternalLogic(clk);
+      if (clr === 1 && classifyClockEdge(prevClk, clk) === 'rising') {
         const load = readBit(states, 'LOAD', 1);
         const enp = readBit(states, 'ENP', 1);
         const ent = readBit(states, 'ENT', 1);
@@ -1021,51 +1244,52 @@ export function computePhase3ClockEdge(
         } else if (enp === 1 && ent === 1) {
           nextCount = (nextCount + 1) & 0xf;
         }
-        return { count: nextCount, prevClk: clk };
+        return { count: nextCount, prevClk: encClk };
       }
-      if (prevClk !== clk) return { prevClk: clk };
+      if (prevClk !== clk) return { prevClk: encClk };
       return null;
     }
 
     case '74LS193': {
       const clr = readBit(states, 'CLR', 0);
       const load = readBit(states, 'LOAD', 1);
-      const up = readBit(states, 'UP', 1);
-      const dn = readBit(states, 'DN', 1);
-      const prevUp = internal.prevUp ?? 1;
-      const prevDn = internal.prevDn ?? 1;
+      const up = readLogic(states, 'UP');
+      const dn = readLogic(states, 'DN');
+      const prevUp = decodeInternalLogic(internal.prevUp, node.state?.UP ?? 1);
+      const prevDn = decodeInternalLogic(internal.prevDn, node.state?.DN ?? 1);
 
       const updates: Record<string, number> = {};
       let changed = false;
 
       if (clr === 0 && load === 1) {
         let count = internal.count ?? 0;
-        if (prevUp === 0 && up === 1 && dn === 1) {
+        if (classifyClockEdge(prevUp, up) === 'rising' && dn === 1) {
           count = (count + 1) & 0xf;
           updates.count = count;
           changed = true;
-        } else if (prevDn === 0 && dn === 1 && up === 1) {
+        } else if (classifyClockEdge(prevDn, dn) === 'rising' && up === 1) {
           count = (count - 1 + 16) & 0xf;
           updates.count = count;
           changed = true;
         }
       }
       if (prevUp !== up) {
-        updates.prevUp = up;
+        updates.prevUp = encodeInternalLogic(up);
         changed = true;
       }
       if (prevDn !== dn) {
-        updates.prevDn = dn;
+        updates.prevDn = encodeInternalLogic(dn);
         changed = true;
       }
       return changed ? updates : null;
     }
 
     case '74LS194': {
-      const clr = readBit(states, 'CLR', 1);
-      const clk = readBit(states, 'CLK', 0);
-      const prevClk = internal.prevClk ?? 0;
-      if (clr === 1 && prevClk === 0 && clk === 1) {
+      const clr = readAsyncPin(states, 'CLR', 1);
+      const clk = readLogic(states, 'CLK');
+      const prevClk = decodeInternalLogic(internal.prevClk, node.state?.CLK ?? 0);
+      const encClk = encodeInternalLogic(clk);
+      if (clr === 1 && classifyClockEdge(prevClk, clk) === 'rising') {
         const s1 = readBit(states, 'S1', 0);
         const s0 = readBit(states, 'S0', 0);
         let reg = internal.reg ?? 0;
@@ -1085,9 +1309,9 @@ export function computePhase3ClockEdge(
           const sl = readBit(states, 'SL', 0);
           reg = ((reg << 1) | sl) & 0xf;
         }
-        return { reg, prevClk: clk };
+        return { reg, prevClk: encClk };
       }
-      if (prevClk !== clk) return { prevClk: clk };
+      if (prevClk !== clk) return { prevClk: encClk };
       return null;
     }
 

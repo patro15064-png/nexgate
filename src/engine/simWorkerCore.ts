@@ -25,6 +25,34 @@ export function decodeByteToLogic(byte: number | undefined): LogicValue {
 }
 
 /**
+ * Packs 4-state pin logic values into a compact Uint32Array (2 bits per pin, 16 pins/word)
+ * so decoupled rAF snapshots transfer state cleanly without per-pin JS object allocations.
+ */
+export function packPinStatesToUint32(
+  nodes: CircuitNode[],
+  nodeStates: Record<string, Record<string, LogicValue>>,
+): Uint32Array {
+  let totalPins = 0;
+  for (const node of nodes) {
+    totalPins += node.pins.length;
+  }
+  const wordCount = Math.max(1, Math.ceil(totalPins / 16));
+  const packed = new Uint32Array(wordCount);
+  let bitIndex = 0;
+  for (const node of nodes) {
+    const stateMap = nodeStates[node.id];
+    for (const pin of node.pins) {
+      const code = encodeLogicToByte(stateMap?.[pin.id]) & 0x3;
+      const wordIdx = bitIndex >> 4;
+      const shift = (bitIndex & 0xf) << 1;
+      packed[wordIdx] |= code << shift;
+      bitIndex += 1;
+    }
+  }
+  return packed;
+}
+
+/**
  * Compact Uint8Array-backed flat pin state buffer for 1,000+ gate netlists.
  * Stores 4-state logic values (0, 1, Z, X) in a contiguous byte array without
  * per-pin object allocations inside tight simulation loops.

@@ -5,24 +5,27 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Violet-Obsidian Flat EDA Design System (PRD Section 3)
-        canvas: '#08070C',
+        // Violet-Obsidian v2.0 Flat EDA Design System
+        canvas: '#09090F',
         'dot-grid': '#1E1B2E',
-        surface: '#08070C',
-        'surface-container': '#0E0D15',
+        surface: '#09090F',
+        'surface-container': '#12121C',
         'surface-elevated': '#181624',
-        outline: '#231F35',
+        outline: '#1A1A28',
         'outline-strong': '#3B3558',
         'on-surface': '#F0EEF6',
         'on-surface-variant': '#8A84A3',
         primary: '#A78BFA',
         'primary-strong': '#8B5CF6',
-        'on-primary': '#08070C',
+        'on-primary': '#09090F',
         accent: '#A78BFA',
         'accent-strong': '#8B5CF6',
-        'on-accent': '#08070C',
-        'signal-high': '#A78BFA',
-        'signal-low': '#2E2A42',
+        'on-accent': '#09090F',
+        'signal-high': '#10B981',
+        'signal-low': '#334155',
+        'signal-x': '#EF4444',
+        'signal-z': '#F59E0B',
+        'signal-bus': '#38BDF8',
       },
       borderRadius: {
         none: '0px',

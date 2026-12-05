@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
-  FlaskConical,
+  Download,
   HelpCircle,
   Lock,
   PanelLeft,
@@ -12,14 +12,15 @@ import {
   Redo2,
   RotateCw,
   Save,
-  Star,
+  Share2,
   StepForward,
   Trash2,
   Undo2,
   WifiOff,
 } from 'lucide-react';
 import { useCircuitStore } from '../store/useCircuitStore';
-import { WORKSPACE_LAYOUTS } from '../utils/layoutPrefs';
+import { encodeCircuitToShareHash } from '../utils/appBridge';
+import { VIEW_MODES } from '../utils/viewModePrefs';
 import {
   isAirGappedMode,
   setAirGappedMode,
@@ -49,23 +50,24 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const rightDockOpen = useCircuitStore((s) => s.rightDockOpen);
   const shortcutsModalOpen = useCircuitStore((s) => s.shortcutsModalOpen);
   const workspaceMode = useCircuitStore((s) => s.workspaceMode);
-  const workspaceLayout = useCircuitStore((s) => s.workspaceLayout);
-  const pinnedLayout = useCircuitStore((s) => s.pinnedLayout);
+  const viewMode = useCircuitStore((s) => s.viewMode);
   const timingMode = useCircuitStore((s) => s.timingMode);
   const ercViolations = useCircuitStore((s) => s.ercViolations);
   const timingViolations = useCircuitStore((s) => s.timingViolations);
   const hazardEvents = useCircuitStore((s) => s.hazardEvents);
-  const testbenchModalOpen = useCircuitStore((s) => s.testbenchModalOpen);
+  const oscillatingNodeIds = useCircuitStore((s) => s.oscillatingNodeIds);
+  const simLoadPct = useCircuitStore((s) => s.simLoadPct);
+  const simFps = useCircuitStore((s) => s.simFps);
 
   const setCircuitName = useCircuitStore((s) => s.setCircuitName);
   const setLeftDrawerOpen = useCircuitStore((s) => s.setLeftDrawerOpen);
   const setLeftDrawerTab = useCircuitStore((s) => s.setLeftDrawerTab);
   const setRightDockOpen = useCircuitStore((s) => s.setRightDockOpen);
+  const setRightStudioTab = useCircuitStore((s) => s.setRightStudioTab);
   const setShortcutsModalOpen = useCircuitStore((s) => s.setShortcutsModalOpen);
-  const setTestbenchModalOpen = useCircuitStore((s) => s.setTestbenchModalOpen);
+  const setExportModalOpen = useCircuitStore((s) => s.setExportModalOpen);
   const setWorkspaceMode = useCircuitStore((s) => s.setWorkspaceMode);
-  const setWorkspaceLayout = useCircuitStore((s) => s.setWorkspaceLayout);
-  const togglePinLayout = useCircuitStore((s) => s.togglePinLayout);
+  const setViewMode = useCircuitStore((s) => s.setViewMode);
   const setTimingMode = useCircuitStore((s) => s.setTimingMode);
   const selectNode = useCircuitStore((s) => s.selectNode);
   const clearAllPinFaults = useCircuitStore((s) => s.clearAllPinFaults);
@@ -84,6 +86,7 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const setActiveCircuitMeta = useCircuitStore((s) => s.setActiveCircuitMeta);
 
   const [savedFlash, setSavedFlash] = useState(false);
+  const [shareFlash, setShareFlash] = useState(false);
   const [airGapped, setAirGapped] = useState(() => isAirGappedMode());
 
   useEffect(() => {
@@ -125,8 +128,27 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
     window.setTimeout(() => setSavedFlash(false), 1200);
   };
 
+  const handleShare = async () => {
+    try {
+      const snapshot = buildSavedCircuitSnapshot(
+        circuitName,
+        nodes,
+        wires,
+        activeCircuitId ?? undefined,
+        activeCreatedAt ?? undefined,
+      );
+      const hash = encodeCircuitToShareHash(snapshot);
+      const url = `${window.location.origin}${window.location.pathname}${hash}`;
+      await navigator.clipboard.writeText(url);
+      setShareFlash(true);
+      window.setTimeout(() => setShareFlash(false), 1200);
+    } catch {
+      // Clipboard blocked
+    }
+  };
+
   return (
-    <header className="h-11 border-b border-outline bg-surface-container px-2.5 flex items-center justify-between gap-2 shrink-0 overflow-x-auto">
+    <header className="h-10 border-b border-outline bg-surface-container px-2.5 flex items-center justify-between gap-2 shrink-0 overflow-x-auto">
       {/* Left: Back, Drawer Toggle, Editable Circuit Name & Entity Count */}
       <div className="flex items-center gap-2 shrink-0">
         <button
@@ -235,56 +257,79 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
           <span className="hidden md:inline">STEP</span>
         </button>
 
-        <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-outline">
+        <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-outline">
           <label
-            htmlFor="clock-hz-slider"
-            className="font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap"
+            htmlFor="clock-hz-select"
+            className="font-mono text-[10px] text-on-surface-variant tabular-nums whitespace-nowrap"
           >
-            CLK {clockHz.toFixed(1)}Hz
+            FREQ
           </label>
-          <input
-            id="clock-hz-slider"
-            type="range"
-            min={0.5}
-            max={20}
-            step={0.5}
+          <select
+            id="clock-hz-select"
             value={clockHz}
             onChange={(e) => setClockHz(Number(e.target.value))}
-            className="w-20 accent-[#A78BFA] cursor-pointer"
-          />
+            aria-label="Clock frequency"
+            className="px-1.5 py-0.5 bg-surface border border-outline rounded-sm font-mono text-[10px] text-accent tabular-nums focus:outline-none focus:border-primary cursor-pointer"
+          >
+            <option value={1}>1 Hz</option>
+            <option value={2}>2 Hz</option>
+            <option value={5}>5 Hz</option>
+            <option value={10}>10 Hz</option>
+            <option value={20}>20 Hz</option>
+            <option value={100}>100 Hz</option>
+            <option value={500}>500 Hz</option>
+            <option value={1000}>1 kHz</option>
+          </select>
+          <span className="hidden xl:inline font-mono text-[10px] text-on-surface-variant tabular-nums whitespace-nowrap">
+            LOAD: {isRunning ? `${simLoadPct}% (${simFps} FPS)` : 'IDLE'}
+          </span>
         </div>
       </div>
 
-      {/* Mode Toggle, Blueprint Switcher, Vault Quick Save, VCC/GND, Oscillation & Instruments */}
-      <div className="flex items-center gap-2 shrink-0">
+      {/* Mode Switcher (Alt+1..5), Diagnostics, Oscillation Banner, Save/Share/Export */}
+      <div className="flex items-center gap-1.5 shrink-0">
         {isOscillating && (
-          <div className="inline-flex items-center gap-1 px-2 py-1 border border-amber-500 bg-surface rounded-sm font-mono text-mono-sm text-amber-400">
-            <AlertTriangle className="w-3.5 h-3.5" />
+          <button
+            type="button"
+            onClick={() => {
+              if (oscillatingNodeIds[0]) selectNode(oscillatingNodeIds[0]);
+              setRightStudioTab('netlist');
+            }}
+            title="Runaway feedback loop halted (64 propagation steps). Click to focus oscillating loop."
+            className="inline-flex items-center gap-1 px-2 py-0.5 border border-[#F59E0B] bg-[#F59E0B]/10 rounded-sm font-mono text-[10px] text-[#F59E0B] font-semibold hover:bg-[#F59E0B]/20 transition-colors"
+          >
+            <AlertTriangle className="w-3 h-3" />
             <span>OSCILLATION DETECTED</span>
-          </div>
+          </button>
         )}
 
         {ercViolations.length > 0 && (
           <button
             type="button"
-            onClick={() => selectNode(ercViolations[0].nodeIds[0] ?? null)}
+            onClick={() => {
+              selectNode(ercViolations[0].nodeIds[0] ?? null);
+              setRightStudioTab('netlist');
+            }}
             title={ercViolations[0].message}
-            className="inline-flex items-center gap-1 px-2 py-1 border border-[#EF4444] bg-surface rounded-sm font-mono text-[10px] text-[#EF4444] hover:bg-surface-elevated transition-colors"
+            className="inline-flex items-center gap-1 px-2 py-0.5 border border-[#EF4444] bg-surface rounded-sm font-mono text-[10px] text-[#EF4444] hover:bg-surface-elevated transition-colors"
           >
             <AlertTriangle className="w-3 h-3" />
-            <span>ERC: {ercViolations.length} CONTENTION</span>
+            <span>ERC: {ercViolations.length}</span>
           </button>
         )}
 
         {workspaceMode === 'research' && timingViolations.length > 0 && (
           <button
             type="button"
-            onClick={() => selectNode(timingViolations[0].nodeId)}
+            onClick={() => {
+              selectNode(timingViolations[0].nodeId);
+              setRightStudioTab('netlist');
+            }}
             title={timingViolations[0].message}
-            className="inline-flex items-center gap-1 px-2 py-1 border border-[#EF4444] bg-surface rounded-sm font-mono text-[10px] text-[#EF4444] hover:bg-surface-elevated transition-colors"
+            className="inline-flex items-center gap-1 px-2 py-0.5 border border-[#EF4444] bg-surface rounded-sm font-mono text-[10px] text-[#EF4444] hover:bg-surface-elevated transition-colors"
           >
             <AlertTriangle className="w-3 h-3" />
-            <span>SETUP/HOLD VIOLATION</span>
+            <span>SETUP/HOLD</span>
           </button>
         )}
 
@@ -293,14 +338,46 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
           hazardEvents.length > 0 && (
             <button
               type="button"
-              onClick={() => selectNode(hazardEvents[0].nodeId)}
+              onClick={() => {
+                selectNode(hazardEvents[0].nodeId);
+                setRightStudioTab('netlist');
+              }}
               title={`Logic glitch on ${hazardEvents[0].pinId}: ${hazardEvents[0].kind} (${hazardEvents[0].startNs}ns–${hazardEvents[0].endNs}ns)`}
-              className="inline-flex items-center gap-1 px-2 py-1 border border-amber-500 bg-surface rounded-sm font-mono text-[10px] text-amber-400 hover:bg-surface-elevated transition-colors"
+              className="inline-flex items-center gap-1 px-2 py-0.5 border border-amber-500 bg-surface rounded-sm font-mono text-[10px] text-amber-400 hover:bg-surface-elevated transition-colors"
             >
               <AlertTriangle className="w-3 h-3" />
-              <span>GLITCH ({hazardEvents[0].kind.toUpperCase()})</span>
+              <span>GLITCH</span>
             </button>
           )}
+
+        {/* [Design | Scope | Synth | HDL | Lab] Single-Screen View Mode Switcher (Alt+1..5) */}
+        <div
+          role="group"
+          aria-label="Single-screen view modes"
+          className="hidden sm:inline-flex items-center border border-outline bg-surface rounded-sm overflow-hidden shrink-0"
+        >
+          {VIEW_MODES.map((m, idx) => {
+            const active = viewMode === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setViewMode(m.id)}
+                aria-pressed={active}
+                title={`${m.label} (${m.shortcut}) — ${m.description}`}
+                className={`px-2 py-1 font-mono text-[10px] transition-colors ${
+                  idx > 0 ? 'border-l border-outline' : ''
+                } ${
+                  active
+                    ? 'bg-primary text-on-primary font-semibold'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
+                }`}
+              >
+                {m.shortLabel}
+              </button>
+            );
+          })}
+        </div>
 
         {workspaceMode === 'research' && (
           <button
@@ -314,7 +391,7 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
                 : 'bg-surface border-outline text-on-surface-variant hover:text-on-surface'
             }`}
           >
-            <span>{timingMode === 'real' ? 'TIMING: REAL (ns)' : 'TIMING: IDEAL'}</span>
+            <span>{timingMode === 'real' ? 'NS: REAL' : 'NS: IDEAL'}</span>
           </button>
         )}
 
@@ -325,24 +402,7 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
             title="Clear all Stuck-At / Open pin faults across the schematic"
             className="inline-flex items-center gap-1 px-2 py-1 border border-[#EF4444] bg-surface rounded-sm font-mono text-[10px] text-[#EF4444] hover:bg-surface-elevated transition-colors"
           >
-            <span>FAULTS: {activeFaultCount} (CLR)</span>
-          </button>
-        )}
-
-        {workspaceMode === 'research' && (
-          <button
-            type="button"
-            onClick={() => setTestbenchModalOpen(!testbenchModalOpen)}
-            aria-pressed={testbenchModalOpen}
-            title="Open Deterministic JSON/CSV Headless Testbench Runner"
-            className={`hidden md:inline-flex items-center gap-1 px-2 py-1 border rounded-sm font-mono text-[10px] transition-colors ${
-              testbenchModalOpen
-                ? 'bg-surface-elevated border-primary text-accent'
-                : 'bg-surface border-outline text-on-surface-variant hover:text-on-surface hover:border-primary'
-            }`}
-          >
-            <FlaskConical className="w-3 h-3 text-accent" />
-            <span>TESTBENCH</span>
+            <span>FAULTS: {activeFaultCount}</span>
           </button>
         )}
 
@@ -356,10 +416,10 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
             type="button"
             onClick={() => setWorkspaceMode('lab')}
             aria-pressed={workspaceMode === 'lab'}
-            title="Standard Lab Workbench (hides research instrumentation clutter)"
+            title="Standard Lab Workbench"
             className={`px-2 py-1 font-mono text-[10px] uppercase tracking-wider transition-colors ${
               workspaceMode === 'lab'
-                ? 'bg-primary text-on-primary font-semibold'
+                ? 'bg-surface-elevated text-accent font-semibold'
                 : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
             }`}
           >
@@ -369,73 +429,14 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
             type="button"
             onClick={() => setWorkspaceMode('research')}
             aria-pressed={workspaceMode === 'research'}
-            title="Research Mode (exposes timing & waveform diagnostics)"
+            title="Research Mode (exposes ns timing, fault injection & diagnostics)"
             className={`px-2 py-1 font-mono text-[10px] uppercase tracking-wider border-l border-outline transition-colors ${
               workspaceMode === 'research'
-                ? 'bg-primary text-on-primary font-semibold'
+                ? 'bg-surface-elevated text-accent font-semibold'
                 : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
             }`}
           >
-            RESEARCH
-          </button>
-        </div>
-
-        {/* [ VIEW: 1 | 2 | 3 | 4 | 5 | 6 | 7 ] ★ Live 7-Layout Switcher & Pin */}
-        <div
-          role="group"
-          aria-label="Workspace layout switcher"
-          className="hidden sm:inline-flex items-center border border-outline bg-surface rounded-sm overflow-hidden shrink-0"
-        >
-          <span className="px-1.5 py-1 font-mono text-[10px] text-on-surface-variant border-r border-outline select-none">
-            VIEW:
-          </span>
-          {WORKSPACE_LAYOUTS.map((layout, idx) => {
-            const active = workspaceLayout === layout.id;
-            return (
-              <button
-                key={layout.id}
-                type="button"
-                onClick={() => setWorkspaceLayout(layout.id)}
-                aria-pressed={active}
-                aria-label={layout.name}
-                title={`${layout.name} — ${layout.description}`}
-                className={`px-1.5 py-1 font-mono text-[10px] font-semibold transition-colors ${
-                  idx > 0 ? 'border-l border-outline' : ''
-                } ${
-                  active
-                    ? 'bg-primary text-on-primary'
-                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
-                }`}
-              >
-                {layout.id}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={togglePinLayout}
-            aria-pressed={pinnedLayout === workspaceLayout}
-            title={
-              pinnedLayout === workspaceLayout
-                ? `Layout ${workspaceLayout} pinned in localStorage (click to unpin)`
-                : `Pin Layout ${workspaceLayout} as your default startup layout`
-            }
-            aria-label={
-              pinnedLayout === workspaceLayout
-                ? `Unpin Layout ${workspaceLayout}`
-                : `Pin Layout ${workspaceLayout}`
-            }
-            className={`px-1.5 py-1 border-l border-outline inline-flex items-center justify-center transition-colors ${
-              pinnedLayout === workspaceLayout
-                ? 'bg-surface-elevated text-accent'
-                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
-            }`}
-          >
-            <Star
-              className={`w-3 h-3 ${
-                pinnedLayout === workspaceLayout ? 'fill-current' : ''
-              }`}
-            />
+            RES
           </button>
         </div>
 
@@ -444,23 +445,43 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
           onClick={() => setRequirePower(!requirePower)}
           aria-pressed={requirePower}
           title="Toggle strict VCC (+5V) & GND (0V) power pin enforcement on 74xx DIP ICs"
-          className={`hidden md:inline-flex items-center gap-1 px-2 py-1 border rounded-sm font-mono text-mono-sm transition-colors ${
+          className={`hidden xl:inline-flex items-center gap-1 px-2 py-1 border rounded-sm font-mono text-[10px] transition-colors ${
             requirePower
               ? 'bg-surface-elevated border-primary text-accent'
               : 'bg-surface border-outline text-on-surface-variant hover:text-on-surface'
           }`}
         >
-          <span>{requirePower ? 'VCC/GND: STRICT' : 'VCC/GND: AUTO'}</span>
+          <span>{requirePower ? 'PWR: STRICT' : 'PWR: AUTO'}</span>
         </button>
 
         <button
           type="button"
           onClick={() => void handleQuickSave()}
           title="Save Circuit to Vault"
-          className="inline-flex items-center gap-1 px-2.5 py-1 bg-surface border border-outline rounded-sm font-mono text-mono-sm text-on-surface hover:bg-surface-elevated hover:border-primary transition-colors"
+          className="inline-flex items-center gap-1 px-2 py-1 bg-surface border border-outline rounded-sm font-mono text-[10px] text-on-surface hover:bg-surface-elevated hover:border-primary transition-colors"
         >
-          <Save className="w-3.5 h-3.5 text-accent" />
+          <Save className="w-3 h-3 text-accent" />
           <span>{savedFlash ? 'SAVED' : 'SAVE'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void handleShare()}
+          title="Copy Shareable Circuit URL"
+          className="hidden md:inline-flex items-center gap-1 px-2 py-1 bg-surface border border-outline rounded-sm font-mono text-[10px] text-on-surface hover:bg-surface-elevated hover:border-primary transition-colors"
+        >
+          <Share2 className="w-3 h-3 text-accent" />
+          <span>{shareFlash ? 'COPIED' : 'SHARE'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setExportModalOpen(true)}
+          title="Export PNG / SVG / Verilog / CircuiTikZ"
+          className="hidden md:inline-flex items-center gap-1 px-2 py-1 bg-surface border border-outline rounded-sm font-mono text-[10px] text-on-surface hover:bg-surface-elevated hover:border-primary transition-colors"
+        >
+          <Download className="w-3 h-3 text-accent" />
+          <span>EXPORT</span>
         </button>
 
         <button

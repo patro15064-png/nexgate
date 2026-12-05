@@ -13,8 +13,8 @@ import { AGENT_SLASH_COMMANDS } from '../agent/providerClient';
 import { COMPONENT_CATALOG, snapToGrid } from '../data/components';
 import { useCircuitStore } from '../store/useCircuitStore';
 import { fuzzyMatchScore } from '../utils/fuzzySearch';
-import { WORKSPACE_LAYOUTS } from '../utils/layoutPrefs';
 import { isAirGappedMode, setAirGappedMode } from '../utils/offlineGuard';
+import { VIEW_MODES } from '../utils/viewModePrefs';
 
 interface PaletteActionItem {
   id: string;
@@ -31,24 +31,22 @@ export function CommandPalette() {
   const setOpen = useCircuitStore((s) => s.setCommandPaletteOpen);
 
   const workspaceMode = useCircuitStore((s) => s.workspaceMode);
-  const workspaceLayout = useCircuitStore((s) => s.workspaceLayout);
   const simulationStatus = useCircuitStore((s) => s.simulationStatus);
   const requirePower = useCircuitStore((s) => s.requirePower);
   const viewport = useCircuitStore((s) => s.viewport);
 
   const setWorkspaceMode = useCircuitStore((s) => s.setWorkspaceMode);
-  const setWorkspaceLayout = useCircuitStore((s) => s.setWorkspaceLayout);
-  const togglePinLayout = useCircuitStore((s) => s.togglePinLayout);
+  const setViewMode = useCircuitStore((s) => s.setViewMode);
+  const setBottomDockTab = useCircuitStore((s) => s.setBottomDockTab);
+  const setRightStudioTab = useCircuitStore((s) => s.setRightStudioTab);
   const setSimulationStatus = useCircuitStore((s) => s.setSimulationStatus);
   const stepSimulation = useCircuitStore((s) => s.stepSimulation);
   const setRequirePower = useCircuitStore((s) => s.setRequirePower);
   const setRightDockTab = useCircuitStore((s) => s.setRightDockTab);
   const setLeftDrawerTab = useCircuitStore((s) => s.setLeftDrawerTab);
   const setLeftDrawerOpen = useCircuitStore((s) => s.setLeftDrawerOpen);
-  const setBottomAnalyzerOpen = useCircuitStore((s) => s.setBottomAnalyzerOpen);
   const setExportModalOpen = useCircuitStore((s) => s.setExportModalOpen);
   const setShortcutsModalOpen = useCircuitStore((s) => s.setShortcutsModalOpen);
-  const setTestbenchModalOpen = useCircuitStore((s) => s.setTestbenchModalOpen);
   const setAgentPromptInput = useCircuitStore((s) => s.setAgentPromptInput);
   const resetViewport = useCircuitStore((s) => s.resetViewport);
   const addNode = useCircuitStore((s) => s.addNode);
@@ -82,24 +80,15 @@ export function CommandPalette() {
         run: () =>
           setWorkspaceMode(workspaceMode === 'lab' ? 'research' : 'lab'),
       },
-      ...WORKSPACE_LAYOUTS.map((layout) => ({
-        id: `cmd-layout-${layout.id}`,
+      ...VIEW_MODES.map((m) => ({
+        id: `cmd-mode-${m.id}`,
         group: 'COMMAND' as const,
-        title: `Switch to ${layout.name}`,
-        subtitle: layout.description,
-        badge: `VIEW ${layout.id}`,
-        keywords: `layout view ${layout.id} ${layout.name} ${layout.shortLabel} workspace blueprint`,
-        run: () => setWorkspaceLayout(layout.id),
+        title: `View Mode: ${m.label}`,
+        subtitle: m.description,
+        badge: m.shortcut,
+        keywords: `view mode ${m.id} ${m.label} ${m.shortLabel} ${m.shortcut}`,
+        run: () => setViewMode(m.id),
       })),
-      {
-        id: 'cmd-pin-view',
-        group: 'COMMAND',
-        title: `Pin / Unpin Layout ${workspaceLayout} as Default`,
-        subtitle: 'Persist preferred layout in localStorage (Zod-validated)',
-        badge: 'PIN ★',
-        keywords: 'pin star default layout blueprint preference',
-        run: () => togglePinLayout(),
-      },
       {
         id: 'cmd-sim-run',
         group: 'COMMAND',
@@ -137,10 +126,10 @@ export function CommandPalette() {
         id: 'cmd-open-agent',
         group: 'COMMAND',
         title: 'Open AI Circuit Agent',
-        subtitle: 'Focus OpenCode BYOK AI chat session in Right Dock',
+        subtitle: 'Focus OpenCode BYOK AI chat session in Right Studio',
         badge: 'AI AGENT',
         keywords: 'ai agent chat opencode byok prompt',
-        run: () => setRightDockTab('agent'),
+        run: () => setRightStudioTab('agent'),
       },
       {
         id: 'cmd-open-kmap',
@@ -149,7 +138,7 @@ export function CommandPalette() {
         subtitle: 'Scan circuit, simplify SOP/POS, and synthesize gates via ELKjs',
         badge: 'K-MAP',
         keywords: 'kmap logic converter truth table boolean synthesize',
-        run: () => setRightDockTab('converter'),
+        run: () => setBottomDockTab('converter'),
       },
       {
         id: 'cmd-open-analyzer',
@@ -158,18 +147,7 @@ export function CommandPalette() {
         subtitle: 'Show 60fps CH1–CH8 waveform oscilloscope',
         badge: 'SCOPE',
         keywords: 'logic analyzer oscilloscope waveform ch1',
-        run: () => {
-          if (
-            workspaceLayout === '2' ||
-            workspaceLayout === '3' ||
-            workspaceLayout === '5' ||
-            workspaceLayout === '6'
-          ) {
-            setRightDockTab('analyzer');
-          } else {
-            setBottomAnalyzerOpen(true);
-          }
-        },
+        run: () => setBottomDockTab('analyzer'),
       },
       {
         id: 'cmd-open-presets',
@@ -179,14 +157,8 @@ export function CommandPalette() {
         badge: 'LABS (6)',
         keywords: 'labs presets examples 74ls83 74ls90',
         run: () => {
-          if (workspaceLayout === '1' || workspaceLayout === '7') {
-            setLeftDrawerTab('presets');
-            setLeftDrawerOpen(true);
-          } else if (workspaceLayout === '6') {
-            setRightDockTab('parts');
-          } else {
-            setRightDockTab('vault');
-          }
+          setLeftDrawerTab('presets');
+          setLeftDrawerOpen(true);
         },
       },
       {
@@ -197,14 +169,8 @@ export function CommandPalette() {
         badge: 'VAULT',
         keywords: 'vault save load import export json',
         run: () => {
-          if (workspaceLayout === '1' || workspaceLayout === '7') {
-            setLeftDrawerTab('vault');
-            setLeftDrawerOpen(true);
-          } else if (workspaceLayout === '6') {
-            setRightDockTab('parts');
-          } else {
-            setRightDockTab('vault');
-          }
+          setLeftDrawerTab('vault');
+          setLeftDrawerOpen(true);
         },
       },
       {
@@ -225,19 +191,15 @@ export function CommandPalette() {
         keywords: 'help shortcuts keyboard hotkeys',
         run: () => setShortcutsModalOpen(true),
       },
-      ...(workspaceMode === 'research'
-        ? [
-            {
-              id: 'cmd-open-testbench',
-              group: 'COMMAND' as const,
-              title: 'Open Headless Testbench Runner',
-              subtitle: 'Run up to 10,000 JSON/CSV test vectors inside the Web Worker',
-              badge: 'BENCH',
-              keywords: 'testbench csv json vector simulation coverage worker',
-              run: () => setTestbenchModalOpen(true),
-            },
-          ]
-        : []),
+      {
+        id: 'cmd-open-testbench',
+        group: 'COMMAND' as const,
+        title: 'Open Headless Testbench Runner',
+        subtitle: 'Run up to 10,000 JSON/CSV test vectors inside the Web Worker',
+        badge: 'BENCH',
+        keywords: 'testbench csv json vector simulation coverage worker',
+        run: () => setBottomDockTab('testbench'),
+      },
       {
         id: 'cmd-reset-view',
         group: 'COMMAND',
@@ -292,25 +254,23 @@ export function CommandPalette() {
     return [...commandItems, ...slashItems, ...componentItems];
   }, [
     workspaceMode,
-    workspaceLayout,
     simulationStatus,
     requirePower,
     viewport.panX,
     viewport.panY,
     viewport.zoom,
     setWorkspaceMode,
-    setWorkspaceLayout,
-    togglePinLayout,
+    setViewMode,
+    setBottomDockTab,
+    setRightStudioTab,
     setSimulationStatus,
     stepSimulation,
     setRequirePower,
     setRightDockTab,
     setLeftDrawerTab,
     setLeftDrawerOpen,
-    setBottomAnalyzerOpen,
     setExportModalOpen,
     setShortcutsModalOpen,
-    setTestbenchModalOpen,
     setAgentPromptInput,
     resetViewport,
     addNode,

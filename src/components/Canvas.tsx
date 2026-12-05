@@ -6,7 +6,6 @@ import {
   type DragEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { Search } from 'lucide-react';
 import { formatTimingSummary } from '../data/timingSpecs';
 import {
   getComponentSpec,
@@ -16,6 +15,7 @@ import {
   GRID_SIZE,
   snapToGrid,
 } from '../data/components';
+import { sharedSimRunner } from '../engine/simRunner';
 import { useCircuitStore } from '../store/useCircuitStore';
 import type { LogicValue, PinDefinition, WirePoint } from '../types/circuit';
 import {
@@ -81,15 +81,15 @@ function resolveWireStroke(
     return { color: '#3B3558', width: 1.75 };
   }
   if (value === 1) {
-    return { color: '#A78BFA', width: 2.25 };
+    return { color: '#10B981', width: 2.25 };
   }
   if (value === 'X') {
-    return { color: '#F59E0B', width: 2 };
+    return { color: '#EF4444', width: 2.25 };
   }
   if (value === 'Z') {
-    return { color: '#524C70', width: 1.5, dash: '4 3' };
+    return { color: '#F59E0B', width: 1.5, dash: '4 3' };
   }
-  return { color: '#2E2A42', width: 1.75 };
+  return { color: '#334155', width: 1.75 };
 }
 
 export function Canvas() {
@@ -104,22 +104,19 @@ export function Canvas() {
   const simulationStatus = useCircuitStore((s) => s.simulationStatus);
   const clockHz = useCircuitStore((s) => s.clockHz);
   const requirePower = useCircuitStore((s) => s.requirePower);
-  const workspaceLayout = useCircuitStore((s) => s.workspaceLayout);
   const workspaceMode = useCircuitStore((s) => s.workspaceMode);
-  const rightDockOpen = useCircuitStore((s) => s.rightDockOpen);
-  const rightDockTab = useCircuitStore((s) => s.rightDockTab);
-  const setRightDockOpen = useCircuitStore((s) => s.setRightDockOpen);
-  const setRightDockTab = useCircuitStore((s) => s.setRightDockTab);
   const timingMode = useCircuitStore((s) => s.timingMode);
   const ercViolations = useCircuitStore((s) => s.ercViolations);
   const timingViolations = useCircuitStore((s) => s.timingViolations);
+  const oscillatingNodeIds = useCircuitStore((s) => s.oscillatingNodeIds);
+  const oscillatingWireIds = useCircuitStore((s) => s.oscillatingWireIds);
   const criticalPathNs = useCircuitStore((s) => s.criticalPathNs);
 
   const setViewport = useCircuitStore((s) => s.setViewport);
   const resetViewport = useCircuitStore((s) => s.resetViewport);
   const setCursorGridPos = useCircuitStore((s) => s.setCursorGridPos);
-  const setCommandPaletteOpen = useCircuitStore((s) => s.setCommandPaletteOpen);
   const setMemoryEditorNodeId = useCircuitStore((s) => s.setMemoryEditorNodeId);
+  const applySimFrameSnapshot = useCircuitStore((s) => s.applySimFrameSnapshot);
   const setPinFault = useCircuitStore((s) => s.setPinFault);
   const addNode = useCircuitStore((s) => s.addNode);
   const moveNodes = useCircuitStore((s) => s.moveNodes);
@@ -137,7 +134,6 @@ export function Canvas() {
   const toggleDipBit = useCircuitStore((s) => s.toggleDipBit);
   const toggleSevenSegPolarity = useCircuitStore((s) => s.toggleSevenSegPolarity);
   const setNodeKeyBind = useCircuitStore((s) => s.setNodeKeyBind);
-  const pulseClocksAndEvaluate = useCircuitStore((s) => s.pulseClocksAndEvaluate);
   const evaluateSimulation = useCircuitStore((s) => s.evaluateSimulation);
 
   const [spacePressed, setSpacePressed] = useState(false);
@@ -191,15 +187,30 @@ export function Canvas() {
     };
   };
 
-  // Clock generator loop while simulation is running
+  // Decoupled rAF simulation loop (up to 1 kHz clock batching, <= 60 FPS UI commits)
   useEffect(() => {
-    if (simulationStatus !== 'running') return;
-    const halfPeriodMs = Math.max(25, Math.round(500 / clockHz));
-    const timer = window.setInterval(() => {
-      pulseClocksAndEvaluate();
-    }, halfPeriodMs);
-    return () => window.clearInterval(timer);
-  }, [simulationStatus, clockHz, pulseClocksAndEvaluate]);
+    if (simulationStatus !== 'running') {
+      sharedSimRunner.stop();
+      return;
+    }
+    sharedSimRunner.start(
+      () => {
+        const st = useCircuitStore.getState();
+        return {
+          nodes: st.nodes,
+          wires: st.wires,
+          clockHz: st.clockHz,
+          requirePower: st.requirePower,
+          timingMode: st.timingMode,
+          applyFaults: st.workspaceMode === 'research',
+        };
+      },
+      (snapshot) => {
+        applySimFrameSnapshot(snapshot);
+      },
+    );
+    return () => sharedSimRunner.stop();
+  }, [simulationStatus, clockHz, applySimFrameSnapshot]);
 
   // Non-passive wheel listener for cursor-anchored zoom
   useEffect(() => {
@@ -678,6 +689,9 @@ export function Canvas() {
     return set;
   }, [ercViolations]);
 
+  const oscNodeIdSet = useMemo(() => new Set(oscillatingNodeIds), [oscillatingNodeIds]);
+  const oscWireIdSet = useMemo(() => new Set(oscillatingWireIds), [oscillatingWireIds]);
+
   const timingViolationByNodeId = useMemo(() => {
     const map = new Map<string, (typeof timingViolations)[number]>();
     for (const v of timingViolations) {
@@ -771,9 +785,15 @@ export function Canvas() {
             const pointsAttr = pts.map((p) => `${p.x},${p.y}`).join(' ');
             const isHighlighted = highlightedNetWireIds.has(wire.id);
             const isContended = contendedWireIds.has(wire.id);
-            const strokeStyle = isContended
-              ? { color: '#EF4444', width: isHighlighted ? 3 : 2.5, dash: '5 3' }
-              : resolveWireStroke(wire.value, simActive, isHighlighted);
+            const isOscillatingWire = oscWireIdSet.has(wire.id);
+            const strokeStyle =
+              isContended || isOscillatingWire
+                ? {
+                    color: '#EF4444',
+                    width: isHighlighted || isOscillatingWire ? 3 : 2.5,
+                    dash: isContended && !isOscillatingWire ? '5 3' : undefined,
+                  }
+                : resolveWireStroke(wire.value, simActive, isHighlighted);
 
             return (
               <g
@@ -826,8 +846,12 @@ export function Canvas() {
             const fillColor = meta?.highlighted
               ? '#F0EEF6'
               : simActive && meta?.value === 1
-                ? '#A78BFA'
-                : '#8A84A3';
+                ? '#10B981'
+                : simActive && meta?.value === 'X'
+                  ? '#EF4444'
+                  : simActive && meta?.value === 'Z'
+                    ? '#F59E0B'
+                    : '#8A84A3';
             return (
               <rect
                 key={key}
@@ -857,6 +881,7 @@ export function Canvas() {
                 workspaceMode === 'research' ? timingViolationByNodeId.get(node.id) : undefined
               }
               hasErcContention={ercNodeIds.has(node.id)}
+              isOscillating={oscNodeIdSet.has(node.id)}
               showFaults={workspaceMode === 'research'}
               onNodePointerDown={handleNodePointerDown}
               onNodeDoubleClick={(nId) => {
@@ -1058,22 +1083,6 @@ export function Canvas() {
         </div>
       )}
 
-      {/* Layout 5 Zen Mode Centered Floating Command/Component Search Trigger */}
-      {workspaceLayout === '5' && !wireDraft && (
-        <button
-          type="button"
-          onClick={() => setCommandPaletteOpen(true)}
-          aria-label="Open Command and Component Search (Ctrl+K)"
-          className="absolute top-3 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-2.5 px-3 py-1.5 bg-surface-container border border-outline-strong hover:border-primary rounded-sm font-mono text-[11px] text-on-surface-variant hover:text-on-surface transition-colors"
-        >
-          <Search className="w-3.5 h-3.5 text-accent shrink-0" />
-          <span>&gt; Type a gate, 74xx IC, or /build command...</span>
-          <span className="px-1.5 py-0.5 bg-surface border border-outline rounded-sm text-[10px] text-accent">
-            Ctrl+K
-          </span>
-        </button>
-      )}
-
       {/* Active Wire Mode Banner */}
       {wireDraft && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 border border-primary bg-surface-container px-3 py-1 rounded-sm font-mono text-mono-sm text-accent pointer-events-none">
@@ -1081,12 +1090,22 @@ export function Canvas() {
         </div>
       )}
 
-      {/* Bottom-left Coordinate & Zoom Bar */}
+      {/* Floating Mini-HUD: Cursor (X,Y) | Selected Net | Grid */}
       <div className="absolute left-3 bottom-3 border border-outline bg-surface-container px-2.5 py-1 rounded-sm flex items-center gap-3 font-mono text-mono-sm text-on-surface-variant tabular-nums">
         <span>X: {cursorGridPos.x}</span>
         <span>Y: {cursorGridPos.y}</span>
         <span>ZOOM: {Math.round(viewport.zoom * 100)}%</span>
         <span className="text-accent">GRID: 20px</span>
+        {selectedWireId && (
+          <span className="border-l border-outline pl-2.5 text-[#10B981]">
+            NET:{' '}
+            {(() => {
+              const w = wires.find((item) => item.id === selectedWireId);
+              if (!w) return '-';
+              return simActive && w.value !== undefined ? String(w.value) : 'IDLE';
+            })()}
+          </span>
+        )}
         {workspaceMode === 'research' && (
           <span className="border-l border-outline pl-2.5 text-accent font-semibold">
             RESEARCH
@@ -1102,57 +1121,13 @@ export function Canvas() {
         </button>
       </div>
 
-      {/* Bottom-right Zen Quick Triggers (Layout 5) or Controls Legend */}
-      {workspaceLayout === '5' ? (
-        <div
-          role="group"
-          aria-label="Zen workspace quick drawer triggers"
-          className="absolute right-3 bottom-3 z-20 inline-flex items-center border border-outline bg-surface-container rounded-sm overflow-hidden"
-        >
-          {(
-            [
-              { id: 'parts', label: 'PARTS' },
-              { id: 'analyzer', label: 'ANALYZER' },
-              { id: 'converter', label: 'K-MAP' },
-              { id: 'vault', label: 'VAULT' },
-              { id: 'agent', label: 'AI AGENT' },
-            ] as const
-          ).map((btn, idx) => {
-            const active = rightDockOpen && rightDockTab === btn.id;
-            return (
-              <button
-                key={btn.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => {
-                  if (active) {
-                    setRightDockOpen(false);
-                  } else {
-                    setRightDockTab(btn.id);
-                    setRightDockOpen(true);
-                  }
-                }}
-                className={`px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider transition-colors ${
-                  idx > 0 ? 'border-l border-outline' : ''
-                } ${
-                  active
-                    ? 'bg-surface-elevated text-accent font-semibold'
-                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
-                }`}
-              >
-                {btn.label}
-              </button>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="hidden lg:flex absolute right-3 bottom-3 border border-outline bg-surface-container px-2.5 py-1 rounded-sm items-center gap-3 font-mono text-mono-sm text-on-surface-variant">
-          <span>CTRL+Z/Y: UNDO/REDO</span>
-          <span>R: ROTATE</span>
-          <span>DEL: DELETE</span>
-          <span>SPACE+DRAG: PAN</span>
-        </div>
-      )}
+      {/* Controls Legend */}
+      <div className="hidden lg:flex absolute right-3 bottom-3 border border-outline bg-surface-container px-2.5 py-1 rounded-sm items-center gap-3 font-mono text-mono-sm text-on-surface-variant">
+        <span>CTRL+K: PALETTE</span>
+        <span>ALT+1..5: VIEW MODES</span>
+        <span>R: ROTATE</span>
+        <span>SPACE+DRAG: PAN</span>
+      </div>
 
       {/* RESEARCH Mode Right-Click Pin Fault Injection Menu */}
       {workspaceMode === 'research' && pinContextMenu && (

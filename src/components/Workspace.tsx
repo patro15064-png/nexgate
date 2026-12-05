@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, RotateCcw, X } from 'lucide-react';
+import {
+  Activity,
+  ChevronDown,
+  ChevronUp,
+  Code2,
+  Cpu,
+  FlaskConical,
+  Grid,
+  RotateCcw,
+  X,
+} from 'lucide-react';
 import { useCircuitStore } from '../store/useCircuitStore';
-import type { SavedCircuit } from '../types/circuit';
+import type { BottomDockTab, SavedCircuit } from '../types/circuit';
 import { processBridgeMessageEvent } from '../utils/appBridge';
 import {
   DEFAULT_PANEL_SIZES,
@@ -16,53 +26,61 @@ import {
   loadCrashRecoverySnapshot,
   saveCrashRecoverySnapshot,
 } from '../utils/vaultStorage';
-import { Toolbar } from './Toolbar';
-import {
-  LabsPresetsView,
-  PartsLibraryView,
-  Sidebar,
-  VaultView,
-} from './Sidebar';
+import { VIEW_MODES } from '../utils/viewModePrefs';
 import { Canvas } from './Canvas';
+import { CommandPalette } from './CommandPalette';
+import { ErrorBoundary } from './ErrorBoundary';
+import { ExportModal } from './ExportModal';
+import { LiveHdlPanel } from './LiveHdlPanel';
 import { LogicAnalyzer } from './LogicAnalyzer';
 import { LogicConverter } from './LogicConverter';
-import { AgentMenu } from './AgentMenu';
-import { BottomPartsTray } from './BottomPartsTray';
-import { Instruments } from './Instruments';
-import { ResizeHandle } from './ResizeHandle';
-import { ExportModal } from './ExportModal';
-import { ShortcutsModal } from './ShortcutsModal';
-import { CommandPalette } from './CommandPalette';
 import { MemoryEditor } from './MemoryEditor';
+import { ResizeHandle } from './ResizeHandle';
+import { RightStudioInspector } from './RightStudioInspector';
+import { ShortcutsModal } from './ShortcutsModal';
+import { Sidebar } from './Sidebar';
 import { TestbenchModal } from './TestbenchModal';
-import { ErrorBoundary } from './ErrorBoundary';
+import { Toolbar } from './Toolbar';
 
 interface WorkspaceProps {
   onBackToLanding: () => void;
 }
 
+const BOTTOM_WORKBENCH_TABS: ReadonlyArray<{
+  id: BottomDockTab;
+  label: string;
+  icon: typeof Activity;
+}> = [
+  { id: 'analyzer', label: '8-CH LOGIC ANALYZER', icon: Activity },
+  { id: 'converter', label: 'TRUTH TABLE / K-MAP', icon: Grid },
+  { id: 'memory', label: 'HEX RAM/ROM', icon: Cpu },
+  { id: 'testbench', label: 'TEST VECTORS', icon: FlaskConical },
+  { id: 'hdl', label: 'HDL', icon: Code2 },
+];
+
 export function Workspace({ onBackToLanding }: WorkspaceProps) {
   const rightDockOpen = useCircuitStore((s) => s.rightDockOpen);
   const leftDrawerOpen = useCircuitStore((s) => s.leftDrawerOpen);
-  const bottomAnalyzerOpen = useCircuitStore((s) => s.bottomAnalyzerOpen);
   const exportModalOpen = useCircuitStore((s) => s.exportModalOpen);
   const shortcutsModalOpen = useCircuitStore((s) => s.shortcutsModalOpen);
-  const workspaceLayout = useCircuitStore((s) => s.workspaceLayout);
-  const setRightDockTab = useCircuitStore((s) => s.setRightDockTab);
+  const bottomDockTab = useCircuitStore((s) => s.bottomDockTab);
+  const bottomBenchCollapsed = useCircuitStore((s) => s.bottomBenchCollapsed);
+  const simulationStatus = useCircuitStore((s) => s.simulationStatus);
+  const clockHz = useCircuitStore((s) => s.clockHz);
+  const nodes = useCircuitStore((s) => s.nodes);
+
   const setRightDockOpen = useCircuitStore((s) => s.setRightDockOpen);
+  const setRightStudioTab = useCircuitStore((s) => s.setRightStudioTab);
   const setShortcutsModalOpen = useCircuitStore((s) => s.setShortcutsModalOpen);
   const setCommandPaletteOpen = useCircuitStore((s) => s.setCommandPaletteOpen);
+  const setViewMode = useCircuitStore((s) => s.setViewMode);
+  const setBottomDockTab = useCircuitStore((s) => s.setBottomDockTab);
+  const setBottomBenchCollapsed = useCircuitStore((s) => s.setBottomBenchCollapsed);
   const loadCircuit = useCircuitStore((s) => s.loadCircuit);
 
-  const [quadLeftTab, setQuadLeftTab] = useState<'parts' | 'labs' | 'vault'>('parts');
   const [recoveryCandidate, setRecoveryCandidate] = useState<SavedCircuit | null>(null);
   const [panelSizes, setPanelSizes] = useState<PanelSizes>(() => loadPanelSizes());
-  const [benchCollapsed, setBenchCollapsed] = useState(false);
-
-  // Refs for jitter-free delta drag calculations
   const dragStartNumRef = useRef(0);
-  const benchSplitContainerRef = useRef<HTMLDivElement | null>(null);
-  const benchSplitWidthRef = useRef(800);
 
   const updatePanelSize = useCallback(
     <K extends keyof PanelSizes>(key: K, value: PanelSizes[K]) => {
@@ -107,16 +125,26 @@ export function Workspace({ onBackToLanding }: WorkspaceProps) {
     return () => window.clearInterval(timer);
   }, []);
 
+  // Global keyboard shortcuts: Alt+1..5 View Modes, Ctrl/Cmd+K Palette, ? Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        const matchedMode = VIEW_MODES.find((m) => m.keyDigit === e.key);
+        if (matchedMode) {
+          e.preventDefault();
+          setViewMode(matchedMode.id);
+          return;
+        }
+      }
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         const st = useCircuitStore.getState();
         if (e.shiftKey) {
-          if (st.rightDockOpen && st.rightDockTab === 'agent') {
+          if (st.rightDockOpen && st.rightStudioTab === 'agent') {
             setRightDockOpen(false);
           } else {
-            setRightDockTab('agent');
+            setRightStudioTab('agent');
           }
         } else {
           setCommandPaletteOpen(!st.commandPaletteOpen);
@@ -138,7 +166,13 @@ export function Workspace({ onBackToLanding }: WorkspaceProps) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setRightDockTab, setRightDockOpen, setShortcutsModalOpen, setCommandPaletteOpen]);
+  }, [
+    setViewMode,
+    setRightStudioTab,
+    setRightDockOpen,
+    setShortcutsModalOpen,
+    setCommandPaletteOpen,
+  ]);
 
   // Origin-checked & Zod-validated postMessage bridge
   useEffect(() => {
@@ -182,12 +216,16 @@ export function Workspace({ onBackToLanding }: WorkspaceProps) {
     return () => window.removeEventListener('message', onMessage);
   }, []);
 
+  const probeCount = nodes.filter((n) => n.type === 'PROBE' || n.type === 'CLK').length;
+  const bottomHeightPx = clampPanelValue(panelSizes.benchBottomHeight, 220, 420);
+
   return (
     <div className="h-screen w-screen flex flex-col bg-surface text-on-surface overflow-hidden">
+      {/* Zone 1: Top Command Bar (40px) */}
       <Toolbar onBackToLanding={onBackToLanding} />
 
       {recoveryCandidate && (
-        <div className="px-3 py-1.5 bg-surface-elevated border-b border-primary flex items-center justify-between gap-2 font-mono text-[11px] shrink-0">
+        <div className="px-3 py-1 bg-surface-elevated border-b border-primary flex items-center justify-between gap-2 font-mono text-[11px] shrink-0">
           <span className="text-on-surface truncate">
             CRASH RECOVERY SNAPSHOT FOUND:{' '}
             <strong className="text-accent">{recoveryCandidate.name}</strong> (
@@ -220,431 +258,170 @@ export function Workspace({ onBackToLanding }: WorkspaceProps) {
         </div>
       )}
 
+      {/* Main Single-Screen Cockpit Body */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        {/* LEFT PANEL BY LAYOUT + DRAG RESIZE HANDLE */}
-        {workspaceLayout === '1' && (
-          <>
-            <Sidebar
-              drawerWidth={panelSizes.leftDrawerWidth}
-              showAgentRailButton
-            />
-            {leftDrawerOpen && (
-              <ResizeHandle
-                orientation="vertical"
-                label="Resize Parts Sidebar"
-                onDragStart={() => {
-                  dragStartNumRef.current = panelSizes.leftDrawerWidth;
-                }}
-                onDrag={(deltaPx) =>
-                  updatePanelSize(
-                    'leftDrawerWidth',
-                    clampPanelValue(dragStartNumRef.current + deltaPx, 160, 520),
-                  )
-                }
-                onReset={() =>
-                  updatePanelSize('leftDrawerWidth', DEFAULT_PANEL_SIZES.leftDrawerWidth)
-                }
-              />
-            )}
-          </>
+        {/* Zone 2: Left Vault (Collapsible 240px + 44px Activity Rail) */}
+        <Sidebar
+          drawerWidth={panelSizes.leftDrawerWidth}
+          showAgentRailButton
+        />
+        {leftDrawerOpen && (
+          <ResizeHandle
+            orientation="vertical"
+            label="Resize Left Vault"
+            onDragStart={() => {
+              dragStartNumRef.current = panelSizes.leftDrawerWidth;
+            }}
+            onDrag={(deltaPx) =>
+              updatePanelSize(
+                'leftDrawerWidth',
+                clampPanelValue(dragStartNumRef.current + deltaPx, 180, 420),
+              )
+            }
+            onReset={() =>
+              updatePanelSize('leftDrawerWidth', DEFAULT_PANEL_SIZES.leftDrawerWidth)
+            }
+          />
         )}
 
-        {workspaceLayout === '2' && (
-          <>
-            <aside
-              aria-label="AI Co-Pilot Left Studio"
-              style={{ width: panelSizes.copilotLeftWidth }}
-              className="bg-surface-container flex flex-col shrink-0 min-h-0"
-            >
-              <div className="h-8 px-3 border-b border-outline bg-surface flex items-center justify-between shrink-0">
-                <span className="font-mono text-[10px] text-accent uppercase tracking-wider font-semibold">
-                  AI CO-PILOT STUDIO
-                </span>
-              </div>
-              <ErrorBoundary panelName="AI CO-PILOT">
-                <AgentMenu />
-              </ErrorBoundary>
-            </aside>
-            <ResizeHandle
-              orientation="vertical"
-              label="Resize Left AI Co-Pilot Panel"
-              onDragStart={() => {
-                dragStartNumRef.current = panelSizes.copilotLeftWidth;
-              }}
-              onDrag={(deltaPx) =>
-                updatePanelSize(
-                  'copilotLeftWidth',
-                  clampPanelValue(dragStartNumRef.current + deltaPx, 220, 580),
-                )
-              }
-              onReset={() =>
-                updatePanelSize('copilotLeftWidth', DEFAULT_PANEL_SIZES.copilotLeftWidth)
-              }
-            />
-          </>
-        )}
-
-        {workspaceLayout === '4' && (
-          <>
-            <aside
-              aria-label="Quad-Pane Parts and Vault Panel"
-              style={{ width: panelSizes.leftDrawerWidth }}
-              className="bg-surface-container flex flex-col shrink-0 min-h-0"
-            >
-              <div className="border-b border-outline bg-surface grid grid-cols-3 shrink-0">
-                {(
-                  [
-                    { id: 'parts', label: 'PARTS' },
-                    { id: 'labs', label: 'LABS' },
-                    { id: 'vault', label: 'VAULT' },
-                  ] as const
-                ).map((tab, idx) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setQuadLeftTab(tab.id)}
-                    className={`py-2 px-1 font-mono text-[10px] uppercase tracking-wider border-b-2 transition-colors ${
-                      idx > 0 ? 'border-l border-outline' : ''
-                    } ${
-                      quadLeftTab === tab.id
-                        ? 'bg-surface-container text-accent font-semibold border-b-primary'
-                        : 'text-on-surface-variant border-b-transparent hover:text-on-surface hover:bg-surface-elevated'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-              <ErrorBoundary panelName="PARTS & VAULT PANEL">
-                {quadLeftTab === 'parts' ? (
-                  <PartsLibraryView />
-                ) : quadLeftTab === 'labs' ? (
-                  <LabsPresetsView />
-                ) : (
-                  <VaultView />
-                )}
-              </ErrorBoundary>
-            </aside>
-            <ResizeHandle
-              orientation="vertical"
-              label="Resize Quad-Pane Left Panel"
-              onDragStart={() => {
-                dragStartNumRef.current = panelSizes.leftDrawerWidth;
-              }}
-              onDrag={(deltaPx) =>
-                updatePanelSize(
-                  'leftDrawerWidth',
-                  clampPanelValue(dragStartNumRef.current + deltaPx, 160, 520),
-                )
-              }
-              onReset={() =>
-                updatePanelSize('leftDrawerWidth', DEFAULT_PANEL_SIZES.leftDrawerWidth)
-              }
-            />
-          </>
-        )}
-
-        {workspaceLayout === '6' && (
-          <>
-            <aside
-              aria-label="Logic-First Truth Table and K-Map Lab"
-              style={{ width: panelSizes.logicLeftWidth }}
-              className="bg-surface-container flex flex-col shrink-0 min-h-0"
-            >
-              <ErrorBoundary panelName="LOGIC CONVERTER / K-MAP">
-                <LogicConverter />
-              </ErrorBoundary>
-            </aside>
-            <ResizeHandle
-              orientation="vertical"
-              label="Resize Left Logic Converter"
-              onDragStart={() => {
-                dragStartNumRef.current = panelSizes.logicLeftWidth;
-              }}
-              onDrag={(deltaPx) =>
-                updatePanelSize(
-                  'logicLeftWidth',
-                  clampPanelValue(dragStartNumRef.current + deltaPx, 220, 560),
-                )
-              }
-              onReset={() =>
-                updatePanelSize('logicLeftWidth', DEFAULT_PANEL_SIZES.logicLeftWidth)
-              }
-            />
-          </>
-        )}
-
-        {workspaceLayout === '7' && (
-          <>
-            <Sidebar
-              drawerWidth={panelSizes.leftDrawerWidth}
-              showAgentRailButton={false}
-            />
-            {leftDrawerOpen && (
-              <ResizeHandle
-                orientation="vertical"
-                label="Resize Parts Sidebar"
-                onDragStart={() => {
-                  dragStartNumRef.current = panelSizes.leftDrawerWidth;
-                }}
-                onDrag={(deltaPx) =>
-                  updatePanelSize(
-                    'leftDrawerWidth',
-                    clampPanelValue(dragStartNumRef.current + deltaPx, 160, 520),
-                  )
-                }
-                onReset={() =>
-                  updatePanelSize('leftDrawerWidth', DEFAULT_PANEL_SIZES.leftDrawerWidth)
-                }
-              />
-            )}
-          </>
-        )}
-
-        {/* CENTER WORKBENCH BY LAYOUT */}
-        {workspaceLayout === '1' && (
-          <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-            <div className="flex-1 min-h-[160px] flex flex-col min-w-0 overflow-hidden">
-              <ErrorBoundary panelName="SCHEMATIC CANVAS">
-                <Canvas />
-              </ErrorBoundary>
-            </div>
-
-            <ResizeHandle
-              orientation="horizontal"
-              label="Resize Bottom Workbench Split"
-              onDragStart={() => {
-                if (benchCollapsed) setBenchCollapsed(false);
-                dragStartNumRef.current = benchCollapsed
-                  ? 110
-                  : panelSizes.benchBottomHeight;
-              }}
-              onDrag={(deltaPx) =>
-                updatePanelSize(
-                  'benchBottomHeight',
-                  clampPanelValue(dragStartNumRef.current - deltaPx, 110, 560),
-                )
-              }
-              onReset={() => {
-                setBenchCollapsed(false);
-                updatePanelSize('benchBottomHeight', DEFAULT_PANEL_SIZES.benchBottomHeight);
-              }}
-            />
-
-            <div
-              style={{
-                height: benchCollapsed ? 26 : panelSizes.benchBottomHeight,
-              }}
-              className="shrink-0 flex flex-col min-w-0 overflow-hidden bg-surface-container"
-            >
-              <div className="h-[26px] px-2.5 border-b border-outline bg-surface flex items-center justify-between gap-2 shrink-0 select-none">
-                <span className="font-mono text-[10px] text-on-surface-variant uppercase tracking-wider truncate">
-                  INSTRUMENT BENCH &bull;{' '}
-                  <span className="text-accent">8-CH ANALYZER | LOGIC CONVERTER</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setBenchCollapsed((prev) => !prev)}
-                  title={benchCollapsed ? 'Expand Instrument Bench' : 'Minimize Instrument Bench'}
-                  aria-expanded={!benchCollapsed}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-surface-container border border-outline rounded-sm font-mono text-[9px] text-on-surface-variant hover:text-on-surface hover:border-primary transition-colors"
-                >
-                  {benchCollapsed ? (
-                    <>
-                      <ChevronUp className="w-3 h-3" />
-                      <span>SHOW BENCH</span>
-                    </>
-                  ) : (
-                    <>
-                      <ChevronDown className="w-3 h-3" />
-                      <span>MINIMIZE</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {!benchCollapsed && (
-                <div
-                  ref={benchSplitContainerRef}
-                  className="flex-1 flex flex-col lg:flex-row min-w-0 min-h-0 overflow-hidden"
-                >
-                  <div
-                    style={{ flexBasis: `${panelSizes.bottomSplitPct}%` }}
-                    className="flex flex-col min-w-0 min-h-0 overflow-hidden lg:shrink-0 lg:grow-0"
-                  >
-                    <ErrorBoundary panelName="8-CH LOGIC ANALYZER">
-                      <LogicAnalyzer embedded />
-                    </ErrorBoundary>
-                  </div>
-
-                  <div className="hidden lg:flex shrink-0">
-                    <ResizeHandle
-                      orientation="vertical"
-                      label="Resize Analyzer / Logic Converter Width"
-                      onDragStart={() => {
-                        dragStartNumRef.current = panelSizes.bottomSplitPct;
-                        benchSplitWidthRef.current =
-                          benchSplitContainerRef.current?.clientWidth || 800;
-                      }}
-                      onDrag={(deltaPx) => {
-                        const totalW = Math.max(320, benchSplitWidthRef.current);
-                        const deltaPct = (deltaPx / totalW) * 100;
-                        updatePanelSize(
-                          'bottomSplitPct',
-                          clampPanelValue(dragStartNumRef.current + deltaPct, 22, 78),
-                        );
-                      }}
-                      onReset={() =>
-                        updatePanelSize('bottomSplitPct', DEFAULT_PANEL_SIZES.bottomSplitPct)
-                      }
-                    />
-                  </div>
-
-                  <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden border-t lg:border-t-0 border-outline">
-                    <ErrorBoundary panelName="LOGIC CONVERTER & K-MAP">
-                      <LogicConverter />
-                    </ErrorBoundary>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {(workspaceLayout === '2' ||
-          workspaceLayout === '5' ||
-          workspaceLayout === '6') && (
-          <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+        {/* Zone 3 + Zone 4 Center Column: Schematic Canvas + Bottom Workbench Dock */}
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+          <div className="flex-1 min-h-[160px] flex flex-col min-w-0 overflow-hidden">
             <ErrorBoundary panelName="SCHEMATIC CANVAS">
               <Canvas />
             </ErrorBoundary>
           </div>
-        )}
 
-        {workspaceLayout === '3' && (
-          <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-            <div className="flex-1 min-h-[160px] flex flex-col min-w-0 overflow-hidden">
-              <ErrorBoundary panelName="SCHEMATIC CANVAS">
-                <Canvas />
-              </ErrorBoundary>
-            </div>
-            <ResizeHandle
-              orientation="horizontal"
-              label="Resize Bottom Component Tray"
-              onDragStart={() => {
-                dragStartNumRef.current = panelSizes.trayBottomHeight;
-              }}
-              onDrag={(deltaPx) =>
-                updatePanelSize(
-                  'trayBottomHeight',
-                  clampPanelValue(dragStartNumRef.current - deltaPx, 84, 320),
-                )
-              }
-              onReset={() =>
-                updatePanelSize('trayBottomHeight', DEFAULT_PANEL_SIZES.trayBottomHeight)
-              }
-            />
-            <ErrorBoundary panelName="BOTTOM COMPONENT TRAY">
-              <BottomPartsTray height={panelSizes.trayBottomHeight} />
-            </ErrorBoundary>
-          </div>
-        )}
+          <ResizeHandle
+            orientation="horizontal"
+            label="Resize Bottom Workbench Dock"
+            onDragStart={() => {
+              if (bottomBenchCollapsed) setBottomBenchCollapsed(false);
+              dragStartNumRef.current = bottomBenchCollapsed ? 220 : bottomHeightPx;
+            }}
+            onDrag={(deltaPx) =>
+              updatePanelSize(
+                'benchBottomHeight',
+                clampPanelValue(dragStartNumRef.current - deltaPx, 220, 420),
+              )
+            }
+            onReset={() => {
+              setBottomBenchCollapsed(false);
+              updatePanelSize('benchBottomHeight', 280);
+            }}
+          />
 
-        {workspaceLayout === '4' && (
-          <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-            <div className="flex-1 min-h-[160px] flex flex-col min-w-0 overflow-hidden">
-              <ErrorBoundary panelName="SCHEMATIC CANVAS">
-                <Canvas />
-              </ErrorBoundary>
-            </div>
-            <ResizeHandle
-              orientation="horizontal"
-              label="Resize Bottom 8-CH Analyzer"
-              onDragStart={() => {
-                dragStartNumRef.current = panelSizes.analyzerBottomHeight;
-              }}
-              onDrag={(deltaPx) =>
-                updatePanelSize(
-                  'analyzerBottomHeight',
-                  clampPanelValue(dragStartNumRef.current - deltaPx, 100, 520),
-                )
-              }
-              onReset={() =>
-                updatePanelSize(
-                  'analyzerBottomHeight',
-                  DEFAULT_PANEL_SIZES.analyzerBottomHeight,
-                )
-              }
-            />
-            <div
-              style={{ height: panelSizes.analyzerBottomHeight }}
-              className="shrink-0 flex flex-col min-w-0 overflow-hidden"
-            >
-              <ErrorBoundary panelName="8-CH LOGIC ANALYZER">
-                <LogicAnalyzer embedded />
-              </ErrorBoundary>
-            </div>
-          </div>
-        )}
-
-        {workspaceLayout === '7' && (
-          <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-            <div className="flex-1 min-h-[160px] flex flex-col min-w-0 overflow-hidden">
-              <ErrorBoundary panelName="SCHEMATIC CANVAS">
-                <Canvas />
-              </ErrorBoundary>
-            </div>
-            {bottomAnalyzerOpen && (
-              <ResizeHandle
-                orientation="horizontal"
-                label="Resize Bottom 8-CH Analyzer"
-                onDragStart={() => {
-                  dragStartNumRef.current = panelSizes.analyzerBottomHeight;
-                }}
-                onDrag={(deltaPx) =>
-                  updatePanelSize(
-                    'analyzerBottomHeight',
-                    clampPanelValue(dragStartNumRef.current - deltaPx, 100, 520),
-                  )
-                }
-                onReset={() =>
-                  updatePanelSize(
-                    'analyzerBottomHeight',
-                    DEFAULT_PANEL_SIZES.analyzerBottomHeight,
-                  )
-                }
-              />
-            )}
-            <ErrorBoundary panelName="8-CH LOGIC ANALYZER">
-              <LogicAnalyzer heightPx={panelSizes.analyzerBottomHeight} />
-            </ErrorBoundary>
-          </div>
-        )}
-
-        {/* RIGHT PANEL / SLIDE-OVER DRAWER BY LAYOUT */}
-        {rightDockOpen && (
-          <ErrorBoundary
-            panelName="RIGHT WORKBENCH DOCK"
-            className="shrink-0"
+          {/* Zone 4: Bottom Workbench Dock (220px-420px or 32px Collapsed Strip) */}
+          <section
+            aria-label="Bottom Workbench Dock"
+            style={{
+              height: bottomBenchCollapsed ? 32 : bottomHeightPx,
+            }}
+            className="shrink-0 flex flex-col min-w-0 overflow-hidden bg-surface-container border-t border-outline transition-[height] duration-150 ease-out"
           >
-            <Instruments
-              widthPx={panelSizes.rightDockWidth}
+            {/* 32px Tab Strip & Live Sparkline Telemetry */}
+            <div className="h-8 px-2 border-b border-outline bg-surface flex items-center justify-between gap-2 shrink-0 overflow-x-auto">
+              <div className="flex items-center gap-1 shrink-0">
+                {BOTTOM_WORKBENCH_TABS.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = !bottomBenchCollapsed && bottomDockTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setBottomDockTab(tab.id)}
+                      aria-pressed={active}
+                      className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-sm font-mono text-[10px] uppercase tracking-wider transition-colors ${
+                        active
+                          ? 'bg-surface-elevated border border-primary text-accent font-semibold'
+                          : 'border border-transparent text-on-surface-variant hover:text-on-surface hover:bg-surface-elevated'
+                      }`}
+                    >
+                      <Icon className="w-3 h-3 shrink-0" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="hidden md:inline font-mono text-[10px] text-on-surface-variant tabular-nums">
+                  {simulationStatus === 'running'
+                    ? `LIVE ${clockHz >= 1000 ? '1 kHz' : `${clockHz} Hz`} • ${probeCount} SIG`
+                    : `${probeCount} PROBES READY`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBottomBenchCollapsed(!bottomBenchCollapsed)}
+                  title={
+                    bottomBenchCollapsed
+                      ? 'Expand Bottom Workbench'
+                      : 'Collapse to 32px Tab Strip'
+                  }
+                  aria-expanded={!bottomBenchCollapsed}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 bg-surface-container border border-outline rounded-sm font-mono text-[9px] text-on-surface-variant hover:text-on-surface hover:border-primary transition-colors"
+                >
+                  {bottomBenchCollapsed ? (
+                    <>
+                      <ChevronUp className="w-3 h-3" />
+                      <span>EXPAND</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="w-3 h-3" />
+                      <span>COLLAPSE</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {!bottomBenchCollapsed && (
+              <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+                {bottomDockTab === 'analyzer' && (
+                  <ErrorBoundary panelName="8-CH LOGIC ANALYZER">
+                    <LogicAnalyzer embedded />
+                  </ErrorBoundary>
+                )}
+                {bottomDockTab === 'converter' && (
+                  <ErrorBoundary panelName="TRUTH TABLE / K-MAP">
+                    <LogicConverter />
+                  </ErrorBoundary>
+                )}
+                {bottomDockTab === 'memory' && (
+                  <ErrorBoundary panelName="HEX RAM/ROM EDITOR">
+                    <MemoryEditor embedded />
+                  </ErrorBoundary>
+                )}
+                {bottomDockTab === 'testbench' && (
+                  <ErrorBoundary panelName="TEST VECTOR RUNNER">
+                    <TestbenchModal embedded />
+                  </ErrorBoundary>
+                )}
+                {bottomDockTab === 'hdl' && (
+                  <ErrorBoundary panelName="LIVE HDL PREVIEW">
+                    <LiveHdlPanel />
+                  </ErrorBoundary>
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Zone 5 (Right Rail of 4-Zone Cockpit): Right Studio Inspector (300px, collapsible) */}
+        {rightDockOpen && (
+          <ErrorBoundary panelName="RIGHT STUDIO INSPECTOR" className="shrink-0">
+            <RightStudioInspector
+              widthPx={clampPanelValue(panelSizes.rightDockWidth, 240, 520)}
               onResizeWidth={(nextW) => updatePanelSize('rightDockWidth', nextW)}
               onResetWidth={() =>
                 updatePanelSize('rightDockWidth', DEFAULT_PANEL_SIZES.rightDockWidth)
-              }
-              rightSplitPct={panelSizes.rightSplitPct}
-              onResizeSplit={(nextPct) => updatePanelSize('rightSplitPct', nextPct)}
-              onResetSplit={() =>
-                updatePanelSize('rightSplitPct', DEFAULT_PANEL_SIZES.rightSplitPct)
               }
             />
           </ErrorBoundary>
         )}
 
         <CommandPalette />
-        <MemoryEditor />
-        <TestbenchModal />
         {exportModalOpen && <ExportModal />}
         {shortcutsModalOpen && <ShortcutsModal />}
       </div>

@@ -21,10 +21,15 @@ function clampWord(val: number, dataBits: RomDataWidth): number {
   return Number.isFinite(val) ? Math.max(0, Math.floor(val)) & mask : 0;
 }
 
-export function MemoryEditor() {
+export function MemoryEditor({ embedded = false }: { embedded?: boolean }) {
   const nodeId = useCircuitStore((s) => s.memoryEditorNodeId);
   const setMemoryEditorNodeId = useCircuitStore((s) => s.setMemoryEditorNodeId);
-  const node = useCircuitStore((s) => s.nodes.find((n) => n.id === nodeId));
+  const nodes = useCircuitStore((s) => s.nodes);
+  const addNode = useCircuitStore((s) => s.addNode);
+  const romNodes = nodes.filter((n) => n.type === 'ROM_LUT');
+  const node =
+    (nodeId ? romNodes.find((n) => n.id === nodeId) : undefined) ??
+    (embedded ? romNodes[0] : undefined);
   const setNodeRomConfig = useCircuitStore((s) => s.setNodeRomConfig);
 
   const [addressBits, setAddressBits] = useState<RomAddressWidth>(4);
@@ -51,7 +56,28 @@ export function MemoryEditor() {
     setCsvOpen(false);
   }, [node]);
 
-  if (!nodeId || !node || node.type !== 'ROM_LUT') return null;
+  if (!embedded && (!nodeId || !node || node.type !== 'ROM_LUT')) return null;
+
+  if (embedded && !node) {
+    return (
+      <div className="flex-1 flex items-center justify-center p-4 bg-surface-container font-mono text-[11px] text-on-surface-variant">
+        <div className="border border-outline bg-surface p-3 rounded-sm flex items-center gap-3">
+          <span>No ROM / LUT memory block on the schematic canvas yet.</span>
+          <button
+            type="button"
+            onClick={() => {
+              const id = addNode('ROM_LUT', 260, 180);
+              if (id) setMemoryEditorNodeId(id);
+            }}
+            className="px-2.5 py-1 bg-primary-strong border border-primary rounded-sm text-[10px] text-on-surface font-semibold uppercase hover:bg-primary hover:text-on-primary transition-colors"
+          >
+            + PLACE 16x4 ROM_LUT
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (!node) return null;
 
   const depth = Math.min(MAX_ROM_BYTES, 1 << addressBits);
   const hexDigits = dataBits === 4 ? 1 : 2;
@@ -115,32 +141,40 @@ export function MemoryEditor() {
       dataBits,
       table: table.slice(0, depth),
     });
-    setMemoryEditorNodeId(null);
+    if (!embedded) {
+      setMemoryEditorNodeId(null);
+    }
   };
 
   return (
     <div
-      role="dialog"
+      role={embedded ? 'region' : 'dialog'}
       aria-label={`ROM/LUT Memory Editor for ${node.label}`}
-      className="fixed inset-x-0 top-14 z-50 mx-auto w-[min(780px,calc(100vw-24px))] max-h-[calc(100vh-76px)] bg-surface-container border border-outline-strong rounded-sm flex flex-col overflow-hidden"
+      className={
+        embedded
+          ? 'flex-1 flex flex-col min-h-0 bg-surface-container overflow-hidden'
+          : 'fixed inset-x-0 top-14 z-50 mx-auto w-[min(780px,calc(100vw-24px))] max-h-[calc(100vh-76px)] bg-surface-container border border-outline-strong rounded-sm flex flex-col overflow-hidden'
+      }
     >
       {/* Header */}
-      <div className="px-3 py-2 border-b border-outline bg-surface flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <Cpu className="w-3.5 h-3.5 text-accent shrink-0" />
-          <span className="font-mono text-mono-sm text-accent uppercase tracking-wider truncate">
-            ROM / LUT EDITOR — {node.label} ({depth}x{dataBits})
-          </span>
+      {!embedded && (
+        <div className="px-3 py-2 border-b border-outline bg-surface flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Cpu className="w-3.5 h-3.5 text-accent shrink-0" />
+            <span className="font-mono text-mono-sm text-accent uppercase tracking-wider truncate">
+              ROM / LUT EDITOR — {node.label} ({depth}x{dataBits})
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMemoryEditorNodeId(null)}
+            aria-label="Close Memory Editor"
+            className="w-6 h-6 inline-flex items-center justify-center bg-surface-container border border-outline rounded-sm text-on-surface-variant hover:text-on-surface"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setMemoryEditorNodeId(null)}
-          aria-label="Close Memory Editor"
-          className="w-6 h-6 inline-flex items-center justify-center bg-surface-container border border-outline rounded-sm text-on-surface-variant hover:text-on-surface"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
-      </div>
+      )}
 
       {/* Controls */}
       <div className="px-3 py-2 border-b border-outline bg-surface-container flex flex-wrap items-center justify-between gap-2 shrink-0">

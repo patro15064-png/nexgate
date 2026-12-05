@@ -30,6 +30,7 @@ interface GateSymbolProps {
   hoveredPinId: string | null;
   timingViolation?: TimingViolation;
   hasErcContention?: boolean;
+  isOscillating?: boolean;
   showFaults?: boolean;
   onNodePointerDown: (e: ReactPointerEvent<SVGGElement>, nodeId: string) => void;
   onNodeDoubleClick?: (nodeId: string) => void;
@@ -48,11 +49,11 @@ interface GateSymbolProps {
 }
 
 function ledFill(val: LogicValue | undefined, simActive: boolean): string {
-  if (!simActive || val === undefined) return '#2E2A42';
-  if (val === 1) return '#A78BFA';
-  if (val === 'X') return '#F59E0B';
-  if (val === 'Z') return '#181624';
-  return '#2E2A42';
+  if (!simActive || val === undefined) return '#334155';
+  if (val === 1) return '#10B981';
+  if (val === 'X') return '#EF4444';
+  if (val === 'Z') return '#F59E0B';
+  return '#334155';
 }
 
 function ledText(val: LogicValue | undefined, simActive: boolean): string {
@@ -68,9 +69,10 @@ function pinBorderColor(
 ): string {
   if (isSource || isHovered) return '#F0EEF6';
   if (!simActive || val === undefined) return '#8A84A3';
-  if (val === 1) return '#A78BFA';
-  if (val === 'X') return '#F59E0B';
-  return '#3B3558';
+  if (val === 1) return '#10B981';
+  if (val === 'X') return '#EF4444';
+  if (val === 'Z') return '#F59E0B';
+  return '#334155';
 }
 
 function renderGateBody(
@@ -699,6 +701,7 @@ export function GateSymbol({
   onToggleSevenSegPolarity,
   timingViolation,
   hasErcContention = false,
+  isOscillating = false,
   showFaults = false,
   onNodeDoubleClick,
   onPinContextMenu,
@@ -747,11 +750,11 @@ export function GateSymbol({
       Object.values(node.state).some((v) => v === 'X');
     const lodStroke = selected
       ? '#A78BFA'
-      : hasError
-        ? '#F59E0B'
+      : isOscillating || hasError
+        ? '#EF4444'
         : hasHigh
-          ? '#A78BFA'
-          : '#3B3558';
+          ? '#10B981'
+          : '#334155';
 
     return (
       <g
@@ -799,7 +802,15 @@ export function GateSymbol({
               y={localPos.y - 2}
               width="4"
               height="4"
-              fill={simActive && node.state?.[pin.id] === 1 ? '#A78BFA' : '#3B3558'}
+              fill={
+                simActive && node.state?.[pin.id] === 1
+                  ? '#10B981'
+                  : simActive && node.state?.[pin.id] === 'X'
+                    ? '#EF4444'
+                    : simActive && node.state?.[pin.id] === 'Z'
+                      ? '#F59E0B'
+                      : '#334155'
+              }
               pointerEvents="none"
             />
           );
@@ -821,8 +832,8 @@ export function GateSymbol({
       }}
       className="cursor-move select-none"
     >
-      {/* Selection / ERC Outline */}
-      {(selected || hasErcContention) && (
+      {/* Selection / ERC / Oscillation Loop Outline */}
+      {(selected || hasErcContention || isOscillating) && (
         <rect
           x="-4"
           y="-4"
@@ -830,11 +841,36 @@ export function GateSymbol({
           height={height + 8}
           rx="2"
           fill="none"
-          stroke={hasErcContention ? '#EF4444' : '#A78BFA'}
-          strokeWidth="1"
-          strokeDasharray="4 3"
+          stroke={isOscillating || hasErcContention ? '#EF4444' : '#A78BFA'}
+          strokeWidth={isOscillating ? '2' : '1'}
+          strokeDasharray={isOscillating ? undefined : '4 3'}
           pointerEvents="none"
         />
+      )}
+      {isOscillating && (
+        <g transform={`translate(${cx}, -12)`} pointerEvents="none">
+          <rect
+            x="-38"
+            y="-10"
+            width="76"
+            height="14"
+            rx="2"
+            fill="#12121C"
+            stroke="#EF4444"
+            strokeWidth="1"
+          />
+          <text
+            x="0"
+            y="0"
+            textAnchor="middle"
+            fill="#EF4444"
+            fontFamily="JetBrains Mono, monospace"
+            fontSize="8"
+            fontWeight="700"
+          >
+            OSC LOOP
+          </text>
+        </g>
       )}
 
       {/* RESEARCH Mode Inline Timing Violation Badge */}
@@ -997,8 +1033,12 @@ export function GateSymbol({
                   : isSource || isHovered
                     ? '#A78BFA'
                     : simActive && pinVal === 1
-                      ? '#A78BFA'
-                      : '#0E0D15'
+                      ? '#10B981'
+                      : simActive && pinVal === 'X'
+                        ? '#EF4444'
+                        : simActive && pinVal === 'Z'
+                          ? '#F59E0B'
+                          : '#12121C'
               }
               stroke={
                 pinFault ||

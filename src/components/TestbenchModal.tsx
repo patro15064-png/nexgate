@@ -29,7 +29,7 @@ function buildStarterCsv(
   return `${cols.join(', ')}\n${zeroRow}\n${oneRow}`;
 }
 
-export function TestbenchModal() {
+export function TestbenchModal({ embedded = false }: { embedded?: boolean }) {
   const open = useCircuitStore((s) => s.testbenchModalOpen);
   const setOpen = useCircuitStore((s) => s.setTestbenchModalOpen);
   const nodes = useCircuitStore((s) => s.nodes);
@@ -43,14 +43,16 @@ export function TestbenchModal() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [report, setReport] = useState<TestbenchRunReport | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    setVectorInput((prev) => (prev.trim().length > 0 ? prev : buildStarterCsv(nodes)));
-    setErrorMsg(null);
-  }, [open, nodes]);
+  const active = embedded || open;
 
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
+    setVectorInput((prev) => (prev.trim().length > 0 ? prev : buildStarterCsv(nodes)));
+    setErrorMsg(null);
+  }, [active, nodes]);
+
+  useEffect(() => {
+    if (!open || embedded) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -59,9 +61,9 @@ export function TestbenchModal() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, setOpen]);
+  }, [open, embedded, setOpen]);
 
-  if (!open) return null;
+  if (!active) return null;
 
   const handleGenerate1kStress = () => {
     const inputs: string[] = [];
@@ -110,27 +112,33 @@ export function TestbenchModal() {
 
   return (
     <div
-      role="dialog"
+      role={embedded ? 'region' : 'dialog'}
       aria-label="Deterministic Headless Testbench Runner"
-      className="fixed inset-x-0 top-14 z-50 mx-auto w-[min(780px,calc(100vw-24px))] max-h-[calc(100vh-76px)] bg-surface-container border border-outline-strong rounded-sm flex flex-col overflow-hidden"
+      className={
+        embedded
+          ? 'flex-1 flex flex-col min-h-0 bg-surface-container overflow-hidden'
+          : 'fixed inset-x-0 top-14 z-50 mx-auto w-[min(780px,calc(100vw-24px))] max-h-[calc(100vh-76px)] bg-surface-container border border-outline-strong rounded-sm flex flex-col overflow-hidden'
+      }
     >
       {/* Header */}
-      <div className="px-3 py-2 border-b border-outline bg-surface flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2">
-          <FlaskConical className="w-3.5 h-3.5 text-accent" />
-          <span className="font-mono text-mono-sm text-accent uppercase tracking-wider">
-            HEADLESS TESTBENCH RUNNER (MAX {MAX_TESTBENCH_CYCLES.toLocaleString()} CYCLES)
-          </span>
+      {!embedded && (
+        <div className="px-3 py-2 border-b border-outline bg-surface flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2">
+            <FlaskConical className="w-3.5 h-3.5 text-accent" />
+            <span className="font-mono text-mono-sm text-accent uppercase tracking-wider">
+              HEADLESS TESTBENCH RUNNER (MAX {MAX_TESTBENCH_CYCLES.toLocaleString()} CYCLES)
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label="Close Testbench Runner"
+            className="w-6 h-6 inline-flex items-center justify-center bg-surface-container border border-outline rounded-sm text-on-surface-variant hover:text-on-surface"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          aria-label="Close Testbench Runner"
-          className="w-6 h-6 inline-flex items-center justify-center bg-surface-container border border-outline rounded-sm text-on-surface-variant hover:text-on-surface"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
-      </div>
+      )}
 
       {/* Controls */}
       <div className="px-3 py-2 border-b border-outline bg-surface-container flex flex-wrap items-center justify-between gap-2 shrink-0">

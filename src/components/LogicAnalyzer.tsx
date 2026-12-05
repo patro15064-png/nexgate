@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { ChevronDown, ChevronUp, Download, Pause, Play, Trash2 } from 'lucide-react';
 import { useCircuitStore } from '../store/useCircuitStore';
+import { sharedSimRunner } from '../engine/simRunner';
 import type { CircuitNode, LogicValue } from '../types/circuit';
 import {
   clearVcdSampleBuffer,
@@ -200,6 +201,27 @@ export function LogicAnalyzer({
     });
   }, [availableSignals]);
 
+  // Subscribe to sub-frame transition batches from SimulationRunner (captures 1 kHz+ edges cleanly)
+  useEffect(() => {
+    return sharedSimRunner.subscribeSamples((batch) => {
+      if (pausedRef.current) return;
+      const buf = samplesRef.current;
+      const baseT = buf.length > 0 ? buf[buf.length - 1].t : 0;
+      const firstBatchT = batch[0]?.tMs ?? 0;
+      for (const item of batch) {
+        const t =
+          item.tMs >= baseT
+            ? item.tMs
+            : baseT + Math.max(0.25, item.tMs - firstBatchT + 0.25);
+        buf.push({ t, values: item.values });
+        recordVcdSampleFrame(t, item.values);
+      }
+      if (buf.length > MAX_SAMPLES) {
+        buf.splice(0, buf.length - MAX_SAMPLES);
+      }
+    });
+  }, []);
+
   // Capture a sample frame whenever circuit node states update (if not paused)
   useEffect(() => {
     if (pausedRef.current) return;
@@ -244,7 +266,7 @@ export function LogicAnalyzer({
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = '#08070C';
+      ctx.fillStyle = '#09090F';
       ctx.fillRect(0, 0, width, height);
 
       const rowHeight = height / 8;
@@ -309,7 +331,7 @@ export function LogicAnalyzer({
         let prevX = 0;
         let prevY = levelY(prevVal);
 
-        ctx.strokeStyle = prevVal === 'X' ? '#F59E0B' : prevVal === 'Z' ? '#524C70' : color;
+        ctx.strokeStyle = prevVal === 'X' ? '#EF4444' : prevVal === 'Z' ? '#F59E0B' : color;
         ctx.lineWidth = 1.6;
 
         for (let i = startIdx + 1; i < buf.length; i++) {
@@ -319,7 +341,7 @@ export function LogicAnalyzer({
           const val: LogicValue = sample.values[key] ?? 'Z';
           const y = levelY(val);
 
-          ctx.strokeStyle = prevVal === 'X' ? '#F59E0B' : prevVal === 'Z' ? '#524C70' : color;
+          ctx.strokeStyle = prevVal === 'X' ? '#EF4444' : prevVal === 'Z' ? '#F59E0B' : color;
           ctx.setLineDash(prevVal === 'Z' ? [3, 3] : []);
           ctx.beginPath();
           ctx.moveTo(prevX, prevY);
@@ -335,7 +357,7 @@ export function LogicAnalyzer({
         }
 
         // Extend final level cleanly to right edge
-        ctx.strokeStyle = prevVal === 'X' ? '#F59E0B' : prevVal === 'Z' ? '#524C70' : color;
+        ctx.strokeStyle = prevVal === 'X' ? '#EF4444' : prevVal === 'Z' ? '#F59E0B' : color;
         ctx.setLineDash(prevVal === 'Z' ? [3, 3] : []);
         ctx.beginPath();
         ctx.moveTo(prevX, prevY);

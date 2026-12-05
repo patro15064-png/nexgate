@@ -2,17 +2,20 @@ import { create } from 'zustand';
 import { temporal } from 'zundo';
 import type {
   AgentSlashCommand,
+  BottomDockTab,
   CircuitNode,
   CircuitWire,
   ErcViolation,
   HazardEvent,
   PinFaultType,
   RightDockTab,
+  RightStudioTab,
   RomLutConfig,
   SavedCircuit,
   SimulationStatus,
   TimingMode,
   TimingViolation,
+  ViewModeId,
   ViewportState,
   WorkspaceBlueprint,
   WorkspaceLayoutId,
@@ -21,7 +24,13 @@ import type {
 import type { CompiledAgentPlan } from '../agent/circuitTools';
 import { getComponentSpec, snapToGrid } from '../data/components';
 import { runSimulationTick, type SimulationTickResult } from '../engine/simulator';
+import type { SimFrameSnapshot } from '../engine/simRunner';
 import { simWorkerClient } from '../engine/simWorkerClient';
+import {
+  getViewModeMeta,
+  loadPreferredViewMode,
+  savePreferredViewMode,
+} from '../utils/viewModePrefs';
 import {
   clearPreferredBlueprint,
   loadPreferredBlueprint,
@@ -65,6 +74,16 @@ export interface CircuitState {
   timingViolations: TimingViolation[];
   hazardEvents: HazardEvent[];
   criticalPathNs: number;
+  oscillatingNodeIds: string[];
+  oscillatingWireIds: string[];
+  lastDeltaCount: number;
+  simLoadPct: number;
+  simFps: number;
+  packedPinStates: Uint32Array | null;
+  viewMode: ViewModeId;
+  bottomDockTab: BottomDockTab;
+  bottomBenchCollapsed: boolean;
+  rightStudioTab: RightStudioTab;
   leftDrawerOpen: boolean;
   leftDrawerTab: 'components' | 'presets' | 'vault';
   rightDockOpen: boolean;
@@ -96,6 +115,12 @@ export interface CircuitState {
   setLeftDrawerTab: (tab: 'components' | 'presets' | 'vault') => void;
   setRightDockOpen: (open: boolean) => void;
   setRightDockTab: (tab: RightDockTab) => void;
+  setViewMode: (mode: ViewModeId) => void;
+  setBottomDockTab: (tab: BottomDockTab) => void;
+  setBottomBenchCollapsed: (collapsed: boolean) => void;
+  setRightStudioTab: (tab: RightStudioTab) => void;
+  setNodePropDelay: (nodeId: string, propDelayNs: number | undefined) => void;
+  applySimFrameSnapshot: (snapshot: SimFrameSnapshot) => void;
   setBottomAnalyzerOpen: (open: boolean) => void;
   setWorkspaceMode: (mode: WorkspaceMode) => void;
   setWorkspaceBlueprint: (blueprint: WorkspaceBlueprint) => void;
@@ -169,6 +194,9 @@ function applyTickResultToGraph(
   nodes: CircuitNode[];
   wires: CircuitWire[];
   oscillationDetected: boolean;
+  oscillatingNodeIds: string[];
+  oscillatingWireIds: string[];
+  deltaCount: number;
   ercViolations: ErcViolation[];
   timingViolations: TimingViolation[];
   hazardEvents: HazardEvent[];
@@ -189,6 +217,9 @@ function applyTickResultToGraph(
     nodes: nextNodes,
     wires: nextWires,
     oscillationDetected: result.oscillationDetected,
+    oscillatingNodeIds: result.oscillatingNodeIds,
+    oscillatingWireIds: result.oscillatingWireIds,
+    deltaCount: result.deltaCount,
     ercViolations: result.ercViolations,
     timingViolations: result.timingViolations,
     hazardEvents: result.hazardEvents,
@@ -217,8 +248,14 @@ function buildSimTelemetryPatch(
   preservePreviousOnNoNewEvent = false,
 ) {
   const effectiveTimingMode = previousState?.timingMode ?? 'ideal';
+  const oscPatch = {
+    oscillatingNodeIds: sim.oscillatingNodeIds,
+    oscillatingWireIds: sim.oscillatingWireIds,
+    lastDeltaCount: sim.deltaCount,
+  };
   if (effectiveTimingMode !== 'real') {
     return {
+      ...oscPatch,
       ercViolations: sim.ercViolations,
       timingViolations: [] as TimingViolation[],
       hazardEvents: [] as HazardEvent[],
@@ -226,6 +263,7 @@ function buildSimTelemetryPatch(
     };
   }
   return {
+    ...oscPatch,
     ercViolations: sim.ercViolations,
     timingViolations:
       sim.timingViolations.length > 0
@@ -265,6 +303,8 @@ function clearSimulationFromGraph(
 
 const initialBlueprintPref = loadPreferredBlueprint();
 const initialLayoutPref = loadPreferredLayout();
+const initialViewMode = loadPreferredViewMode();
+const initialViewMeta = getViewModeMeta(initialViewMode);
 
 export const useCircuitStore = create<CircuitState>()(
   temporal(
@@ -289,17 +329,21 @@ export const useCircuitStore = create<CircuitState>()(
       timingViolations: [],
       hazardEvents: [],
       criticalPathNs: 0,
-      leftDrawerOpen: initialLayoutPref.layout === '1' || initialLayoutPref.layout === '7',
+      oscillatingNodeIds: [],
+      oscillatingWireIds: [],
+      lastDeltaCount: 0,
+      simLoadPct: 0,
+      simFps: 60,
+      packedPinStates: null,
+      viewMode: initialViewMode,
+      bottomDockTab: initialViewMeta.defaultBottomTab,
+      bottomBenchCollapsed: initialViewMeta.defaultBottomCollapsed,
+      rightStudioTab: initialViewMeta.defaultRightTab,
+      leftDrawerOpen: true,
       leftDrawerTab: 'components',
-      rightDockOpen:
-        initialLayoutPref.layout !== '1' && initialLayoutPref.layout !== '5',
-      rightDockTab:
-        initialLayoutPref.layout === '2' || initialLayoutPref.layout === '6'
-          ? 'parts'
-          : initialLayoutPref.layout === '3'
-            ? 'analyzer'
-            : 'converter',
-      bottomAnalyzerOpen: true,
+      rightDockOpen: true,
+      rightDockTab: 'converter',
+      bottomAnalyzerOpen: !initialViewMeta.defaultBottomCollapsed,
       workspaceMode: 'lab',
       workspaceBlueprint: initialBlueprintPref.blueprint,
       pinnedBlueprint: initialBlueprintPref.pinned
@@ -335,12 +379,94 @@ export const useCircuitStore = create<CircuitState>()(
       setLeftDrawerTab: (leftDrawerTab) => set({ leftDrawerTab }),
       setRightDockOpen: (rightDockOpen) => set({ rightDockOpen }),
       setRightDockTab: (rightDockTab) =>
-        set({
+        set((state) => ({
           rightDockTab,
           rightDockOpen: true,
           agentMenuOpen: rightDockTab === 'agent',
+          rightStudioTab:
+            rightDockTab === 'agent'
+              ? 'agent'
+              : rightDockTab === 'converter'
+                ? state.rightStudioTab
+                : state.rightStudioTab,
+          bottomDockTab:
+            rightDockTab === 'converter'
+              ? 'converter'
+              : rightDockTab === 'analyzer'
+                ? 'analyzer'
+                : state.bottomDockTab,
+          bottomBenchCollapsed:
+            rightDockTab === 'converter' || rightDockTab === 'analyzer'
+              ? false
+              : state.bottomBenchCollapsed,
+        })),
+      setViewMode: (viewMode) => {
+        savePreferredViewMode(viewMode);
+        const meta = getViewModeMeta(viewMode);
+        set({
+          viewMode,
+          bottomDockTab: meta.defaultBottomTab,
+          bottomBenchCollapsed: meta.defaultBottomCollapsed,
+          bottomAnalyzerOpen: !meta.defaultBottomCollapsed,
+          rightStudioTab: meta.defaultRightTab,
+          rightDockOpen: true,
+          agentMenuOpen: meta.defaultRightTab === 'agent',
+        });
+      },
+      setBottomDockTab: (bottomDockTab) =>
+        set({
+          bottomDockTab,
+          bottomBenchCollapsed: false,
+          bottomAnalyzerOpen: true,
         }),
-      setBottomAnalyzerOpen: (bottomAnalyzerOpen) => set({ bottomAnalyzerOpen }),
+      setBottomBenchCollapsed: (bottomBenchCollapsed) =>
+        set({
+          bottomBenchCollapsed,
+          bottomAnalyzerOpen: !bottomBenchCollapsed,
+        }),
+      setRightStudioTab: (rightStudioTab) =>
+        set({
+          rightStudioTab,
+          rightDockOpen: true,
+          agentMenuOpen: rightStudioTab === 'agent',
+          rightDockTab: rightStudioTab === 'agent' ? 'agent' : 'converter',
+        }),
+      setNodePropDelay: (nodeId, propDelayNs) =>
+        set((state) => ({
+          nodes: state.nodes.map((n) =>
+            n.id === nodeId
+              ? {
+                  ...n,
+                  propDelayNs:
+                    propDelayNs === undefined || !Number.isFinite(propDelayNs)
+                      ? undefined
+                      : Math.max(0, Math.min(1000, propDelayNs)),
+                }
+              : n,
+          ),
+        })),
+      applySimFrameSnapshot: (snapshot) =>
+        set((state) => {
+          const applied = applyTickResultToGraph(
+            snapshot.nodes,
+            state.wires,
+            snapshot.result,
+          );
+          return {
+            nodes: applied.nodes,
+            wires: applied.wires,
+            packedPinStates: snapshot.packedPinStates,
+            simLoadPct: snapshot.frameLoadPct,
+            simFps: snapshot.effectiveFps,
+            simulationStatus: applied.oscillationDetected ? 'oscillation' : 'running',
+            ...buildSimTelemetryPatch(applied, state, true),
+          };
+        }),
+      setBottomAnalyzerOpen: (bottomAnalyzerOpen) =>
+        set({
+          bottomAnalyzerOpen,
+          bottomBenchCollapsed: !bottomAnalyzerOpen,
+        }),
       setWorkspaceMode: (workspaceMode) => {
         const nextTimingMode: TimingMode = workspaceMode === 'research' ? 'real' : 'ideal';
         const nextFaults = workspaceMode === 'research';
@@ -497,9 +623,17 @@ export const useCircuitStore = create<CircuitState>()(
       setShortcutsModalOpen: (shortcutsModalOpen) =>
         set({ shortcutsModalOpen }),
       setTestbenchModalOpen: (testbenchModalOpen) =>
-        set({ testbenchModalOpen }),
+        set((state) => ({
+          testbenchModalOpen,
+          bottomDockTab: testbenchModalOpen ? 'testbench' : state.bottomDockTab,
+          bottomBenchCollapsed: testbenchModalOpen ? false : state.bottomBenchCollapsed,
+        })),
       setMemoryEditorNodeId: (memoryEditorNodeId) =>
-        set({ memoryEditorNodeId }),
+        set((state) => ({
+          memoryEditorNodeId,
+          bottomDockTab: memoryEditorNodeId ? 'memory' : state.bottomDockTab,
+          bottomBenchCollapsed: memoryEditorNodeId ? false : state.bottomBenchCollapsed,
+        })),
       setNodeRomConfig: (nodeId, config) => {
         set((state) => {
           const depth = Math.min(65536, 1 << config.addressBits);
@@ -627,6 +761,11 @@ export const useCircuitStore = create<CircuitState>()(
             timingViolations: [],
             hazardEvents: [],
             criticalPathNs: 0,
+            oscillatingNodeIds: [],
+            oscillatingWireIds: [],
+            lastDeltaCount: 0,
+            simLoadPct: 0,
+            packedPinStates: null,
             simEpoch: state.simEpoch + 1,
           }));
           return;
@@ -652,7 +791,7 @@ export const useCircuitStore = create<CircuitState>()(
       },
 
       setClockHz: (clockHz) =>
-        set({ clockHz: Math.min(20, Math.max(0.5, clockHz)) }),
+        set({ clockHz: Math.min(1000, Math.max(0.5, clockHz)) }),
 
       setRequirePower: (requirePower) => {
         set({ requirePower });
@@ -1401,6 +1540,11 @@ export const useCircuitStore = create<CircuitState>()(
             timingViolations: [],
             hazardEvents: [],
             criticalPathNs: 0,
+            oscillatingNodeIds: [],
+            oscillatingWireIds: [],
+            lastDeltaCount: 0,
+            simLoadPct: 0,
+            packedPinStates: null,
             selectedNodeIds: [],
             selectedWireId: null,
             nextInstanceIndex: maxNum + 1,
@@ -1425,6 +1569,11 @@ export const useCircuitStore = create<CircuitState>()(
           selectedNodeIds: [],
           selectedWireId: null,
           simulationStatus: 'idle',
+          oscillatingNodeIds: [],
+          oscillatingWireIds: [],
+          lastDeltaCount: 0,
+          simLoadPct: 0,
+          packedPinStates: null,
           nextInstanceIndex: 1,
           simEpoch: state.simEpoch + 1,
         }));

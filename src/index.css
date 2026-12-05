@@ -3,22 +3,26 @@
 @tailwind utilities;
 
 :root {
-  --nx-canvas: #08070C;
+  --nx-canvas: #09090F;
   --nx-dot-grid: #1E1B2E;
-  --nx-panel: #0E0D15;
+  --nx-panel: #12121C;
   --nx-hover: #181624;
-  --nx-border: #231F35;
+  --nx-border: #1A1A28;
+  --nx-border-violet: rgba(139, 92, 246, 0.18);
   --nx-border-strong: #3B3558;
   --nx-text: #F0EEF6;
   --nx-text-muted: #8A84A3;
-  --nx-high: #A78BFA;
+  --nx-high: #10B981;
   --nx-accent: #8B5CF6;
-  --nx-low: #2E2A42;
+  --nx-low: #334155;
+  --nx-x: #EF4444;
+  --nx-z: #F59E0B;
+  --nx-bus: #38BDF8;
 }
 
 html {
   scroll-behavior: smooth;
-  background-color: #08070C;
+  background-color: #09090F;
   color: #F0EEF6;
 }
 
@@ -50,7 +54,7 @@ html {
 }
 
 .nx-dot-grid-bg {
-  background-color: #08070C;
+  background-color: #09090F;
   background-image: radial-gradient(circle, #1E1B2E 1px, transparent 1px);
   background-size: 20px 20px;
 }

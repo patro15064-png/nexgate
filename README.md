@@ -39,7 +39,7 @@ University Digital Logic Design (DLD) labs deserve modern EDA ergonomics without
 
 | Capability | What NexGate Ships Out of the Box |
 | --- | --- |
-| **4-State Simulation Engine** | Real-time delta-cycle propagation with `0`, `1`, `Z` (High-Z), `X` (Contention), weak pull-up/down resolution, and a **64-iteration oscillation guard** (`OSCILLATION DETECTED`). |
+| **4-State Simulation Engine** | Event-driven `0 / 1 / Z / X` propagation, weak pull-up/down resolution, race-safe sequential logic, a **64-step oscillation guard** with offending-loop highlighting, and a topological fast path. The M1 benchmark verifies 520 gates across 33 half-cycles in a `<16.6ms` frame budget. |
 | **Pin-Accurate 74xx DIP ICs** | **26** datasheet-verified `74LSxx` DIP-14/16/20 chips with counter-clockwise pin numbering and toggleable **`VCC/GND: STRICT \| AUTO`** power enforcement. |
 | **90° Orthogonal Schematic** | Infinite `20px` dot-grid canvas, cursor-anchored zoom (`25%–300%`), `Space+Drag` / middle-mouse pan, junction dots, net highlighting, and `50`-step Undo/Redo (`Ctrl+Z`/`Y`). |
 | **8-Channel Logic Analyzer** | Full-width collapsible `156px` bottom oscilloscope capturing at `60fps` with `CH1–CH8` color probes, `0.5s–10.0s` time window, history scroll, and `T={ms}ms` crosshair. |
@@ -59,7 +59,7 @@ University Digital Logic Design (DLD) labs deserve modern EDA ergonomics without
 flowchart LR
   UI["Option 2 EDA Workspace<br/>Toolbar · Rail+Drawer · Canvas · Bottom Scope · Right Dock"]
   Store["Zustand + Zundo Store<br/>50-Step Undo/Redo · Sub-Circuit Pack/Unpack"]
-  Engine["Simulation Engine<br/>4-State 0/1/Z/X · 64-Iter Guard · 74xx Evaluator"]
+  Engine["Simulation Engine<br/>4-State 0/1/Z/X · Delta Scheduler · 64-Step Guard · 74xx Evaluator"]
   Synth["Synthesizer & Safe Parser<br/>Zero-eval Recursive Descent · Quine-McCluskey · ELKjs"]
   Agent["BYOK AI Agent<br/>keyVault · rateLimiter · Zod circuitTools · Diff"]
   Bridge["Export & App Bridge<br/>XML-Escaped SVG/PNG · Markdown TT · lz-string · postMessage"]
@@ -147,15 +147,16 @@ nexgate/
 │   ├── phase9UiAndPalette.test.ts      # Zod blueprint prefs & fuzzy CommandPalette tests
 │   ├── phase10TimingAndErc.test.ts     # Nanosecond t_pd, setup/hold race, hazards & ERC tests
 │   ├── phase11RomFaultTestbench.test.ts # ROM/LUT, Stuck-At faults & 1k-vector testbench tests
-│   └── phase12AcademicAndOffline.test.ts # LaTeX/Verilog/VCD sanitization & Air-Gapped lock tests
+│   ├── phase12AcademicAndOffline.test.ts # LaTeX/Verilog/VCD sanitization & Air-Gapped lock tests
+│   └── m1EngineAndRace.test.ts         # 520-gate performance, oscillation, race & 74xx regression gates
 └── src/
     ├── agent/                # keyVault.ts · rateLimiter.ts · circuitTools.ts · providerClient.ts
-    ├── components/           # LandingPage · Workspace · Toolbar · Sidebar · BottomPartsTray · LiveHdlPanel · ResizeHandle · Canvas · CommandPalette · LogicAnalyzer · LogicConverter · AgentMenu · MemoryEditor · PinContextMenu · TestbenchModal · ExportModal · ShortcutsModal · ErrorBoundary
+    ├── components/           # LandingPage · Workspace · Toolbar · Sidebar · BottomPartsTray · LiveHdlPanel · RightStudioInspector · ResizeHandle · Canvas · CommandPalette · LogicAnalyzer · LogicConverter · AgentMenu · MemoryEditor · PinContextMenu · TestbenchModal · ExportModal · ShortcutsModal · ErrorBoundary
     ├── data/                 # components.ts · icCatalog.ts (26 74xx ICs + ROM_LUT) · timingSpecs.ts · presets.ts (6 DLD labs)
-    ├── engine/               # simulator.ts · simWorker.ts · simWorkerCore.ts · simWorkerClient.ts · testbenchRunner.ts · netResolver.ts · timingCheck.ts · icEvaluator.ts · booleanParser.ts · synthesizer.ts
+    ├── engine/               # simulator.ts · scheduler.ts · simRunner.ts · simWorker.ts · simWorkerCore.ts · simWorkerClient.ts · testbenchRunner.ts · netResolver.ts · timingCheck.ts · icEvaluator.ts · booleanParser.ts · synthesizer.ts
     ├── store/                # useCircuitStore.ts (Zustand + Zundo + Worker Epoch Sync + 7-Layout Switcher)
     ├── types/                # circuit.ts
-    └── utils/                # security.ts · academicExport.ts · offlineGuard.ts · layoutPrefs.ts · panelSizePrefs.ts · blueprintPrefs.ts · fuzzySearch.ts · viewportCulling.ts · wireRouter.ts · subCircuit.ts · vaultStorage.ts · appBridge.ts · export.ts
+    └── utils/                # security.ts · academicExport.ts · offlineGuard.ts · layoutPrefs.ts · panelSizePrefs.ts · blueprintPrefs.ts · viewModePrefs.ts · fuzzySearch.ts · viewportCulling.ts · wireRouter.ts · subCircuit.ts · vaultStorage.ts · appBridge.ts · export.ts
 ```
 
 ---
@@ -168,6 +169,7 @@ npm install
 
 # Run local dev server (http://localhost:5173)
 npm run dev
+# Cloudflare RUM is omitted from the dev server to avoid local cross-origin console errors.
 
 # Single-command verification gate (typecheck + all unit tests + production build)
 npm run verify
@@ -181,7 +183,7 @@ npm run deploy
 
 ---
 
-## Completed Delivery Roadmap (Phases 0–12)
+## Completed Delivery Roadmap (Phases 0–12 and Milestone 1)
 
 - [x] **Phase 0:** GitHub Repo, Vite + React + TS + Tailwind + Zustand + Zundo + Zod, Violet-Obsidian Landing Page & Workspace Shell
 - [x] **Phase 1:** Infinite Canvas, `20px` Snap, Cursor-Anchored Zoom, Rotate (`R`), Delete (`Del`), 90° Orthogonal Wiring & Net Highlighting
@@ -197,6 +199,7 @@ npm run deploy
 - [x] **Phase 11:** Programmable `ROM / LUT` Hex/Binary/CSV Editor (`MemoryEditor.tsx`, 64 KB cap), Right-Click `S-A-0` / `S-A-1` / `OPEN` Fault Injection (`PinContextMenu.tsx`), and Headless Web Worker JSON/CSV `TestbenchModal.tsx` Runner (`<= 10,000` cycles)
 - [x] **Phase 12:** TeX-Escaped `CircuiTikZ` (`.tex`), IEEE-1364 Structural Verilog (`.v`), IEEE `.vcd` Waveform Exports, Offline Service Worker PWA Cache & 1-Click Air-Gapped Institutional Lock (`offlineGuard.ts`)
 - [x] **7-Layout Hot-Swap UI & Resizable Splitters:** Top-bar `[ VIEW: 1 | 2 | 3 | 4 | 5 | 6 | 7 ] ★` switcher with Zod-validated `nexgate_layout_id` persistence, draggable vertical/horizontal panel splitters (`ResizeHandle.tsx` + `panelSizePrefs.ts`) with double-click reset & bench minimize toggle across all 7 layouts, `BottomPartsTray.tsx`, and `LiveHdlPanel.tsx`
+- [x] **Milestone 1:** Event-driven 4-state scheduling, race-hardened sequential edges, 64-step oscillation protection with loop identification, and a topological batch fast path verified against the 520-gate frame-budget test.
 
 ---
 

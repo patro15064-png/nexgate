@@ -57,6 +57,7 @@ export interface CircuitNode {
   y: number;
   rotation: 0 | 90 | 180 | 270;
   pins: PinDefinition[];
+  propDelayNs?: number;
   state?: Record<string, LogicValue>;
   internalState?: Record<string, number>;
   busState?: Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>;
@@ -120,6 +121,21 @@ export type WorkspaceMode = 'lab' | 'research';
 export type WorkspaceBlueprint = 'A' | 'B';
 
 export type WorkspaceLayoutId = '1' | '2' | '3' | '4' | '5' | '6' | '7';
+
+export type ViewModeId = 'design' | 'scope' | 'synth' | 'hdl' | 'lab';
+
+export type BottomDockTab =
+  | 'analyzer'
+  | 'converter'
+  | 'memory'
+  | 'testbench'
+  | 'hdl';
+
+export type RightStudioTab =
+  | 'props'
+  | 'agent'
+  | 'subcircuits'
+  | 'netlist';
 
 export type RightDockTab =
   | 'converter'
