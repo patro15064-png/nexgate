@@ -1,10 +1,13 @@
-import { defineConfig } from 'cf/config';
+import { bindings, defineConfig } from 'cf/config';
 
 export default defineConfig({
   worker: {
     name: 'nexgate',
     entrypoint: 'src/worker.ts',
     compatibilityDate: '2026-11-23',
+    env: {
+      ASSETS: bindings.assets(),
+    },
     observability: {
       enabled: true,
       logs: {

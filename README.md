@@ -138,7 +138,7 @@ NexGate enforces strict client-side security controls across parsing, imports, A
 ```text
 nexgate/
 ├── .github/workflows/ci.yml  # Automated Node 24 test, typecheck & production build CI
-├── cloudflare.config.ts      # Cloudflare Workers Static Assets & observability config
+├── cloudflare.config.ts      # Cloudflare Workers asset binding & observability config
 ├── public/
 │   ├── _headers              # Production CSP, X-Frame-Options, nosniff & Permissions-Policy
 │   ├── manifest.webmanifest  # Offline PWA manifest (#08070C theme)
@@ -192,14 +192,17 @@ npm test
 npm run deploy
 ```
 
+The Worker uses the typed `bindings.assets()` binding to serve Vite-built static files through its fallback handler. Keep this binding configured when changing the Cloudflare Worker setup.
+
 ## Verification
 
 The release gate is `npm run verify`, which runs strict TypeScript typechecking, the complete Node test suite, and the production SSR/client build. The v2.0 verification suite contains 76 tests across engine, bus, sub-circuit, memory, assignment, HDL, peripherals, interoperability, UI, security, timing, export, PWA, and performance coverage.
 
 ---
 
-## Completed Delivery Roadmap (Phases 0–12 and Milestones 1–3)
+## Completed Delivery History
 
+### Foundation Phases (0–12)
 - [x] **Phase 0:** GitHub Repo, Vite + React + TS + Tailwind + Zustand + Zundo + Zod, Violet-Obsidian Landing Page & Workspace Shell
 - [x] **Phase 1:** Infinite Canvas, `20px` Snap, Cursor-Anchored Zoom, Rotate (`R`), Delete (`Del`), 90° Orthogonal Wiring & Net Highlighting
 - [x] **Phase 2:** 4-State (`0/1/Z/X`) Engine, 64-Iteration Oscillation Guard, Logic Gates, Key-Bound Switches, Clock & Saved Vault
@@ -209,21 +212,25 @@ The release gate is `npm run verify`, which runs strict TypeScript typechecking,
 - [x] **Phase 6:** Hierarchical Sub-Circuits, 6 Lab Presets, Dark/Clean Print PNG & SVG Export, Markdown Truth Tables & `lz-string` App Bridge
 - [x] **Phase 7:** Full Security Audit, Client-Side Per-Key Rate Limiter, `?` Shortcuts Modal, CI Workflow, Cloudflare Workers Deployment & Launch
 - [x] **Phase 8:** Web Worker Scaling Engine (`Uint8Array` pin buffers + Min-Heap event queue + `50k` event DoS cap), Camera Viewport Culling & `<40%` Zoom LOD, Isolated Panel Error Boundaries, `15s` IndexedDB Crash Auto-Recovery & `npm run verify` Gate
-- [x] **Phase 9:** Progressive `[ LAB | RESEARCH ]` Disclosure Mode, Live `[ VIEW: A | B ] ★` Top-Bar Blueprint Switcher with Zod-Validated `localStorage` Persistence, and `Ctrl/Cmd+K` Fuzzy `CommandPalette.tsx`
+- [x] **Phase 9:** Progressive `[ LAB | RESEARCH ]` Disclosure Mode, live `[ VIEW: A | B ] ★` blueprint switcher with Zod-validated persistence, and the `Ctrl/Cmd+K` fuzzy command palette.
 - [x] **Phase 10:** Authentic 74xx `$t_{pd}$` Datasheet Propagation Delays, Delta-Time Event Queue, Flip-Flop `$t_{su}/t_h$` Race Checker, Static-0/1 Glitch Detection, IEEE-1164 `1+0 -> X` Bus Contention ERC & `Δt` Oscilloscope Cursors
 - [x] **Phase 11:** Programmable `ROM / LUT` Hex/Binary/CSV Editor (`MemoryEditor.tsx`, 64 KB cap), Right-Click `S-A-0` / `S-A-1` / `OPEN` Fault Injection (`PinContextMenu.tsx`), and Headless Web Worker JSON/CSV `TestbenchModal.tsx` Runner (`<= 10,000` cycles)
 - [x] **Phase 12:** TeX-Escaped `CircuiTikZ` (`.tex`), IEEE-1364 Structural Verilog (`.v`), IEEE `.vcd` Waveform Exports, Offline Service Worker PWA Cache & 1-Click Air-Gapped Institutional Lock (`offlineGuard.ts`)
-- [x] **Milestone 6:** Target-neutral Structural Verilog (`.v`) and VHDL-2008 (`.vhd`) FPGA bridge exports with live HDL previews and copy/download controls.
-- [x] **Milestone 7:** RGB LED peripheral, bounded JSON FSM synthesis for Verilog/VHDL, and live netlist delta-step diagnostics.
-- [x] **Milestone 8:** Bounded Logisim `.circ` import, representative 4000-series CMOS catalog entries, and same-browser BroadcastChannel multiplayer snapshots.
-- [x] **Milestone 9:** Single-screen view-mode polish, `Ctrl/Cmd+K` command/component/showcase palette, and six pre-wired demonstration labs.
-- [x] **Milestone 10:** Comprehensive README/roadmap release documentation, synchronized architecture, security, verification, and deployment records.
-- [x] **7-Layout Hot-Swap UI & Resizable Splitters:** Top-bar `[ VIEW: 1 | 2 | 3 | 4 | 5 | 6 | 7 ] ★` switcher with Zod-validated `nexgate_layout_id` persistence, draggable vertical/horizontal panel splitters (`ResizeHandle.tsx` + `panelSizePrefs.ts`) with double-click reset & bench minimize toggle across all 7 layouts, `BottomPartsTray.tsx`, and `LiveHdlPanel.tsx`
-- [x] **Milestone 1:** Event-driven 4-state scheduling, race-hardened sequential edges, 64-step oscillation protection with loop identification, and a topological batch fast path verified against the 520-gate frame-budget test.
-- [x] **Milestone 2:** Explicit 4-bit bus metadata, 4-state BUS4 propagation through combine/split/display, stale disconnected-bus cleanup, and a bus-aware adder preset.
-- [x] **Milestone 3:** Bounded nested custom ICs, round-trip fanout and sequential-state preservation, BUS4 input/output ports, and recursive import validation through the simulator's depth-8 limit.
 
-M3 verification: `npm run verify` passed TypeScript, all 52 tests, and the production build. In the browser, packed `SUM_BUS` + `SUM_SPLIT`, ran the circuit (`L3=1`, `HEX=8`), unpacked it, and observed zero console errors.
+### Version 2.0 Milestones (M0–M10)
+- [x] **M0 — Baseline:** Canvas workspace, 26 74xx ICs, logic analyzer, and BYOK AI agent.
+- [x] **M1 — Event-Driven Engine:** Race-hardened 4-state scheduling, oscillation protection, and topological fast path.
+- [x] **M2 — Multi-Bit Buses:** BUS4 metadata and four-state propagation through combine, split, and display blocks.
+- [x] **M3 — Hierarchical Subcircuits:** Bounded nested custom ICs with fanout, sequential-state, and BUS4 preservation.
+- [x] **M4 — Memory Blocks:** Configurable RAM/ROM and interactive memory editor.
+- [x] **M5 — Test Vectors & Sharing:** Bounded testbench grading, assignment sharing, and Cloudflare Worker validation.
+- [x] **M6 — HDL Exports:** Structural Verilog and VHDL-2008 generation with live previews.
+- [x] **M7 — Peripherals & Debugging:** RGB LED, bounded FSM synthesis, and netlist delta-step diagnostics.
+- [x] **M8 — Interoperability & Collaboration:** Bounded Logisim import, 4000-series CMOS parts, and same-browser snapshot sharing.
+- [x] **M9 — Cockpit & Showcase:** Seven-layout workspace, command palette, and six pre-wired demonstrations.
+- [x] **M10 — Release Documentation:** Updated architecture, security, verification, and deployment guidance.
+
+See the [master roadmap](./ROADMAP.md) for milestone acceptance criteria and verification records.
 
 ---
 
