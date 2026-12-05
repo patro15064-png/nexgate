@@ -40,6 +40,7 @@ University Digital Logic Design (DLD) labs deserve modern EDA ergonomics without
 | Capability | What NexGate Ships Out of the Box |
 | --- | --- |
 | **4-State Simulation Engine** | Event-driven `0 / 1 / Z / X` propagation, weak pull-up/down resolution, race-safe sequential logic, a **64-step oscillation guard** with offending-loop highlighting, and a topological fast path. The M1 benchmark verifies 520 gates across 33 half-cycles in a `<16.6ms` frame budget. |
+| **4-Bit Bus Bundles** | Explicit `BUS4` pin widths carry ordered `0 / 1 / Z / X` tuples through `BUS_COMBINE4`, `BUS_SPLIT4`, and `HEX_DISP4`; connected bus wires render as thicker bundles. |
 | **Pin-Accurate 74xx DIP ICs** | **26** datasheet-verified `74LSxx` DIP-14/16/20 chips with counter-clockwise pin numbering and toggleable **`VCC/GND: STRICT \| AUTO`** power enforcement. |
 | **90° Orthogonal Schematic** | Infinite `20px` dot-grid canvas, cursor-anchored zoom (`25%–300%`), `Space+Drag` / middle-mouse pan, junction dots, net highlighting, and `50`-step Undo/Redo (`Ctrl+Z`/`Y`). |
 | **8-Channel Logic Analyzer** | Full-width collapsible `156px` bottom oscilloscope capturing at `60fps` with `CH1–CH8` color probes, `0.5s–10.0s` time window, history scroll, and `T={ms}ms` crosshair. |
@@ -59,7 +60,7 @@ University Digital Logic Design (DLD) labs deserve modern EDA ergonomics without
 flowchart LR
   UI["Option 2 EDA Workspace<br/>Toolbar · Rail+Drawer · Canvas · Bottom Scope · Right Dock"]
   Store["Zustand + Zundo Store<br/>50-Step Undo/Redo · Sub-Circuit Pack/Unpack"]
-  Engine["Simulation Engine<br/>4-State 0/1/Z/X · Delta Scheduler · 64-Step Guard · 74xx Evaluator"]
+  Engine["Simulation Engine<br/>4-State 0/1/Z/X · Typed 4-Bit Bus Bundles · Delta Scheduler · 64-Step Guard · 74xx Evaluator"]
   Synth["Synthesizer & Safe Parser<br/>Zero-eval Recursive Descent · Quine-McCluskey · ELKjs"]
   Agent["BYOK AI Agent<br/>keyVault · rateLimiter · Zod circuitTools · Diff"]
   Bridge["Export & App Bridge<br/>XML-Escaped SVG/PNG · Markdown TT · lz-string · postMessage"]

@@ -95,6 +95,14 @@ export interface CompiledNetlistTopology {
   topologicalNodeIds: string[] | null;
 }
 
+function isFourBitBusPin(node: CircuitNode, pin: PinDefinition): boolean {
+  return (
+    pin.busWidth === 4 ||
+    (pin.id === 'BUS' &&
+      (node.type === 'BUS_COMBINE4' || node.type === 'BUS_SPLIT4' || node.type === 'HEX_DISP4'))
+  );
+}
+
 const FAST_BATCH_NODE_TYPES = new Set([
   'CLK',
   'SWITCH',
@@ -469,7 +477,7 @@ export function compileNetlistTopology(
         consumers.push({
           nodeId: ref.nodeId,
           pinId: ref.pinId,
-          isBusInput: pin.direction === 'input',
+          isBusInput: pin.direction === 'input' && isFourBitBusPin(node, pin),
         });
       }
     }
@@ -616,6 +624,23 @@ function busTuplesEqual(
   return a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
 }
 
+const FLOATING_BUS: [LogicValue, LogicValue, LogicValue, LogicValue] = ['Z', 'Z', 'Z', 'Z'];
+
+function collectBusStates(
+  nodes: CircuitNode[],
+  drivenBus: Record<string, Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>>,
+  workingBus: Record<string, Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>>,
+): Record<string, Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>> {
+  const states: Record<string, Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>> = {};
+  for (const node of nodes) {
+    states[node.id] = {
+      ...workingBus[node.id],
+      ...drivenBus[node.id],
+    };
+  }
+  return states;
+}
+
 function initializeWorkingGraph(
   nodes: CircuitNode[],
   pinOverrides?: Record<string, Record<string, LogicValue>>,
@@ -657,8 +682,17 @@ function initializeWorkingGraph(
     drivenOutputs[node.id] = initialOut;
     workingInternal[node.id] = { ...(node.internalState ?? {}) };
     preTickInternal[node.id] = { ...(node.internalState ?? {}) };
-    drivenBus[node.id] = { ...(node.busState ?? {}) };
-    workingBus[node.id] = { ...(node.busState ?? {}) };
+    drivenBus[node.id] = {};
+    workingBus[node.id] = {};
+    for (const pin of node.pins) {
+      const tuple = node.busState?.[pin.id];
+      if (!isFourBitBusPin(node, pin) || !tuple) continue;
+      if (pin.direction === 'output') {
+        drivenBus[node.id][pin.id] = [...tuple];
+      } else if (pin.direction === 'input') {
+        workingBus[node.id][pin.id] = [...tuple];
+      }
+    }
   }
 
   return {
@@ -754,7 +788,7 @@ function finalizeTickResult(
   return {
     nodeStates: finalStates,
     internalStates: workingInternal,
-    busStates: workingBus,
+    busStates: collectBusStates(nodes, drivenBus, workingBus),
     wireValues,
     wireBusValues,
     oscillationDetected,
@@ -995,10 +1029,10 @@ function runRealTimingTick(
 
         if (
           pin.direction === 'input' &&
-          resolvedBus &&
-          !busTuplesEqual(workingBus[ref.nodeId][ref.pinId], resolvedBus)
+          isFourBitBusPin(node, pin) &&
+          !busTuplesEqual(workingBus[ref.nodeId][ref.pinId], resolvedBus ?? FLOATING_BUS)
         ) {
-          workingBus[ref.nodeId][ref.pinId] = [...resolvedBus];
+          workingBus[ref.nodeId][ref.pinId] = [...(resolvedBus ?? FLOATING_BUS)];
           changed = true;
         }
       }
@@ -1489,10 +1523,9 @@ export function runSimulationTick(
 
       if (
         c.isBusInput &&
-        resolvedBus &&
-        !busTuplesEqual(workingBus[c.nodeId][c.pinId], resolvedBus)
+        !busTuplesEqual(workingBus[c.nodeId][c.pinId], resolvedBus ?? FLOATING_BUS)
       ) {
-        workingBus[c.nodeId][c.pinId] = [...resolvedBus];
+        workingBus[c.nodeId][c.pinId] = [...(resolvedBus ?? FLOATING_BUS)];
         dirtyOut.add(c.nodeId);
         anyChanged = true;
       }
@@ -1787,7 +1820,7 @@ export function runSimulationTick(
     return {
       nodeStates: workingStates,
       internalStates: workingInternal,
-      busStates: workingBus,
+      busStates: collectBusStates(nodes, drivenBus, workingBus),
       wireValues: {},
       wireBusValues: {},
       oscillationDetected: false,
@@ -1994,10 +2027,9 @@ export function runBatchedSimulationTicks(
       }
       if (
         c.isBusInput &&
-        resolvedBus &&
-        !busTuplesEqual(workingBus[c.nodeId][c.pinId], resolvedBus)
+        !busTuplesEqual(workingBus[c.nodeId][c.pinId], resolvedBus ?? FLOATING_BUS)
       ) {
-        workingBus[c.nodeId][c.pinId] = [...resolvedBus];
+        workingBus[c.nodeId][c.pinId] = [...(resolvedBus ?? FLOATING_BUS)];
         dirtyOut.add(c.nodeId);
         anyChanged = true;
       }

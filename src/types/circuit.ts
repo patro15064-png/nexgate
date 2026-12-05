@@ -17,6 +17,7 @@ export interface PinDefinition {
   id: string;
   label: string;
   direction: PinDirection;
+  busWidth?: 4;
   pinNumber?: number;
   offsetX: number;
   offsetY: number;

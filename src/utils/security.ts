@@ -61,6 +61,7 @@ const PinDefinitionSchema = z.object({
   id: z.string().min(1).max(32),
   label: z.string().min(1).max(32),
   direction: z.enum(['input', 'output', 'bidirectional', 'power']),
+  busWidth: z.literal(4).optional(),
   pinNumber: z.number().int().min(1).max(64).optional(),
   offsetX: z.number().finite().min(-2000).max(2000),
   offsetY: z.number().finite().min(-2000).max(2000),

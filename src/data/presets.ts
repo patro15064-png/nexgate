@@ -108,8 +108,8 @@ export const LAB_PRESETS: ReadonlyArray<LabPresetMeta> = [
   {
     id: 'preset-4bit-adder',
     title: '4-Bit Ripple Adder (74LS83)',
-    subtitle: 'Dual DIP-SW4 operands added live into 4-LED Bar, HEX display & C4',
-    tags: ['74LS83', 'DIP-16', 'HEX_DISP4'],
+    subtitle: 'Dual DIP-SW4 operands flow through a 4-bit bundle to LED bar, HEX display & C4',
+    tags: ['74LS83', 'DIP-16', 'BUS_COMBINE4', 'BUS_SPLIT4'],
     build: () => {
       const nodes: CircuitNode[] = [
         makeNode('dip_a', 'DIP_SW4', 'OP_A', 60, 60, { dipValues: [1, 0, 1, 0] }), // 5
@@ -118,9 +118,11 @@ export const LAB_PRESETS: ReadonlyArray<LabPresetMeta> = [
         makeNode('vcc', 'VCC', 'VCC', 220, 60),
         makeNode('gnd', 'GND', 'GND', 220, 380),
         makeNode('ic83', '74LS83', '74LS83', 240, 180),
-        makeNode('bar', 'LED_BAR4', 'SUM_LED', 660, 80),
-        makeNode('hex', 'HEX_DISP4', 'SUM_HEX', 660, 240),
-        makeNode('c4', 'PROBE', 'C4', 660, 380),
+        makeNode('comb', 'BUS_COMBINE4', 'SUM_BUS', 470, 120),
+        makeNode('split', 'BUS_SPLIT4', 'SUM_SPLIT', 620, 120),
+        makeNode('bar', 'LED_BAR4', 'SUM_LED', 820, 80),
+        makeNode('hex', 'HEX_DISP4', 'SUM_HEX', 820, 240),
+        makeNode('c4', 'PROBE', 'C4', 820, 400),
       ];
       const wires: CircuitWire[] = [
         makeWire('w1', 'vcc', 'VCC', 'ic83', 'VCC'),
@@ -134,14 +136,16 @@ export const LAB_PRESETS: ReadonlyArray<LabPresetMeta> = [
         makeWire('w9', 'dip_b', 'D2', 'ic83', 'B3'),
         makeWire('w10', 'dip_b', 'D3', 'ic83', 'B4'),
         makeWire('w11', 'sw_c0', 'OUT', 'ic83', 'C0'),
-        makeWire('w12', 'ic83', 'S1', 'bar', 'L0'),
-        makeWire('w13', 'ic83', 'S2', 'bar', 'L1'),
-        makeWire('w14', 'ic83', 'S3', 'bar', 'L2'),
-        makeWire('w15', 'ic83', 'S4', 'bar', 'L3'),
-        makeWire('w16', 'ic83', 'S1', 'hex', 'D0'),
-        makeWire('w17', 'ic83', 'S2', 'hex', 'D1'),
-        makeWire('w18', 'ic83', 'S3', 'hex', 'D2'),
-        makeWire('w19', 'ic83', 'S4', 'hex', 'D3'),
+        makeWire('w12', 'ic83', 'S4', 'comb', 'B3'),
+        makeWire('w13', 'ic83', 'S3', 'comb', 'B2'),
+        makeWire('w14', 'ic83', 'S2', 'comb', 'B1'),
+        makeWire('w15', 'ic83', 'S1', 'comb', 'B0'),
+        makeWire('w16', 'comb', 'BUS', 'split', 'BUS'),
+        makeWire('w17', 'comb', 'BUS', 'hex', 'BUS'),
+        makeWire('w18', 'split', 'B0', 'bar', 'L0'),
+        makeWire('w19', 'split', 'B1', 'bar', 'L1'),
+        makeWire('w21', 'split', 'B2', 'bar', 'L2'),
+        makeWire('w22', 'split', 'B3', 'bar', 'L3'),
         makeWire('w20', 'ic83', 'C4', 'c4', 'IN'),
       ];
       return finalizePreset('preset-4bit-adder', '4-Bit Adder 74LS83 (Lab 2)', nodes, wires);

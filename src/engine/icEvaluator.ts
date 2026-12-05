@@ -528,7 +528,6 @@ export function evaluatePhase3Combinational(
             D0: bus[3],
             BUS: readLogic(states, 'BUS'),
           },
-          busOut: { BUS: bus },
         };
       }
       return {

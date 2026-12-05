@@ -926,7 +926,7 @@ export const PHASE3_CATALOG: ComponentSpec[] = [
       { id: 'D2', label: 'D2(4)', direction: 'input', offsetX: 0, offsetY: 40 },
       { id: 'D1', label: 'D1(2)', direction: 'input', offsetX: 0, offsetY: 80 },
       { id: 'D0', label: 'D0(1)', direction: 'input', offsetX: 0, offsetY: 100 },
-      { id: 'BUS', label: 'BUS4', direction: 'input', offsetX: 60, offsetY: 120 },
+      { id: 'BUS', label: 'BUS4', direction: 'input', busWidth: 4, offsetX: 60, offsetY: 120 },
     ],
   },
   {
@@ -942,7 +942,7 @@ export const PHASE3_CATALOG: ComponentSpec[] = [
       { id: 'B2', label: 'B2(4)', direction: 'input', offsetX: 0, offsetY: 40 },
       { id: 'B1', label: 'B1(2)', direction: 'input', offsetX: 0, offsetY: 80 },
       { id: 'B0', label: 'B0(1)', direction: 'input', offsetX: 0, offsetY: 100 },
-      { id: 'BUS', label: 'BUS4', direction: 'output', offsetX: 80, offsetY: 60 },
+      { id: 'BUS', label: 'BUS4', direction: 'output', busWidth: 4, offsetX: 80, offsetY: 60 },
     ],
   },
   {
@@ -954,7 +954,7 @@ export const PHASE3_CATALOG: ComponentSpec[] = [
     width: 80,
     height: 120,
     pins: [
-      { id: 'BUS', label: 'BUS4', direction: 'input', offsetX: 0, offsetY: 60 },
+      { id: 'BUS', label: 'BUS4', direction: 'input', busWidth: 4, offsetX: 0, offsetY: 60 },
       { id: 'B3', label: 'B3(8)', direction: 'output', offsetX: 80, offsetY: 20 },
       { id: 'B2', label: 'B2(4)', direction: 'output', offsetX: 80, offsetY: 40 },
       { id: 'B1', label: 'B1(2)', direction: 'output', offsetX: 80, offsetY: 80 },
