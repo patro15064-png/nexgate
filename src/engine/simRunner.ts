@@ -55,37 +55,60 @@ function nowPerfMs(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
 }
 
-function extractSampleValues(
-  nodes: CircuitNode[],
-  nodeStates: Record<string, Record<string, LogicValue>>,
-): Record<string, LogicValue> {
-  const values: Record<string, LogicValue> = {};
+function buildSamplePlan(nodes: CircuitNode[]): Array<{
+  nodeId: string;
+  pinId: string;
+  kind: 'probe' | 'clk' | 'switch' | 'pin';
+}> {
+  const plan: Array<{
+    nodeId: string;
+    pinId: string;
+    kind: 'probe' | 'clk' | 'switch' | 'pin';
+  }> = [];
   let sampled = 0;
   for (const node of nodes) {
-    const st = nodeStates[node.id];
     if (node.type === 'PROBE') {
-      values[`${node.id}:IN`] = st?.IN ?? 'Z';
+      plan.push({ nodeId: node.id, pinId: 'IN', kind: 'probe' });
       sampled += 1;
       continue;
     }
     if (node.type === 'CLK') {
-      values[`${node.id}:CLK`] = st?.CLK ?? node.switchValue ?? 0;
+      plan.push({ nodeId: node.id, pinId: 'CLK', kind: 'clk' });
       sampled += 1;
       continue;
     }
     if (node.type === 'SWITCH' || node.type === 'PUSH_BTN') {
-      values[`${node.id}:OUT`] = st?.OUT ?? node.switchValue ?? 0;
+      plan.push({ nodeId: node.id, pinId: 'OUT', kind: 'switch' });
       sampled += 1;
       continue;
     }
-    if (sampled < 24) {
-      for (const pin of node.pins) {
-        if (pin.direction === 'output' || pin.direction === 'bidirectional') {
-          values[`${node.id}:${pin.id}`] = st?.[pin.id] ?? 'Z';
-          sampled += 1;
-          if (sampled >= 24) break;
-        }
+    if (sampled >= 24) continue;
+    for (const pin of node.pins) {
+      if (pin.direction === 'output' || pin.direction === 'bidirectional') {
+        plan.push({ nodeId: node.id, pinId: pin.id, kind: 'pin' });
+        sampled += 1;
+        if (sampled >= 24) break;
       }
+    }
+  }
+  return plan;
+}
+
+function extractSampleValuesFromPlan(
+  plan: Array<{ nodeId: string; pinId: string; kind: 'probe' | 'clk' | 'switch' | 'pin' }>,
+  nodeStates: Record<string, Record<string, LogicValue>>,
+): Record<string, LogicValue> {
+  const values: Record<string, LogicValue> = {};
+  for (const item of plan) {
+    const st = nodeStates[item.nodeId];
+    if (item.kind === 'probe') {
+      values[`${item.nodeId}:IN`] = st?.IN ?? 'Z';
+    } else if (item.kind === 'clk') {
+      values[`${item.nodeId}:CLK`] = st?.CLK ?? 0;
+    } else if (item.kind === 'switch') {
+      values[`${item.nodeId}:OUT`] = st?.OUT ?? 0;
+    } else {
+      values[`${item.nodeId}:${item.pinId}`] = st?.[item.pinId] ?? 'Z';
     }
   }
   return values;
@@ -107,6 +130,7 @@ export function runBatchedClockHalfCycles(
 
   const compiledTopology =
     config.compiledTopology ?? getOrCompileTopology(config.nodes, config.wires);
+  const samplePlan = buildSamplePlan(config.nodes);
 
   const { nodes: workingNodes, result: finalResult } = runBatchedSimulationTicks(
     config.nodes,
@@ -120,7 +144,10 @@ export function runBatchedClockHalfCycles(
       onCycleSample: (cycleIdx, nodeStates) => {
         subFrameSamples.push({
           tMs: baseTimeMs + (cycleIdx + 1) * halfPeriodMs,
-          values: extractSampleValues(config.nodes, nodeStates),
+          values: extractSampleValuesFromPlan(
+            samplePlan,
+            nodeStates,
+          ),
         });
       },
     },

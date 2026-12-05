@@ -5,11 +5,32 @@ import type {
   TestbenchMismatch,
   TestbenchRow,
   TestbenchRunReport,
+  TestbenchGrade,
   TimingMode,
 } from '../types/circuit.ts';
 import { runSimulationTick } from './simulator.ts';
 
 export const MAX_TESTBENCH_CYCLES = 10_000;
+export const DEFAULT_PASSING_SCORE_PCT = 100;
+
+export function gradeTestbenchReport(
+  report: TestbenchRunReport,
+  passingScorePct = DEFAULT_PASSING_SCORE_PCT,
+): TestbenchGrade {
+  const clampedPassingScore = Math.max(0, Math.min(100, passingScorePct));
+  const scorePct =
+    report.totalVectors > 0
+      ? Number(((report.passedVectors / report.totalVectors) * 100).toFixed(1))
+      : 0;
+  return {
+    scorePct,
+    passed: scorePct >= clampedPassingScore && report.failedVectors === 0,
+    passingScorePct: clampedPassingScore,
+    correctVectors: report.passedVectors,
+    totalVectors: report.totalVectors,
+    coveragePct: report.coveragePct,
+  };
+}
 
 function parseLogicToken(raw: unknown): LogicValue | null {
   if (raw === 0 || raw === '0' || raw === false) return 0;

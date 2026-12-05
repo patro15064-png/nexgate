@@ -11,7 +11,7 @@
 | M2 | Multi-Bit Buses, Wire Bundles & Bit Splitters | DONE | Passed | Verified | Requires M1 |
 | M3 | Hierarchical Subcircuits (Custom ICs) | DONE | Passed | Verified | Requires M2 |
 | M4 | RAM / ROM Memory Blocks & Interactive Hex Editor | DONE | Passed | Verified | Requires M3 |
-| M5 | Test Vectors, Auto-Grading & Cloudflare Worker Share | LOCKED | Pending | Pending | Requires M4 |
+| M5 | Test Vectors, Auto-Grading & Cloudflare Worker Share | DONE | Passed | Verified | Requires M4 |
 | M6 | Structural Verilog & VHDL Export (FPGA Bridge) | LOCKED | Pending | Pending | Requires M5 |
 | M7 | Rich I/O Peripherals, FSM Synth & Delta Step-Debugger | LOCKED | Pending | Pending | Requires M6 |
 | M8 | Logisim `.circ` Importer, Full 74xx/4000 ICs & Multiplayer | LOCKED | Pending | Pending | Requires M7 |
@@ -91,6 +91,26 @@ Subcircuit nesting is bounded at 8 levels, matching the simulator guard. Hierarc
 
 ### M4 Scope
 RAM writes are synchronous on the rising edge of `CLK` when `WE=1`; reads are asynchronous. RAM exposes `A0..A7`, `DI0..DI7`, `DO0..DO7`, `CLK`, and active-high `WE`. Supported storage configurations match the existing ROM/LUT capacities. M5 and later remain locked.
+
+---
+
+## M5 — Test Vectors, Auto-Grading & Cloudflare Worker Share (`DONE`)
+
+### Gate 5 Acceptance Criteria
+- [x] CSV and JSON test-vector suites retain the existing 10,000-cycle cap and strict `0/1/Z/X` validation.
+- [x] Auto-grading calculates an assignment score, pass threshold, correct-vector count, and coverage metrics.
+- [x] Assignments round-trip with their circuit, test vectors, and pass threshold through a Zod-validated Cloudflare share payload.
+- [x] Invalid or oversized assignment payloads are rejected without silently truncating vectors or bypassing circuit graph validation.
+- [x] The Cloudflare Worker validates assignment API payloads and serves static NexGate assets.
+- [x] Focused tests, `npm run verify`, and live-browser testbench/share verification pass without console errors.
+
+### M5 Scope
+Assignments are bounded at 10,000 vectors and 2 MB. Shared assignments use a URL-safe, Zod-validated payload containing the saved circuit, vector suite, and pass threshold. M6 and later remain locked until this gate passes.
+
+### M5 Verification Record
+- `npm run verify`: TypeScript, all 61 tests, Cloudflare Worker SSR build, and client production build passed.
+- Live browser verification opened the Test Vectors dock and exposed pass-threshold, assignment-share, run, and grade controls.
+- Live Worker verification returned `200` from `/api/assignment/validate` with a validated assignment title and no console errors.
 
 ---
 

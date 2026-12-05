@@ -220,3 +220,12 @@ export interface TestbenchRunReport {
   criticalPathNs: number;
   mismatches: TestbenchMismatch[];
 }
+
+export interface TestbenchGrade {
+  scorePct: number;
+  passed: boolean;
+  passingScorePct: number;
+  correctVectors: number;
+  totalVectors: number;
+  coveragePct: number;
+}

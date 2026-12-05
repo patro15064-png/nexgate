@@ -1,9 +1,19 @@
 import { useEffect, useState } from 'react';
-import { FlaskConical, Play, Sparkles, X } from 'lucide-react';
+import { FlaskConical, Link2, Play, Sparkles, X } from 'lucide-react';
 import { simWorkerClient } from '../engine/simWorkerClient';
-import { MAX_TESTBENCH_CYCLES, parseTestbenchInput } from '../engine/testbenchRunner';
+import {
+  gradeTestbenchReport,
+  MAX_TESTBENCH_CYCLES,
+  parseTestbenchInput,
+} from '../engine/testbenchRunner';
 import { useCircuitStore } from '../store/useCircuitStore';
-import type { TestbenchRunReport } from '../types/circuit';
+import type { TestbenchGrade, TestbenchRunReport } from '../types/circuit';
+import {
+  buildAssignmentShareUrl,
+  createAssignmentPayload,
+  AssignmentPayloadSchema,
+} from '../utils/assignmentShare';
+import { buildSavedCircuitSnapshot } from '../utils/vaultStorage';
 
 function buildStarterCsv(
   nodes: ReturnType<typeof useCircuitStore.getState>['nodes'],
@@ -37,17 +47,55 @@ export function TestbenchModal({ embedded = false }: { embedded?: boolean }) {
   const requirePower = useCircuitStore((s) => s.requirePower);
   const timingMode = useCircuitStore((s) => s.timingMode);
   const workspaceMode = useCircuitStore((s) => s.workspaceMode);
+  const circuitName = useCircuitStore((s) => s.circuitName);
+  const activeCircuitId = useCircuitStore((s) => s.activeCircuitId);
+  const activeCreatedAt = useCircuitStore((s) => s.activeCreatedAt);
 
   const [vectorInput, setVectorInput] = useState('');
   const [running, setRunning] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [report, setReport] = useState<TestbenchRunReport | null>(null);
+  const [grade, setGrade] = useState<TestbenchGrade | null>(null);
+  const [passingScorePct, setPassingScorePct] = useState(100);
+  const [shareStatus, setShareStatus] = useState<string | null>(null);
 
   const active = embedded || open;
 
   useEffect(() => {
     if (!active) return;
-    setVectorInput((prev) => (prev.trim().length > 0 ? prev : buildStarterCsv(nodes)));
+    setVectorInput((prev) => {
+      if (prev.trim().length > 0) return prev;
+      try {
+        const raw = sessionStorage.getItem('nexgate_shared_assignment');
+        if (raw) {
+          const parsed = AssignmentPayloadSchema.safeParse(JSON.parse(raw));
+          if (parsed.success) {
+            setPassingScorePct(parsed.data.passingScorePct);
+            const inputKeys = Array.from(
+              new Set(parsed.data.vectors.flatMap((v) => Object.keys(v.inputs))),
+            );
+            const expectedKeys = Array.from(
+              new Set(parsed.data.vectors.flatMap((v) => Object.keys(v.expected))),
+            );
+            const headers = [
+              ...inputKeys,
+              ...expectedKeys.map((key) => `?${key}`),
+            ];
+            const rows = parsed.data.vectors.map((v) =>
+              [
+                ...inputKeys.map((key) => String(v.inputs[key] ?? 0)),
+                ...expectedKeys.map((key) => String(v.expected[key] ?? 0)),
+              ].join(', '),
+            );
+            sessionStorage.removeItem('nexgate_shared_assignment');
+            return [headers.join(', '), ...rows].join('\n');
+          }
+        }
+      } catch {
+        sessionStorage.removeItem('nexgate_shared_assignment');
+      }
+      return buildStarterCsv(nodes);
+    });
     setErrorMsg(null);
   }, [active, nodes]);
 
@@ -89,6 +137,39 @@ export function TestbenchModal({ embedded = false }: { embedded?: boolean }) {
     setErrorMsg(null);
   };
 
+  const handleShareAssignment = async () => {
+    setErrorMsg(null);
+    setShareStatus(null);
+    const parsed = parseTestbenchInput(vectorInput);
+    if (parsed.error) {
+      setErrorMsg(parsed.error);
+      return;
+    }
+    const snapshot = buildSavedCircuitSnapshot(
+      circuitName,
+      nodes,
+      wires,
+      activeCircuitId ?? undefined,
+      activeCreatedAt ?? undefined,
+    );
+    const created = createAssignmentPayload(
+      circuitName,
+      snapshot,
+      parsed.vectors,
+      passingScorePct,
+    );
+    if (!created.ok) {
+      setErrorMsg(created.error);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(buildAssignmentShareUrl(created.payload));
+      setShareStatus('ASSIGNMENT LINK COPIED');
+    } catch {
+      setErrorMsg('Clipboard access denied by browser permissions.');
+    }
+  };
+
   const handleRun = async () => {
     const parsed = parseTestbenchInput(vectorInput);
     if (parsed.error) {
@@ -105,6 +186,7 @@ export function TestbenchModal({ embedded = false }: { embedded?: boolean }) {
         applyFaults: workspaceMode === 'research',
       });
       setReport(res);
+      setGrade(gradeTestbenchReport(res, passingScorePct));
     } finally {
       setRunning(false);
     }
@@ -160,15 +242,38 @@ export function TestbenchModal({ embedded = false }: { embedded?: boolean }) {
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void handleRun()}
-          disabled={running}
-          className="inline-flex items-center gap-1.5 px-3 py-1 bg-primary border border-primary rounded-sm font-mono text-[10px] text-on-primary font-semibold hover:bg-primary-strong disabled:opacity-50 transition-colors"
-        >
-          <Play className="w-3 h-3" />
-          <span>{running ? 'RUNNING IN WORKER...' : 'RUN TESTBENCH'}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-1 font-mono text-[10px] text-on-surface-variant">
+            PASS
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={passingScorePct}
+              onChange={(e) => setPassingScorePct(Math.max(0, Math.min(100, Number(e.target.value))))}
+              aria-label="Passing score percentage"
+              className="w-14 px-1.5 py-1 bg-canvas border border-outline rounded-sm text-accent tabular-nums"
+            />
+            %
+          </label>
+          <button
+            type="button"
+            onClick={() => void handleShareAssignment()}
+            className="inline-flex items-center gap-1 px-2 py-1 bg-surface border border-outline rounded-sm font-mono text-[10px] text-accent hover:border-primary"
+          >
+            <Link2 className="w-3 h-3" />
+            <span>SHARE ASSIGNMENT</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleRun()}
+            disabled={running}
+            className="inline-flex items-center gap-1.5 px-3 py-1 bg-primary border border-primary rounded-sm font-mono text-[10px] text-on-primary font-semibold hover:bg-primary-strong disabled:opacity-50 transition-colors"
+          >
+            <Play className="w-3 h-3" />
+            <span>{running ? 'RUNNING IN WORKER...' : 'RUN TESTBENCH'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Editor + Results */}
@@ -185,6 +290,12 @@ export function TestbenchModal({ embedded = false }: { embedded?: boolean }) {
         {errorMsg && (
           <div className="px-2.5 py-1.5 border border-[#EF4444] bg-surface rounded-sm font-mono text-[11px] text-[#EF4444]">
             {errorMsg}
+          </div>
+        )}
+
+        {shareStatus && (
+          <div className="px-2.5 py-1.5 border border-emerald-500/60 bg-surface rounded-sm font-mono text-[11px] text-emerald-400">
+            {shareStatus}
           </div>
         )}
 
@@ -213,6 +324,17 @@ export function TestbenchModal({ embedded = false }: { embedded?: boolean }) {
                   </span>
                 )}
               </div>
+              {grade && (
+                <span
+                  className={`px-2 py-0.5 border rounded-sm font-semibold text-[10px] ${
+                    grade.passed
+                      ? 'border-emerald-500/60 text-emerald-400'
+                      : 'border-[#EF4444] text-[#EF4444]'
+                  }`}
+                >
+                  GRADE {grade.scorePct}% · PASS ≥ {grade.passingScorePct}% · {grade.passed ? 'PASSED' : 'FAILED'}
+                </span>
+              )}
               <span
                 className={`px-2 py-0.5 border rounded-sm font-semibold text-[10px] ${
                   report.failedVectors === 0

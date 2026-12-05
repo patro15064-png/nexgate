@@ -3,7 +3,8 @@ import { defineConfig } from 'cf/config';
 export default defineConfig({
   worker: {
     name: 'nexgate',
-    compatibilityDate: '2026-12-01',
+    entrypoint: 'src/worker.ts',
+    compatibilityDate: '2026-11-23',
     observability: {
       enabled: true,
       logs: {

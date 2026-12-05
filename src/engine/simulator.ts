@@ -2134,15 +2134,6 @@ export function runBatchedSimulationTicks(
   const netsToSync = new Set<number>();
   let oscillationDetected = false;
 
-  // Pre-index single-pin output net IDs for O(1) zero-string-allocation scheduling
-  const nodeFastNetId = new Map<string, number>();
-  for (const node of workingNodes) {
-    const outPin = getFastSingleOutputPinId(node.type);
-    if (outPin) {
-      nodeFastNetId.set(node.id, pinToNetIndex.get(pinKey(node.id, outPin)) ?? -1);
-    }
-  }
-
   const applyOutput = (nodeId: string, pinId: string, val: LogicValue, knownNetId?: number): void => {
     if (drivenOutputs[nodeId]?.[pinId] !== val) {
       drivenOutputs[nodeId][pinId] = val;
@@ -2154,6 +2145,12 @@ export function runBatchedSimulationTicks(
 
   if (canUseTopologicalBatch) {
     const topologicalNodeIds = compiledTopology.topologicalNodeIds!;
+    const fastTopologicalEntries = topologicalNodeIds.map((nodeId) => {
+      const outputPinId = getFastSingleOutputPinId(nodeMap.get(nodeId)?.type ?? '');
+      if (!outputPinId) return null;
+      const netIdx = pinToNetIndex.get(pinKey(nodeId, outputPinId)) ?? -1;
+      return { nodeId, outputPinId, netIdx };
+    });
     for (let netIdx = 0; netIdx < nets.length; netIdx++) {
       syncNet(netIdx, dirtyNodes);
     }
@@ -2164,23 +2161,22 @@ export function runBatchedSimulationTicks(
         clk.switchValue = clk.switchValue === 1 ? 0 : 1;
       }
 
-      for (const nodeId of topologicalNodeIds) {
+      for (const entry of fastTopologicalEntries) {
+        if (!entry) continue;
+        const { nodeId, outputPinId, netIdx } = entry;
         const node = nodeMap.get(nodeId);
         if (!node) continue;
         const fastOutVal =
           node.type === 'CLK' || node.type === 'SWITCH' || node.type === 'PUSH_BTN'
             ? (node.switchValue ?? 0)
             : evalSinglePinBaseGateValue(node, workingStates[nodeId]);
-        const outputPinId = getFastSingleOutputPinId(node.type);
         if (
           fastOutVal === undefined ||
-          !outputPinId ||
           drivenOutputs[nodeId][outputPinId] === fastOutVal
         ) {
           continue;
         }
 
-        const netIdx = nodeFastNetId.get(nodeId) ?? -1;
         applyOutput(nodeId, outputPinId, fastOutVal, netIdx);
         if (netIdx >= 0) {
           syncNet(netIdx, dirtyNodes);
@@ -2298,7 +2294,12 @@ export function runBatchedSimulationTicks(
                 pinOverrides?.[node.id]?.[fastPinId] === undefined &&
                 drivenOutputs[node.id][fastPinId] !== fastOutVal
               ) {
-                applyOutput(node.id, fastPinId, fastOutVal, nodeFastNetId.get(node.id));
+                applyOutput(
+                  node.id,
+                  fastPinId,
+                  fastOutVal,
+                  pinToNetIndex.get(pinKey(node.id, fastPinId)) ?? -1,
+                );
               }
             } else {
               const nextOut = evaluateBaseOutputs(node, workingStates);

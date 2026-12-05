@@ -49,6 +49,7 @@ University Digital Logic Design (DLD) labs deserve modern EDA ergonomics without
 | **Dual-Mode & 7-Layout Switcher** | Progressive **`[ LAB \| RESEARCH ]`** disclosure toggle (zero research clutter in `LAB`) plus live **`[ VIEW: 1 \| 2 \| 3 \| 4 \| 5 \| 6 \| 7 ] ★`** hot-swappable workspace layouts (Oscilloscope Bench Split, AI Co-Pilot Left-Rail, Bottom Component Tray, Quad-Pane Cockpit, Zen Canvas + `Ctrl+K`, Logic-First Split Lab, Hardware HDL Studio) persisted via Zod `WorkspaceLayoutSchema` (`nexgate_layout_id`). |
 | **Nanosecond Timing & IEEE-1164 ERC** | Authentic SN74LSxx datasheet `$t_{PLH}/t_{PHL}$` delta-time event simulation (`TIMING: REAL (ns)`), static-0/static-1 glitch detection, flip-flop `$t_{su}/t_h$` race alerts (`SETUP RACE`), Always-Active `1+0 -> X` bus contention ERC, and `T1/T2` `Δt` oscilloscope cursors. |
 | **RAM/ROM/LUT, Faults & Testbench** | Configurable programmable **`RAM / ROM / LUT`** blocks (`16x4`–`256x8` Hex/Bin/CSV editor, capped at `64 KB`), synchronous RAM writes on rising `CLK` + active-high `WE`, right-click **`S-A-0` / `S-A-1` / `OPEN`** pin fault injection, and headless Web Worker JSON/CSV **Testbench Runner** (`<= 10,000` cycles, coverage & timing metrics). |
+| **Test Assignments & Worker Share** | Zod-validated CSV/JSON assignments, configurable pass thresholds, deterministic vector grading, and 2 MB-bounded Cloudflare assignment share links that restore the saved circuit and test suite. |
 | **Academic Exports & Air-Gap PWA** | TeX-escaped **`CircuiTikZ` (`.tex`)**, IEEE-1364 **Structural Verilog (`.v`)**, IEEE **`.vcd`** waveform dumps, offline Service Worker PWA cache (`sw.js`), and 1-click **Air-Gapped Institutional Lock** blocking external network, AI API, and cross-origin bridge calls. |
 | **Sub-Circuits & Lab Export** | Marquee drag-select **Pack/Unpack** into nested `SUB_CIRCUIT` blocks (maximum 8 levels), with fanout-safe ports, scalar `0 / 1 / Z / X` and `BUS4` propagation, and persistent sequential state; plus **6** pre-wired DLD labs, Saved Vault (IndexedDB + `.nexgate.json`), exports, share URLs, and an origin-checked `postMessage` bridge. |
 
@@ -148,6 +149,7 @@ nexgate/
 │   ├── phase9UiAndPalette.test.ts      # Zod blueprint prefs & fuzzy CommandPalette tests
 │   ├── phase10TimingAndErc.test.ts     # Nanosecond t_pd, setup/hold race, hazards & ERC tests
 │   ├── phase11RomFaultTestbench.test.ts # ROM/LUT, Stuck-At faults & 1k-vector testbench tests
+│   ├── m5Assignments.test.ts            # Assignment grading, share round-trips & 10k-vector limits
 │   ├── phase12AcademicAndOffline.test.ts # LaTeX/Verilog/VCD sanitization & Air-Gapped lock tests
 │   └── m1EngineAndRace.test.ts         # 520-gate performance, oscillation, race & 74xx regression gates
 └── src/
@@ -157,7 +159,8 @@ nexgate/
     ├── engine/               # simulator.ts · scheduler.ts · simRunner.ts · simWorker.ts · simWorkerCore.ts · simWorkerClient.ts · testbenchRunner.ts · netResolver.ts · timingCheck.ts · icEvaluator.ts · booleanParser.ts · synthesizer.ts
     ├── store/                # useCircuitStore.ts (Zustand + Zundo + Worker Epoch Sync + 7-Layout Switcher)
     ├── types/                # circuit.ts
-    └── utils/                # security.ts · academicExport.ts · offlineGuard.ts · layoutPrefs.ts · panelSizePrefs.ts · blueprintPrefs.ts · viewModePrefs.ts · fuzzySearch.ts · viewportCulling.ts · wireRouter.ts · subCircuit.ts · vaultStorage.ts · appBridge.ts · export.ts
+    ├── utils/                # security.ts · academicExport.ts · offlineGuard.ts · layoutPrefs.ts · panelSizePrefs.ts · blueprintPrefs.ts · viewModePrefs.ts · fuzzySearch.ts · viewportCulling.ts · wireRouter.ts · subCircuit.ts · vaultStorage.ts · appBridge.ts · assignmentShare.ts · export.ts
+    └── worker.ts             # Cloudflare Worker assignment validation & static asset fallback
 ```
 
 ---
