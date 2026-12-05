@@ -545,6 +545,70 @@ export function evaluatePhase3Combinational(
       return { outputs };
     }
 
+    case '4001': {
+      const outputs: Record<string, LogicValue> = {};
+      for (let i = 1; i <= 4; i++) {
+        const a = readLogic(states, `A${i}`);
+        const b = readLogic(states, `B${i}`);
+        outputs[`Y${i}`] = a === 1 || b === 1 ? 0 : a === 'X' || b === 'X' || a === 'Z' || b === 'Z' ? 'X' : 1;
+      }
+      return { outputs };
+    }
+
+    case '4011': {
+      const outputs: Record<string, LogicValue> = {};
+      for (let i = 1; i <= 4; i++) {
+        const a = readLogic(states, `A${i}`);
+        const b = readLogic(states, `B${i}`);
+        outputs[`Y${i}`] = a === 0 || b === 0 ? 1 : a === 'X' || b === 'X' || a === 'Z' || b === 'Z' ? 'X' : 0;
+      }
+      return { outputs };
+    }
+
+    case '4069': {
+      const outputs: Record<string, LogicValue> = {};
+      for (let i = 1; i <= 6; i++) {
+        const a = readLogic(states, `A${i}`);
+        outputs[`Y${i}`] = a === 0 ? 1 : a === 1 ? 0 : 'X';
+      }
+      return { outputs };
+    }
+
+    case '4071': {
+      const outputs: Record<string, LogicValue> = {};
+      for (let i = 1; i <= 4; i++) {
+        const a = readLogic(states, `A${i}`);
+        const b = readLogic(states, `B${i}`);
+        outputs[`Y${i}`] = a === 1 || b === 1 ? 1 : a === 'X' || b === 'X' || a === 'Z' || b === 'Z' ? 'X' : 0;
+      }
+      return { outputs };
+    }
+
+    case '4081': {
+      const outputs: Record<string, LogicValue> = {};
+      for (let i = 1; i <= 4; i++) {
+        const a = readLogic(states, `A${i}`);
+        const b = readLogic(states, `B${i}`);
+        outputs[`Y${i}`] = a === 0 || b === 0 ? 0 : a === 'X' || b === 'X' || a === 'Z' || b === 'Z' ? 'X' : 1;
+      }
+      return { outputs };
+    }
+
+    case '4013': {
+      const outputs: Record<string, LogicValue> = {};
+      for (let i = 1; i <= 2; i++) {
+        outputs[`Q${i}`] = decodeInternalLogic(internal[`q${i}`], 0);
+      }
+      return { outputs };
+    }
+
+    case '4017': {
+      const outputs: Record<string, LogicValue> = {};
+      const count = internal.count4017 ?? 0;
+      for (let i = 0; i < 10; i++) outputs[`Q${i}`] = i === count ? 1 : 0;
+      return { outputs };
+    }
+
     case 'SEVEN_SEG':
       return {
         outputs: {
@@ -1389,6 +1453,42 @@ export function computePhase3ClockEdge(
       }
       if (prevClk !== clk) return { prevClk: encClk };
       return null;
+    }
+
+    case '4013': {
+      const updates: Record<string, number> = {};
+      for (let i = 1; i <= 2; i++) {
+        const clr = readAsyncPin(states, `CLR${i}`, 1);
+        if (clr === 0) {
+          updates[`q${i}`] = encodeInternalLogic(0);
+        } else if (clr === 'X') {
+          updates[`q${i}`] = encodeInternalLogic('X');
+        } else {
+          const clk = readLogic(states, `CLK${i}`);
+          const prevClk = decodeInternalLogic(internal[`prevClk${i}`], node.state?.[`CLK${i}`] ?? 0);
+          if (classifyClockEdge(prevClk, clk) === 'rising') {
+            const d = readLogic(states, `D${i}`);
+            updates[`q${i}`] = encodeInternalLogic(d);
+          }
+          if (prevClk !== clk) updates[`prevClk${i}`] = encodeInternalLogic(clk);
+        }
+      }
+      return Object.keys(updates).length > 0 ? updates : null;
+    }
+
+    case '4017': {
+      const clk = readLogic(states, 'CLK');
+      const prevClk = decodeInternalLogic(internal.prevClk, node.state?.CLK ?? 0);
+      const rst = readLogic(states, 'RST');
+      const en = readLogic(states, 'EN');
+      const updates: Record<string, number> = {};
+      if (rst === 1) {
+        updates.count4017 = 0;
+      } else if (rst !== 'X' && en !== 0 && classifyClockEdge(prevClk, clk) === 'rising') {
+        updates.count4017 = ((internal.count4017 ?? 0) + 1) % 10;
+      }
+      if (prevClk !== clk) updates.prevClk = encodeInternalLogic(clk);
+      return Object.keys(updates).length > 0 ? updates : null;
     }
 
     case 'RAM_LUT': {

@@ -57,6 +57,13 @@ export const GATE_TIMING_SPECS: Record<string, GateTimingSpec> = {
   SUB_CIRCUIT: { tPlhNs: 0, tPhlNs: 0 },
   ROM_LUT: { tPlhNs: 25, tPhlNs: 25, datasheet: 'Custom ROM/LUT' },
   RAM_LUT: { tPlhNs: 25, tPhlNs: 25, datasheet: 'Custom synchronous RAM' },
+  '4001': { tPlhNs: 60, tPhlNs: 60, datasheet: 'CD4001 CMOS Quad NOR' },
+  '4011': { tPlhNs: 60, tPhlNs: 60, datasheet: 'CD4011 CMOS Quad NAND' },
+  '4069': { tPlhNs: 50, tPhlNs: 50, datasheet: 'CD4069 CMOS Hex Inverter' },
+  '4071': { tPlhNs: 60, tPhlNs: 60, datasheet: 'CD4071 CMOS Quad OR' },
+  '4081': { tPlhNs: 60, tPhlNs: 60, datasheet: 'CD4081 CMOS Quad AND' },
+  '4013': { tPlhNs: 100, tPhlNs: 100, datasheet: 'CD4013 CMOS Dual D Flip-Flop' },
+  '4017': { tPlhNs: 180, tPhlNs: 180, datasheet: 'CD4017 CMOS Decade Counter' },
 
   // Discrete Basic Gates & Buffers
   BUFFER: { tPlhNs: 4, tPhlNs: 4, datasheet: 'Fast CMOS Buffer' },

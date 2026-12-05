@@ -34,6 +34,7 @@ import {
   renameVaultCircuit,
   saveVaultCircuit,
 } from '../utils/vaultStorage';
+import { importLogisimCircFile } from '../utils/logisimImport';
 
 export function PartsLibraryView() {
   const viewport = useCircuitStore((s) => s.viewport);
@@ -265,8 +266,9 @@ export function VaultView() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-
-    const result = await importCircuitJsonFile(file);
+    const result = file.name.toLowerCase().endsWith('.circ')
+      ? await importLogisimCircFile(file)
+      : await importCircuitJsonFile(file);
     if (!result.ok) {
       setVaultMessage({ kind: 'error', text: result.error });
       return;
@@ -343,7 +345,7 @@ export function VaultView() {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".json,.nexgate.json,application/json"
+            accept=".json,.nexgate.json,.circ,.xml,application/json,text/xml"
             onChange={(e) => void handleImportChange(e)}
             className="hidden"
           />

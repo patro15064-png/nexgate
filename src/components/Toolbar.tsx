@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -17,6 +17,7 @@ import {
   Trash2,
   Undo2,
   WifiOff,
+  Users,
 } from 'lucide-react';
 import { useCircuitStore } from '../store/useCircuitStore';
 import { encodeCircuitToShareHash } from '../utils/appBridge';
@@ -30,6 +31,7 @@ import {
   buildSavedCircuitSnapshot,
   saveVaultCircuit,
 } from '../utils/vaultStorage';
+import { NexGateCollaboration, sanitizeRoomId } from '../utils/collaboration';
 
 interface ToolbarProps {
   onBackToLanding: () => void;
@@ -84,14 +86,32 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const rotateSelectedNodes = useCircuitStore((s) => s.rotateSelectedNodes);
   const deleteSelection = useCircuitStore((s) => s.deleteSelection);
   const setActiveCircuitMeta = useCircuitStore((s) => s.setActiveCircuitMeta);
+  const loadCircuit = useCircuitStore((s) => s.loadCircuit);
 
   const [savedFlash, setSavedFlash] = useState(false);
   const [shareFlash, setShareFlash] = useState(false);
   const [airGapped, setAirGapped] = useState(() => isAirGappedMode());
+  const collabRef = useRef<NexGateCollaboration | null>(null);
+  const [collabRoom, setCollabRoom] = useState('');
+  const [collabPeers, setCollabPeers] = useState(0);
 
   useEffect(() => {
     return subscribeAirGappedMode(() => setAirGapped(isAirGappedMode()));
   }, []);
+
+  useEffect(() => {
+    if (!collabRef.current) return;
+    const snapshot = buildSavedCircuitSnapshot(
+      circuitName,
+      nodes,
+      wires,
+      activeCircuitId ?? undefined,
+      activeCreatedAt ?? undefined,
+    );
+    collabRef.current.publish(snapshot);
+  }, [nodes, wires, circuitName, activeCircuitId, activeCreatedAt]);
+
+  useEffect(() => () => collabRef.current?.close(), []);
 
   const isRunning = simulationStatus === 'running';
   const isOscillating = simulationStatus === 'oscillation';
@@ -145,6 +165,31 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
     } catch {
       // Clipboard blocked
     }
+  };
+
+  const handleCollaboration = () => {
+    if (collabRef.current) {
+      collabRef.current.close();
+      collabRef.current = null;
+      setCollabRoom('');
+      setCollabPeers(0);
+      return;
+    }
+    const room = sanitizeRoomId(window.prompt('Collaboration room ID', 'nexgate-room') ?? '');
+    if (!room) return;
+    const client = new NexGateCollaboration(room, circuitName);
+    const joined = client.join((message) => {
+      if (message.type === 'presence') {
+        setCollabPeers(client.getPeers().length + 1);
+        return;
+      }
+      loadCircuit(message.circuit);
+      setCircuitName(message.circuit.name);
+    });
+    if (!joined) return;
+    collabRef.current = client;
+    setCollabRoom(room);
+    setCollabPeers(1);
   };
 
   return (
@@ -385,7 +430,7 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
             onClick={() => setTimingMode(timingMode === 'real' ? 'ideal' : 'real')}
             aria-pressed={timingMode === 'real'}
             title="Toggle nanosecond datasheet t_pd physics vs zero-delay ideal evaluation"
-            className={`hidden md:inline-flex items-center gap-1 px-2 py-1 border rounded-sm font-mono text-[10px] transition-colors ${
+            className={`inline-flex items-center gap-1 px-2 py-1 border rounded-sm font-mono text-[10px] transition-colors ${
               timingMode === 'real'
                 ? 'bg-surface-elevated border-primary text-accent'
                 : 'bg-surface border-outline text-on-surface-variant hover:text-on-surface'
@@ -472,6 +517,21 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
         >
           <Share2 className="w-3 h-3 text-accent" />
           <span>{shareFlash ? 'COPIED' : 'SHARE'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleCollaboration}
+          aria-pressed={Boolean(collabRoom)}
+          title={collabRoom ? `Leave collaboration room ${collabRoom}` : 'Join same-browser multiplayer room'}
+          className={`hidden md:inline-flex items-center gap-1 px-2 py-1 border rounded-sm font-mono text-[10px] transition-colors ${
+            collabRoom
+              ? 'bg-primary text-on-primary border-primary font-semibold'
+              : 'bg-surface text-on-surface border-outline hover:bg-surface-elevated hover:border-primary'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5" />
+          <span>{collabRoom ? `${collabPeers} PEERS` : 'COLLAB'}</span>
         </button>
 
         <button

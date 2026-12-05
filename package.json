@@ -7,8 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --test --test-concurrency=1 tests/securityAndRateLimiter.test.ts tests/phase8ScalingAndEngine.test.ts tests/phase9UiAndPalette.test.ts tests/phase10TimingAndErc.test.ts tests/phase11RomFaultTestbench.test.ts tests/phase12AcademicAndOffline.test.ts tests/m1EngineAndRace.test.ts tests/m2BusPropagation.test.ts tests/m3SubCircuits.test.ts tests/m4Memory.test.ts tests/m5Assignments.test.ts tests/m6HdlExport.test.ts tests/m7PeripheralsFsmDebug.test.ts",
-    "verify": "tsc --noEmit && node --test --test-concurrency=1 tests/securityAndRateLimiter.test.ts tests/phase8ScalingAndEngine.test.ts tests/phase9UiAndPalette.test.ts tests/phase10TimingAndErc.test.ts tests/phase11RomFaultTestbench.test.ts tests/phase12AcademicAndOffline.test.ts tests/m1EngineAndRace.test.ts tests/m2BusPropagation.test.ts tests/m3SubCircuits.test.ts tests/m4Memory.test.ts tests/m5Assignments.test.ts tests/m6HdlExport.test.ts tests/m7PeripheralsFsmDebug.test.ts && vite build",
+    "test": "node --test --test-concurrency=1 tests/securityAndRateLimiter.test.ts tests/phase8ScalingAndEngine.test.ts tests/phase9UiAndPalette.test.ts tests/phase10TimingAndErc.test.ts tests/phase11RomFaultTestbench.test.ts tests/phase12AcademicAndOffline.test.ts tests/m1EngineAndRace.test.ts tests/m2BusPropagation.test.ts tests/m3SubCircuits.test.ts tests/m4Memory.test.ts tests/m5Assignments.test.ts tests/m6HdlExport.test.ts tests/m7PeripheralsFsmDebug.test.ts tests/m8InteropCollab.test.ts",
+    "verify": "tsc --noEmit && node --test --test-concurrency=1 tests/securityAndRateLimiter.test.ts tests/phase8ScalingAndEngine.test.ts tests/phase9UiAndPalette.test.ts tests/phase10TimingAndErc.test.ts tests/phase11RomFaultTestbench.test.ts tests/phase12AcademicAndOffline.test.ts tests/m1EngineAndRace.test.ts tests/m2BusPropagation.test.ts tests/m3SubCircuits.test.ts tests/m4Memory.test.ts tests/m5Assignments.test.ts tests/m6HdlExport.test.ts tests/m7PeripheralsFsmDebug.test.ts tests/m8InteropCollab.test.ts && vite build",
     "deploy": "cf deploy"
   },
   "dependencies": {

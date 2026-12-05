@@ -14,7 +14,7 @@
 | M5 | Test Vectors, Auto-Grading & Cloudflare Worker Share | DONE | Passed | Verified | Requires M4 |
 | M6 | Structural Verilog & VHDL Export (FPGA Bridge) | DONE | Passed | Verified | Requires M5 |
 | M7 | Rich I/O Peripherals, FSM Synth & Delta Step-Debugger | DONE | Passed | Verified | Requires M6 |
-| M8 | Logisim `.circ` Importer, Full 74xx/4000 ICs & Multiplayer | LOCKED | Pending | Pending | Requires M7 |
+| M8 | Logisim `.circ` Importer, Full 74xx/4000 ICs & Multiplayer | DONE | Passed | Verified | Requires M7 |
 | M9 | Single-Screen Cockpit Polish, Cmd+K & Showcase Suite | LOCKED | Pending | Pending | Requires M8 |
 | M10 | Final Comprehensive `README.md` & Documentation | LOCKED | Pending | Pending | Requires M9 |
 
@@ -150,6 +150,25 @@ M7 adds RGB LED output, JSON state-table FSM synthesis, and one-tick delta trace
 - `npm run verify`: TypeScript, all 68 tests, Worker SSR build, and client production build passed.
 - Live browser verification confirmed the RGB LED peripheral in the parts library, the FSM JSON/HDL panel, and the delta debugger controls.
 - Browser console remained clean during M7 verification.
+
+---
+
+## M8 — Logisim `.circ` Importer, Full 74xx/4000 ICs & Multiplayer (`DONE`)
+
+### Gate 8 Acceptance Criteria
+- [x] Logisim `.circ` XML imports supported gates and I/O components safely within 2 MB and 500-node / 1,500-wire bounds.
+- [x] Representative 4000-series CMOS parts are available in the catalog and evaluate through the 4-state engine.
+- [x] Multiplayer collaboration uses a sanitized room ID and Zod-validated circuit snapshots over same-browser BroadcastChannel.
+- [x] Incoming collaboration snapshots pass circuit graph and 2 MB/schema validation before loading.
+- [x] Focused tests, `npm run verify`, and live-browser interop/collaboration verification pass without console errors.
+
+### M8 Scope
+M8 provides a bounded Logisim `.circ` importer for supported components/wires, representative CD4000-family CMOS blocks, and same-origin same-browser multiplayer presence/snapshot sync. Server-authoritative cloud rooms and CRDT conflict resolution remain outside this milestone.
+
+### M8 Verification Record
+- `npm run verify`: TypeScript, all 72 tests, Worker SSR build, and client production build passed.
+- Live browser verification found the CD4001 4000-series entry and kept the browser console clean.
+- `.circ` import, 4000 truth behavior, room-ID sanitization, and collaboration snapshot tests pass.
 
 ---
 

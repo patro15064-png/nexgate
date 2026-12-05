@@ -318,7 +318,8 @@ describe('M1 Gate 1.4 — 100% of Existing 26 74xx ICs Regression Truth-Table Su
   const ttlSpecs = PHASE3_CATALOG.filter((c) => c.category === 'ttl-74xx');
 
   it('verifies catalog contains all 26 74xx TTL ICs', () => {
-    assert.equal(ttlSpecs.length, 26);
+    assert.equal(ttlSpecs.filter((spec) => spec.type.startsWith('74LS')).length, 26);
+    assert.equal(ttlSpecs.filter((spec) => /^40(?:01|11|13|17|69|71|81)$/.test(spec.type)).length, 7);
   });
 
   it('passes combinational 74xx gates & MSI arithmetic/plexers/decoders', () => {
