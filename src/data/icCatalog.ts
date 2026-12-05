@@ -914,6 +914,20 @@ export const PHASE3_CATALOG: ComponentSpec[] = [
     ],
   },
   {
+    type: 'RGB_LED',
+    name: 'RGB LED Peripheral',
+    shortLabel: 'RGB',
+    category: 'displays',
+    description: 'Three-channel red, green, and blue logic indicator',
+    width: 80,
+    height: 80,
+    pins: [
+      { id: 'R', label: 'R', direction: 'input', offsetX: 0, offsetY: 20 },
+      { id: 'G', label: 'G', direction: 'input', offsetX: 0, offsetY: 40 },
+      { id: 'B', label: 'B', direction: 'input', offsetX: 0, offsetY: 60 },
+    ],
+  },
+  {
     type: 'HEX_DISP4',
     name: '4-Bit Hex/Dec Display',
     shortLabel: 'HEX',

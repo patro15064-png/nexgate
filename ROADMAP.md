@@ -13,7 +13,7 @@
 | M4 | RAM / ROM Memory Blocks & Interactive Hex Editor | DONE | Passed | Verified | Requires M3 |
 | M5 | Test Vectors, Auto-Grading & Cloudflare Worker Share | DONE | Passed | Verified | Requires M4 |
 | M6 | Structural Verilog & VHDL Export (FPGA Bridge) | DONE | Passed | Verified | Requires M5 |
-| M7 | Rich I/O Peripherals, FSM Synth & Delta Step-Debugger | LOCKED | Pending | Pending | Requires M6 |
+| M7 | Rich I/O Peripherals, FSM Synth & Delta Step-Debugger | DONE | Passed | Verified | Requires M6 |
 | M8 | Logisim `.circ` Importer, Full 74xx/4000 ICs & Multiplayer | LOCKED | Pending | Pending | Requires M7 |
 | M9 | Single-Screen Cockpit Polish, Cmd+K & Showcase Suite | LOCKED | Pending | Pending | Requires M8 |
 | M10 | Final Comprehensive `README.md` & Documentation | LOCKED | Pending | Pending | Requires M9 |
@@ -131,6 +131,25 @@ M6 adds target-neutral structural Verilog and VHDL-2008 bridge output. Vendor-sp
 - `npm run verify`: TypeScript, all 64 tests, Worker SSR build, and client production build passed.
 - Live browser verification opened Layout 7 HDL panel and switched between Verilog and VHDL previews.
 - VHDL output rendered with IEEE library declarations and the safe entity/architecture structure; browser console remained clean.
+
+---
+
+## M7 — Rich I/O Peripherals, FSM Synth & Delta Step-Debugger (`DONE`)
+
+### Gate 7 Acceptance Criteria
+- [x] Rich I/O peripherals include RGB LED channels with 4-state simulation and live canvas rendering.
+- [x] FSM synthesis accepts strict JSON state tables, bounds states/transitions, and generates Verilog or VHDL bridge HDL.
+- [x] Delta Step-Debugger exposes step, pause/resume, clear, and bounded changed-node trace controls in the netlist inspector.
+- [x] FSM and delta debugger imports/exports reject malformed or oversized payloads.
+- [x] Focused tests, `npm run verify`, and live-browser FSM/peripheral/debugger verification pass without console errors.
+
+### M7 Scope
+M7 adds RGB LED output, JSON state-table FSM synthesis, and one-tick delta trace capture for the existing netlist diagnostics. Vendor-specific FPGA pin constraints and full RTL place-and-route remain outside this milestone.
+
+### M7 Verification Record
+- `npm run verify`: TypeScript, all 68 tests, Worker SSR build, and client production build passed.
+- Live browser verification confirmed the RGB LED peripheral in the parts library, the FSM JSON/HDL panel, and the delta debugger controls.
+- Browser console remained clean during M7 verification.
 
 ---
 

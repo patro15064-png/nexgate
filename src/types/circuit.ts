@@ -196,6 +196,14 @@ export interface HazardEvent {
   endNs: number;
 }
 
+export interface DeltaStepTrace {
+  step: number;
+  deltaCount: number;
+  nodeStates: Record<string, Record<string, LogicValue>>;
+  changedNodeIds: string[];
+  oscillationDetected: boolean;
+}
+
 export interface TestbenchRow {
   cycle: number;
   inputs: Record<string, 0 | 1>;

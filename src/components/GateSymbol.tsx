@@ -719,6 +719,7 @@ export function GateSymbol({
     'CLK',
     'PROBE',
     'LED_BAR4',
+    'RGB_LED',
     'VCC',
     'GND',
     'PULL_UP',

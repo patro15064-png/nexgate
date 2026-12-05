@@ -58,6 +58,11 @@ export function RightStudioInspector({
   const oscillatingNodeIds = useCircuitStore((s) => s.oscillatingNodeIds);
   const oscillatingWireIds = useCircuitStore((s) => s.oscillatingWireIds);
   const lastDeltaCount = useCircuitStore((s) => s.lastDeltaCount);
+  const deltaStepTrace = useCircuitStore((s) => s.deltaStepTrace);
+  const deltaDebugPaused = useCircuitStore((s) => s.deltaDebugPaused);
+  const stepSimulation = useCircuitStore((s) => s.stepSimulation);
+  const toggleDeltaDebugPause = useCircuitStore((s) => s.toggleDeltaDebugPause);
+  const clearDeltaStepTrace = useCircuitStore((s) => s.clearDeltaStepTrace);
   const criticalPathNs = useCircuitStore((s) => s.criticalPathNs);
   const selectNode = useCircuitStore((s) => s.selectNode);
   const setNodePropDelay = useCircuitStore((s) => s.setNodePropDelay);
@@ -435,6 +440,53 @@ export function RightStudioInspector({
 
           {rightStudioTab === 'netlist' && (
             <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5 font-mono text-[11px]">
+              <div className="border border-outline bg-surface p-2 rounded-sm space-y-2">
+                <div className="flex items-center justify-between text-[10px] text-accent font-semibold uppercase">
+                  <span>DELTA STEP DEBUGGER</span>
+                  <span className={deltaDebugPaused ? 'text-amber-400' : 'text-on-surface-variant'}>
+                    {deltaDebugPaused ? 'PAUSED' : 'LIVE'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={stepSimulation}
+                    className="px-2 py-1 bg-primary border border-primary rounded-sm text-on-primary text-[9px] font-semibold"
+                  >
+                    STEP Δ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleDeltaDebugPause}
+                    className="px-2 py-1 bg-surface-container border border-outline rounded-sm text-on-surface text-[9px]"
+                  >
+                    {deltaDebugPaused ? 'RESUME' : 'PAUSE'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={clearDeltaStepTrace}
+                    className="px-2 py-1 bg-surface-container border border-outline rounded-sm text-on-surface-variant text-[9px]"
+                  >
+                    CLEAR
+                  </button>
+                </div>
+                {deltaStepTrace.length > 0 ? (
+                  <div className="max-h-32 overflow-y-auto border border-outline rounded-sm divide-y divide-outline">
+                    {deltaStepTrace.slice(-12).reverse().map((trace) => (
+                      <div key={trace.step} className="px-2 py-1.5 flex items-center justify-between gap-2 text-[9px]">
+                        <span className="text-on-surface tabular-nums">Δ#{trace.step}</span>
+                        <span className="text-on-surface-variant truncate">
+                          {trace.changedNodeIds.length} nodes · {trace.deltaCount} events
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[9px] text-on-surface-variant">
+                    No delta trace. Click STEP Δ to capture one simulation tick.
+                  </div>
+                )}
+              </div>
               {oscillatingNodeIds.length > 0 && (
                 <div className="border border-[#F59E0B] bg-[#F59E0B]/10 p-2 rounded-sm space-y-1.5">
                   <div className="flex items-center gap-1.5 text-[#F59E0B] font-semibold text-[10px]">

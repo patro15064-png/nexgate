@@ -9,6 +9,7 @@ import type {
   HazardEvent,
   MemoryArrayConfig,
   PinFaultType,
+  LogicValue,
   RightDockTab,
   RightStudioTab,
   RomLutConfig,
@@ -21,6 +22,7 @@ import type {
   WorkspaceBlueprint,
   WorkspaceLayoutId,
   WorkspaceMode,
+  DeltaStepTrace,
 } from '../types/circuit';
 import type { CompiledAgentPlan } from '../agent/circuitTools';
 import { getComponentSpec, snapToGrid } from '../data/components';
@@ -47,6 +49,7 @@ import {
   unpackSubCircuitNode,
 } from '../utils/subCircuit';
 import { recomputeWireWaypoints } from '../utils/wireRouter';
+import { captureDeltaStepTrace, compactDeltaTrace } from '../engine/deltaDebugger';
 
 export interface AgentChatEntry {
   id: string;
@@ -78,6 +81,8 @@ export interface CircuitState {
   oscillatingNodeIds: string[];
   oscillatingWireIds: string[];
   lastDeltaCount: number;
+  deltaStepTrace: DeltaStepTrace[];
+  deltaDebugPaused: boolean;
   simLoadPct: number;
   simFps: number;
   packedPinStates: Uint32Array | null;
@@ -149,6 +154,8 @@ export interface CircuitState {
   setRequirePower: (requirePower: boolean) => void;
   setTimingMode: (mode: TimingMode) => void;
   clearDiagnostics: () => void;
+  clearDeltaStepTrace: () => void;
+  toggleDeltaDebugPause: () => void;
 
   addNode: (type: string, x: number, y: number) => string | null;
   moveNodes: (updates: Array<{ id: string; x: number; y: number }>) => void;
@@ -334,6 +341,8 @@ export const useCircuitStore = create<CircuitState>()(
       oscillatingNodeIds: [],
       oscillatingWireIds: [],
       lastDeltaCount: 0,
+      deltaStepTrace: [],
+      deltaDebugPaused: false,
       simLoadPct: 0,
       simFps: 60,
       packedPinStates: null,
@@ -804,6 +813,8 @@ export const useCircuitStore = create<CircuitState>()(
             oscillatingNodeIds: [],
             oscillatingWireIds: [],
             lastDeltaCount: 0,
+            deltaStepTrace: [],
+            deltaDebugPaused: false,
             simLoadPct: 0,
             packedPinStates: null,
             simEpoch: state.simEpoch + 1,
@@ -898,6 +909,13 @@ export const useCircuitStore = create<CircuitState>()(
           hazardEvents: [],
           criticalPathNs: 0,
         }),
+
+      clearDeltaStepTrace: () => set({ deltaStepTrace: [], lastDeltaCount: 0 }),
+      toggleDeltaDebugPause: () =>
+        set((state) => ({
+          deltaDebugPaused: !state.deltaDebugPaused,
+          simulationStatus: state.deltaDebugPaused ? 'running' : 'paused',
+        })),
 
       addNode: (type, x, y) => {
         const spec = getComponentSpec(type);
@@ -1435,6 +1453,9 @@ export const useCircuitStore = create<CircuitState>()(
 
       stepSimulation: () => {
         set((state) => {
+          const previousStates = Object.fromEntries(
+            state.nodes.map((node) => [node.id, { ...(node.state ?? {}) }]),
+          );
           const nextNodes = state.nodes.map((n) =>
             n.type === 'CLK'
               ? { ...n, switchValue: (n.switchValue === 1 ? 0 : 1) as 0 | 1 }
@@ -1447,12 +1468,26 @@ export const useCircuitStore = create<CircuitState>()(
             state.timingMode,
             state.workspaceMode === 'research',
           );
+          const trace = captureDeltaStepTrace({
+            step: state.deltaStepTrace.length + 1,
+            deltaCount: sim.deltaCount,
+            nodeStates: sim.nodes.reduce<Record<string, Record<string, LogicValue>>>(
+              (acc, node) => {
+                acc[node.id] = node.state ?? {};
+                return acc;
+              },
+              {},
+            ),
+            previousStates,
+            oscillationDetected: sim.oscillationDetected,
+          });
           return {
             nodes: sim.nodes,
             wires: sim.wires,
             simulationStatus: sim.oscillationDetected ? 'oscillation' : 'paused',
             ...buildSimTelemetryPatch(sim, state, true),
             simEpoch: state.simEpoch + 1,
+            deltaStepTrace: compactDeltaTrace([...state.deltaStepTrace, trace]),
           };
         });
       },
@@ -1587,6 +1622,8 @@ export const useCircuitStore = create<CircuitState>()(
             oscillatingNodeIds: [],
             oscillatingWireIds: [],
             lastDeltaCount: 0,
+            deltaStepTrace: [],
+            deltaDebugPaused: false,
             simLoadPct: 0,
             packedPinStates: null,
             selectedNodeIds: [],
@@ -1616,6 +1653,8 @@ export const useCircuitStore = create<CircuitState>()(
           oscillatingNodeIds: [],
           oscillatingWireIds: [],
           lastDeltaCount: 0,
+          deltaStepTrace: [],
+          deltaDebugPaused: false,
           simLoadPct: 0,
           packedPinStates: null,
           nextInstanceIndex: 1,

@@ -558,6 +558,15 @@ export function evaluatePhase3Combinational(
         },
       };
 
+    case 'RGB_LED':
+      return {
+        outputs: {
+          R: readLogic(states, 'R'),
+          G: readLogic(states, 'G'),
+          B: readLogic(states, 'B'),
+        },
+      };
+
     case 'HEX_DISP4': {
       const bus = busIn.BUS;
       if (bus) {

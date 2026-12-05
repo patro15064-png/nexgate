@@ -148,6 +148,30 @@ export function renderPhase3Block({
       );
     }
 
+    case 'RGB_LED': {
+      const w = spec.width;
+      const h = spec.height;
+      const red = simActive && states.R === 1;
+      const green = simActive && states.G === 1;
+      const blue = simActive && states.B === 1;
+      return (
+        <>
+          <rect x="14" y="8" width={w - 28} height={h - 16} rx="2" fill="#0E0D15" stroke={stroke} strokeWidth="1.5" />
+          <circle cx={w - 40} cy={32} r="11" fill={red ? '#EF4444' : '#2E2A42'} stroke="#3B3558" />
+          <circle cx={w - 40} cy={52} r="11" fill={green ? '#22C55E' : '#2E2A42'} stroke="#3B3558" />
+          <circle cx={w - 40} cy={72} r="11" fill={blue ? '#38BDF8' : '#2E2A42'} stroke="#3B3558" />
+          {node.pins.map((pin) => (
+            <g key={pin.id}>
+              <line x1="0" y1={pin.offsetY} x2="14" y2={pin.offsetY} stroke={states[pin.id] === 1 ? '#A78BFA' : stroke} strokeWidth="1.5" />
+              <text x="18" y={pin.offsetY + 3} fill="#8A84A3" fontFamily="JetBrains Mono, monospace" fontSize="8" fontWeight="600">
+                {pin.label}
+              </text>
+            </g>
+          ))}
+        </>
+      );
+    }
+
     case 'MUX_4X1':
     case 'DEMUX_1X4':
     case 'DEMUX_1X8': {

@@ -7,6 +7,11 @@ import {
   truthTableFromBooleanExpression,
   type TruthTableCell,
 } from '../engine/synthesizer';
+import {
+  generateFsmVerilog,
+  generateFsmVhdl,
+  parseFsmDefinitionJson,
+} from '../engine/fsmSynthesizer';
 import { useCircuitStore } from '../store/useCircuitStore';
 import type { CircuitNode } from '../types/circuit';
 
@@ -42,7 +47,11 @@ export function LogicConverter() {
   const [outputs, setOutputs] = useState<TruthTableCell[]>(() => defaultOutputs(2));
   const [exprInput, setExprInput] = useState("A'B + AB'");
   const [selectedProbeId, setSelectedProbeId] = useState<string>('');
-  const [viewMode, setViewMode] = useState<'table' | 'kmap'>('table');
+  const [viewMode, setViewMode] = useState<'table' | 'kmap' | 'fsm'>('table');
+  const [fsmJson, setFsmJson] = useState(
+    '{\n  "name": "traffic_fsm",\n  "initialState": "IDLE",\n  "states": ["IDLE", "RUN"],\n  "transitions": [\n    {"from":"IDLE","to":"RUN","input":"start","output":"active"},\n    {"from":"RUN","to":"IDLE","input":"reset","output":""}\n  ]\n}',
+  );
+  const [fsmHdl, setFsmHdl] = useState<'verilog' | 'vhdl'>('verilog');
   const [statusMsg, setStatusMsg] = useState<{ kind: 'info' | 'error'; text: string } | null>(
     null,
   );
@@ -332,6 +341,17 @@ export function LogicConverter() {
             >
               K-MAP
             </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('fsm')}
+              className={`px-2 py-0.5 border rounded-sm transition-colors ${
+                viewMode === 'fsm'
+                  ? 'bg-surface-elevated border-primary text-accent'
+                  : 'bg-surface-container border-outline text-on-surface-variant'
+              }`}
+            >
+              FSM
+            </button>
           </div>
         </div>
       </div>
@@ -350,7 +370,60 @@ export function LogicConverter() {
 
       {/* Truth Table OR K-Map Interactive Editor */}
       <div className="flex-1 overflow-y-auto p-2.5">
-        {viewMode === 'table' || !simplified.kmap ? (
+        {viewMode === 'fsm' ? (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[10px] text-on-surface-variant uppercase">
+                FSM state table JSON
+              </span>
+              <div className="flex gap-1">
+                {(['verilog', 'vhdl'] as const).map((format) => (
+                  <button
+                    key={format}
+                    type="button"
+                    onClick={() => setFsmHdl(format)}
+                    className={`px-2 py-0.5 border rounded-sm font-mono text-[10px] ${
+                      fsmHdl === format
+                        ? 'bg-primary border-primary text-on-primary'
+                        : 'bg-surface-container border-outline text-on-surface-variant'
+                    }`}
+                  >
+                    {format.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <textarea
+              value={fsmJson}
+              onChange={(e) => setFsmJson(e.target.value)}
+              rows={11}
+              aria-label="FSM state table JSON"
+              className="w-full p-2 bg-canvas border border-outline rounded-sm font-mono text-[10px] text-on-surface focus:outline-none focus:border-primary"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const parsed = parseFsmDefinitionJson(fsmJson);
+                if (!parsed.ok) {
+                  setStatusMsg({ kind: 'error', text: parsed.error });
+                  return;
+                }
+                const hdl =
+                  fsmHdl === 'verilog'
+                    ? generateFsmVerilog(parsed.definition)
+                    : generateFsmVhdl(parsed.definition);
+                setStatusMsg({
+                  kind: 'info',
+                  text: `FSM "${parsed.definition.name}" synthesized (${parsed.definition.states.length} states, ${parsed.definition.transitions.length} transitions).`,
+                });
+                void navigator.clipboard.writeText(hdl).catch(() => undefined);
+              }}
+              className="px-2.5 py-1.5 bg-primary border border-primary rounded-sm font-mono text-[10px] text-on-primary font-semibold"
+            >
+              SYNTHESIZE FSM · COPY HDL
+            </button>
+          </div>
+        ) : viewMode === 'table' || !simplified.kmap ? (
           <table className="w-full border border-outline bg-surface font-mono text-mono-sm tabular-nums text-center border-collapse">
             <thead>
               <tr className="border-b border-outline bg-surface-container text-on-surface-variant">
