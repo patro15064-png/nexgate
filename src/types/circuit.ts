@@ -1,4 +1,10 @@
 export type LogicValue = 0 | 1 | 'Z' | 'X';
+export type Bus4 = [LogicValue, LogicValue, LogicValue, LogicValue];
+
+export const MAX_SUBCIRCUIT_DEPTH = 8;
+export const MAX_SUBCIRCUIT_NODES = 200;
+export const MAX_SUBCIRCUIT_WIRES = 500;
+export const MAX_SUBCIRCUIT_PORTS = 40;
 
 export type PinDirection = 'input' | 'output' | 'bidirectional' | 'power';
 
@@ -27,6 +33,7 @@ export interface SubCircuitPortMapping {
   pinId: string;
   label: string;
   direction: 'input' | 'output';
+  busWidth?: 4;
   internalNodeId: string;
   internalPinId: string;
   extraTargets?: Array<{ nodeId: string; pinId: string }>;
@@ -61,13 +68,21 @@ export interface CircuitNode {
   propDelayNs?: number;
   state?: Record<string, LogicValue>;
   internalState?: Record<string, number>;
-  busState?: Record<string, [LogicValue, LogicValue, LogicValue, LogicValue]>;
+  busState?: Record<string, Bus4>;
   switchValue?: 0 | 1;
   dipValues?: [0 | 1, 0 | 1, 0 | 1, 0 | 1];
   keyBind?: string;
   romConfig?: RomLutConfig;
   pinFaults?: Record<string, PinFaultType>;
   subCircuit?: SubCircuitDefinition;
+}
+
+export function getPinBusWidth(nodeType: string, pin: PinDefinition): 4 | undefined {
+  if (pin.busWidth === 4) return 4;
+  return pin.id === 'BUS' &&
+    (nodeType === 'BUS_COMBINE4' || nodeType === 'BUS_SPLIT4' || nodeType === 'HEX_DISP4')
+    ? 4
+    : undefined;
 }
 
 export interface WirePoint {
@@ -83,7 +98,7 @@ export interface CircuitWire {
   toPinId: string;
   waypoints?: WirePoint[];
   value?: LogicValue;
-  busValue?: [LogicValue, LogicValue, LogicValue, LogicValue];
+  busValue?: Bus4;
 }
 
 export interface SavedCircuit {

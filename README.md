@@ -50,7 +50,7 @@ University Digital Logic Design (DLD) labs deserve modern EDA ergonomics without
 | **Nanosecond Timing & IEEE-1164 ERC** | Authentic SN74LSxx datasheet `$t_{PLH}/t_{PHL}$` delta-time event simulation (`TIMING: REAL (ns)`), static-0/static-1 glitch detection, flip-flop `$t_{su}/t_h$` race alerts (`SETUP RACE`), Always-Active `1+0 -> X` bus contention ERC, and `T1/T2` `Δt` oscilloscope cursors. |
 | **ROM/LUT, Faults & Testbench** | Configurable programmable **`ROM / LUT`** block (`16x4`–`256x8` Hex/Bin/CSV editor, capped at `64 KB`), right-click **`S-A-0` / `S-A-1` / `OPEN`** pin fault injection, and headless Web Worker JSON/CSV **Testbench Runner** (`<= 10,000` cycles, coverage & timing metrics). |
 | **Academic Exports & Air-Gap PWA** | TeX-escaped **`CircuiTikZ` (`.tex`)**, IEEE-1364 **Structural Verilog (`.v`)**, IEEE **`.vcd`** waveform dumps, offline Service Worker PWA cache (`sw.js`), and 1-click **Air-Gapped Institutional Lock** blocking external network, AI API, and cross-origin bridge calls. |
-| **Sub-Circuits & Lab Export** | Marquee drag-select **Pack/Unpack** into hierarchical `SUB_CIRCUIT` blocks, **6** pre-wired DLD labs, Saved Vault (IndexedDB + `.nexgate.json`), Dark Studio / Clean Print PNG & SVG export, Markdown Truth Tables, `lz-string` share URLs, and an origin-checked `postMessage` bridge. |
+| **Sub-Circuits & Lab Export** | Marquee drag-select **Pack/Unpack** into nested `SUB_CIRCUIT` blocks (maximum 8 levels), with fanout-safe ports, scalar `0 / 1 / Z / X` and `BUS4` propagation, and persistent sequential state; plus **6** pre-wired DLD labs, Saved Vault (IndexedDB + `.nexgate.json`), exports, share URLs, and an origin-checked `postMessage` bridge. |
 
 ---
 
@@ -109,7 +109,7 @@ NexGate enforces strict client-side security controls across parsing, imports, A
 
 - **Zero Dynamic Code Execution**: Zero `eval()`, `new Function()`, or `dangerouslySetInnerHTML`. Boolean expressions run through a bounded recursive-descent parser ([`booleanParser.ts`](src/engine/booleanParser.ts), max `512` chars & `64` nesting depth).
 - **BYOK Key Vault & Rate Limiter**: API keys default to tab-scoped `sessionStorage` (`localStorage` is explicit opt-in), mask in UI inputs, scrub from errors ([`keyVault.ts`](src/agent/keyVault.ts)), and enforce a client-side per-key token bucket (`100` req/min, burst `20` via hashed FNV-1a key fingerprints in [`rateLimiter.ts`](src/agent/rateLimiter.ts)).
-- **Zod-Guarded AI & Import Boundaries**: Every AI schematic mutation passes [`circuitTools.ts`](src/agent/circuitTools.ts) Zod validation and waits for explicit **Apply Diff** confirmation; `.nexgate.json` imports and `#ckt=` payloads enforce a `2 MB` size cap, `500` node / `1,500` wire limits, recursive stripping of `__proto__` / `constructor` / `prototype`, and wire/sub-circuit graph integrity checks ([`security.ts`](src/utils/security.ts)).
+- **Zod-Guarded AI & Import Boundaries**: Every AI schematic mutation passes [`circuitTools.ts`](src/agent/circuitTools.ts) Zod validation and waits for explicit **Apply Diff** confirmation; `.nexgate.json` imports and `#ckt=` payloads enforce a `2 MB` size cap, `500` aggregate nodes / `1,500` aggregate wires, recursive sub-circuit depth capped at 8, prototype-pollution key stripping, and node/pin/port graph integrity checks ([`security.ts`](src/utils/security.ts)).
 - **XML-Escaped Exports & Origin-Checked Bridge**: SVG exports escape `< > & " '` ([`export.ts`](src/utils/export.ts)), `postMessage` validates `event.origin` against an explicit allowlist ([`appBridge.ts`](src/utils/appBridge.ts)), and production headers deploy strict CSP (`object-src 'none'; frame-ancestors 'none'`), `X-Frame-Options: DENY`, and `X-Content-Type-Options: nosniff` ([`public/_headers`](public/_headers), [`vercel.json`](vercel.json)).
 
 ---
@@ -184,7 +184,7 @@ npm run deploy
 
 ---
 
-## Completed Delivery Roadmap (Phases 0–12 and Milestone 1)
+## Completed Delivery Roadmap (Phases 0–12 and Milestones 1–3)
 
 - [x] **Phase 0:** GitHub Repo, Vite + React + TS + Tailwind + Zustand + Zundo + Zod, Violet-Obsidian Landing Page & Workspace Shell
 - [x] **Phase 1:** Infinite Canvas, `20px` Snap, Cursor-Anchored Zoom, Rotate (`R`), Delete (`Del`), 90° Orthogonal Wiring & Net Highlighting
@@ -201,6 +201,10 @@ npm run deploy
 - [x] **Phase 12:** TeX-Escaped `CircuiTikZ` (`.tex`), IEEE-1364 Structural Verilog (`.v`), IEEE `.vcd` Waveform Exports, Offline Service Worker PWA Cache & 1-Click Air-Gapped Institutional Lock (`offlineGuard.ts`)
 - [x] **7-Layout Hot-Swap UI & Resizable Splitters:** Top-bar `[ VIEW: 1 | 2 | 3 | 4 | 5 | 6 | 7 ] ★` switcher with Zod-validated `nexgate_layout_id` persistence, draggable vertical/horizontal panel splitters (`ResizeHandle.tsx` + `panelSizePrefs.ts`) with double-click reset & bench minimize toggle across all 7 layouts, `BottomPartsTray.tsx`, and `LiveHdlPanel.tsx`
 - [x] **Milestone 1:** Event-driven 4-state scheduling, race-hardened sequential edges, 64-step oscillation protection with loop identification, and a topological batch fast path verified against the 520-gate frame-budget test.
+- [x] **Milestone 2:** Explicit 4-bit bus metadata, 4-state BUS4 propagation through combine/split/display, stale disconnected-bus cleanup, and a bus-aware adder preset.
+- [x] **Milestone 3:** Bounded nested custom ICs, round-trip fanout and sequential-state preservation, BUS4 input/output ports, and recursive import validation through the simulator's depth-8 limit.
+
+M3 verification: `npm run verify` passed TypeScript, all 52 tests, and the production build. In the browser, packed `SUM_BUS` + `SUM_SPLIT`, ran the circuit (`L3=1`, `HEX=8`), unpacked it, and observed zero console errors.
 
 ---
 

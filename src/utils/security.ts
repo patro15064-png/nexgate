@@ -1,11 +1,19 @@
 import { z } from 'zod';
-import type { SavedCircuit } from '../types/circuit';
+import {
+  getPinBusWidth,
+  MAX_SUBCIRCUIT_DEPTH,
+  MAX_SUBCIRCUIT_NODES,
+  MAX_SUBCIRCUIT_PORTS,
+  MAX_SUBCIRCUIT_WIRES,
+  type CircuitNode,
+  type SavedCircuit,
+} from '../types/circuit.ts';
 
 /**
  * Security utilities enforcing PRD Section 6 controls from Day 1:
  * - Prototype-pollution key stripping (__proto__, constructor, prototype)
  * - XML entity escaping for safe SVG exports
- * - Import size (2 MB) and entity count limits (500 nodes / 1,500 wires)
+ * - Import size (2 MB), aggregate entity limits (500 nodes / 1,500 wires), and bounded hierarchy depth
  * - Strict Zod schema validation on imported .nexgate.json circuits
  */
 
@@ -94,6 +102,7 @@ const SubCircuitPortMappingSchema = z.object({
   pinId: z.string().min(1).max(32),
   label: z.string().min(1).max(32),
   direction: z.enum(['input', 'output']),
+  busWidth: z.literal(4).optional(),
   internalNodeId: z.string().min(1).max(64),
   internalPinId: z.string().min(1).max(32),
   extraTargets: z
@@ -143,19 +152,24 @@ const BaseCircuitNodeFields = {
   pinFaults: z.record(z.string().max(32), PinFaultTypeSchema).optional(),
 };
 
-const InnerSubCircuitNodeSchema = z.object(BaseCircuitNodeFields);
+function makeCircuitNodeSchema(depth: number): z.ZodType<CircuitNode> {
+  const subCircuitSchema =
+    depth < MAX_SUBCIRCUIT_DEPTH
+      ? z.object({
+          name: z.string().min(1).max(64),
+          nodes: z.array(makeCircuitNodeSchema(depth + 1)).max(MAX_SUBCIRCUIT_NODES),
+          wires: z.array(CircuitWireSchema).max(MAX_SUBCIRCUIT_WIRES),
+          ports: z.array(SubCircuitPortMappingSchema).min(1).max(MAX_SUBCIRCUIT_PORTS),
+        }).optional()
+      : z.undefined().optional();
 
-const SubCircuitDefinitionSchema = z.object({
-  name: z.string().min(1).max(64),
-  nodes: z.array(InnerSubCircuitNodeSchema).max(200),
-  wires: z.array(CircuitWireSchema).max(500),
-  ports: z.array(SubCircuitPortMappingSchema).min(1).max(40),
-});
+  return z.object({
+    ...BaseCircuitNodeFields,
+    subCircuit: subCircuitSchema,
+  }) as z.ZodType<CircuitNode>;
+}
 
-export const CircuitNodeSchema = z.object({
-  ...BaseCircuitNodeFields,
-  subCircuit: SubCircuitDefinitionSchema.optional(),
-});
+export const CircuitNodeSchema = makeCircuitNodeSchema(0);
 
 export const SavedCircuitSchema = z.object({
   id: z.string().min(1).max(64),
@@ -170,41 +184,164 @@ export const SavedCircuitSchema = z.object({
 export function validateCircuitGraphIntegrity(
   circuit: SavedCircuit,
 ): { ok: true } | { ok: false; error: string } {
-  const nodeIds = new Set(circuit.nodes.map((n) => n.id));
-  for (const wire of circuit.wires) {
-    if (!nodeIds.has(wire.fromNodeId) || !nodeIds.has(wire.toNodeId)) {
-      return {
-        ok: false,
-        error: 'Import rejected: wire references non-existent component node.',
-      };
-    }
-  }
+  const pending = [{ nodes: circuit.nodes, wires: circuit.wires, depth: 0 }];
+  let totalNodes = 0;
+  let totalWires = 0;
 
-  for (const node of circuit.nodes) {
-    if (node.type === 'SUB_CIRCUIT' && !node.subCircuit) {
-      return {
-        ok: false,
-        error: `Import rejected: sub-circuit node "${node.label}" is missing definition.`,
-      };
+  while (pending.length > 0) {
+    const graph = pending.pop()!;
+    if (graph.depth > MAX_SUBCIRCUIT_DEPTH) {
+      return { ok: false, error: 'Import rejected: sub-circuit nesting exceeds depth limit.' };
     }
-    if (node.subCircuit) {
-      const innerIds = new Set(node.subCircuit.nodes.map((n) => n.id));
-      for (const w of node.subCircuit.wires) {
-        if (!innerIds.has(w.fromNodeId) || !innerIds.has(w.toNodeId)) {
+
+    totalNodes += graph.nodes.length;
+    totalWires += graph.wires.length;
+    if (totalNodes > MAX_CIRCUIT_NODES || totalWires > MAX_CIRCUIT_WIRES) {
+      return { ok: false, error: 'Import rejected: sub-circuit hierarchy exceeds size limits.' };
+    }
+
+    const nodesById = new Map(graph.nodes.map((node) => [node.id, node]));
+    if (nodesById.size !== graph.nodes.length) {
+      return { ok: false, error: 'Import rejected: duplicate component node ID.' };
+    }
+    const pinIdsByNode = new Map<string, Set<string>>();
+    for (const node of graph.nodes) {
+      const pinIds = new Set(node.pins.map((pin) => pin.id));
+      if (pinIds.size !== node.pins.length) {
+        return { ok: false, error: `Import rejected: duplicate pin ID on "${node.label}".` };
+      }
+      pinIdsByNode.set(node.id, pinIds);
+    }
+
+    const wireIds = new Set<string>();
+    for (const wire of graph.wires) {
+      if (wireIds.has(wire.id)) {
+        return { ok: false, error: 'Import rejected: duplicate wire ID.' };
+      }
+      wireIds.add(wire.id);
+      if (
+        !pinIdsByNode.get(wire.fromNodeId)?.has(wire.fromPinId) ||
+        !pinIdsByNode.get(wire.toNodeId)?.has(wire.toPinId)
+      ) {
+        return { ok: false, error: 'Import rejected: wire references a missing node or pin.' };
+      }
+    }
+
+    for (const node of graph.nodes) {
+      if (node.type === 'SUB_CIRCUIT' && !node.subCircuit) {
+        return {
+          ok: false,
+          error: `Import rejected: sub-circuit node "${node.label}" is missing definition.`,
+        };
+      }
+      if (node.subCircuit && node.type !== 'SUB_CIRCUIT') {
+        return {
+          ok: false,
+          error: `Import rejected: "${node.label}" has a sub-circuit definition but is not a custom IC.`,
+        };
+      }
+      if (!node.subCircuit) continue;
+      if (graph.depth >= MAX_SUBCIRCUIT_DEPTH) {
+        return { ok: false, error: 'Import rejected: sub-circuit nesting exceeds depth limit.' };
+      }
+
+      const sub = node.subCircuit;
+      const innerNodesById = new Map(sub.nodes.map((innerNode) => [innerNode.id, innerNode]));
+      const shellPinsById = new Map(node.pins.map((pin) => [pin.id, pin]));
+      const portIds = new Set<string>();
+      const mappedPins = new Set<string>();
+      if (shellPinsById.size !== node.pins.length || node.pins.length !== sub.ports.length) {
+        return {
+          ok: false,
+          error: `Import rejected: sub-circuit "${sub.name}" shell ports do not match its definition.`,
+        };
+      }
+
+      for (const port of sub.ports) {
+        if (portIds.has(port.pinId)) {
+          return { ok: false, error: `Import rejected: sub-circuit "${sub.name}" has duplicate port IDs.` };
+        }
+        portIds.add(port.pinId);
+        const shellPin = shellPinsById.get(port.pinId);
+        const innerNode = innerNodesById.get(port.internalNodeId);
+        const innerPin = innerNode?.pins.find((pin) => pin.id === port.internalPinId);
+        if (
+          !shellPin ||
+          shellPin.direction !== port.direction ||
+          !innerNode ||
+          !innerPin
+        ) {
           return {
             ok: false,
-            error: `Import rejected: sub-circuit "${node.subCircuit.name}" has dangling wire.`,
+            error: `Import rejected: sub-circuit "${sub.name}" port references an invalid node or pin.`,
           };
         }
-      }
-      for (const port of node.subCircuit.ports) {
-        if (!innerIds.has(port.internalNodeId)) {
+        const validInputTarget =
+          port.direction !== 'input' ||
+          innerPin.direction === 'input' ||
+          innerPin.direction === 'bidirectional' ||
+          innerPin.direction === 'power' ||
+          ((innerNode.type === 'SWITCH' || innerNode.type === 'PUSH_BTN') &&
+            innerPin.direction === 'output');
+        if (!validInputTarget) {
           return {
             ok: false,
-            error: `Import rejected: sub-circuit "${node.subCircuit.name}" port references missing node.`,
+            error: `Import rejected: sub-circuit "${sub.name}" input port maps to an invalid target pin.`,
           };
         }
+
+        const shellWidth = getPinBusWidth(node.type, shellPin);
+        const innerWidth = getPinBusWidth(innerNode.type, innerPin);
+        const widths = [port.busWidth, shellWidth, innerWidth].filter(
+          (width): width is 4 => width !== undefined,
+        );
+        if (
+          widths.some((width) => width !== widths[0]) ||
+          ((port.busWidth === 4 || shellWidth === 4) &&
+            (shellWidth !== 4 || innerWidth !== 4))
+        ) {
+          return {
+            ok: false,
+            error: `Import rejected: sub-circuit "${sub.name}" port bus widths do not match.`,
+          };
+        }
+
+        const mappedKey = `${port.direction}:${port.internalNodeId}:${port.internalPinId}`;
+        if (mappedPins.has(mappedKey)) {
+          return { ok: false, error: `Import rejected: sub-circuit "${sub.name}" has duplicate port mappings.` };
+        }
+        mappedPins.add(mappedKey);
+
+        const extraTargets = port.extraTargets ?? [];
+        if (port.direction === 'output' && extraTargets.length > 0) {
+          return { ok: false, error: `Import rejected: sub-circuit "${sub.name}" output port has extra targets.` };
+        }
+        for (const target of extraTargets) {
+          const targetNode = innerNodesById.get(target.nodeId);
+          const targetPin = targetNode?.pins.find((pin) => pin.id === target.pinId);
+          const targetKey = `input:${target.nodeId}:${target.pinId}`;
+          const targetWidth =
+            targetNode && targetPin
+              ? getPinBusWidth(targetNode.type, targetPin)
+              : undefined;
+          if (
+            !targetPin ||
+            targetWidth !== (widths[0] ?? undefined) ||
+            (targetPin.direction !== 'input' &&
+              targetPin.direction !== 'bidirectional' &&
+              targetPin.direction !== 'power') ||
+            mappedPins.has(targetKey)
+          ) {
+            return {
+              ok: false,
+              error: `Import rejected: sub-circuit "${sub.name}" has an invalid or duplicate fanout target.`,
+            };
+          }
+          mappedPins.add(targetKey);
+        }
       }
+
+      pending.push({ nodes: sub.nodes, wires: sub.wires, depth: graph.depth + 1 });
     }
   }
 

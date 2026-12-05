@@ -1,10 +1,10 @@
-import type { CircuitNode, CircuitWire, WirePoint } from '../types/circuit';
+import type { CircuitNode, CircuitWire, WirePoint } from '../types/circuit.ts';
 import {
   getPinExitVector,
   getPinWorldPos,
   GRID_SIZE,
   snapToGrid,
-} from '../data/components';
+} from '../data/components.ts';
 
 function deduplicateCollinearPoints(points: WirePoint[]): WirePoint[] {
   if (points.length <= 2) return points;

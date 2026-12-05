@@ -1,12 +1,18 @@
-import { getNodeDimensions, snapToGrid } from '../data/components';
+import { getNodeDimensions, snapToGrid } from '../data/components.ts';
+import {
+  getPinBusWidth,
+  MAX_SUBCIRCUIT_NODES,
+  MAX_SUBCIRCUIT_PORTS,
+  MAX_SUBCIRCUIT_WIRES,
+} from '../types/circuit.ts';
 import type {
   CircuitNode,
   CircuitWire,
   PinDefinition,
   SubCircuitDefinition,
   SubCircuitPortMapping,
-} from '../types/circuit';
-import { recomputeWireWaypoints } from './wireRouter';
+} from '../types/circuit.ts';
+import { recomputeWireWaypoints } from './wireRouter.ts';
 
 function makeSubEntityId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -64,6 +70,9 @@ export function packSelectionIntoSubCircuit(args: {
       error: 'Select at least 2 components on canvas to pack into a Sub-Circuit.',
     };
   }
+  if (selectedNodes.length > MAX_SUBCIRCUIT_NODES) {
+    return { ok: false, error: `A sub-circuit can contain at most ${MAX_SUBCIRCUIT_NODES} components.` };
+  }
 
   let minX = Infinity;
   let minY = Infinity;
@@ -106,6 +115,12 @@ export function packSelectionIntoSubCircuit(args: {
       externalWires.push(w);
     }
   }
+  if (internalWires.length > MAX_SUBCIRCUIT_WIRES) {
+    return {
+      ok: false,
+      error: `A sub-circuit can contain at most ${MAX_SUBCIRCUIT_WIRES} internal wires.`,
+    };
+  }
 
   const subNodeId = makeSubEntityId('sub');
   const cleanName = name.trim().slice(0, 32) || 'SUB_IC';
@@ -125,7 +140,37 @@ export function packSelectionIntoSubCircuit(args: {
   for (const [, group] of incomingGroups) {
     const first = group[0];
     const extSrcNode = allNodes.find((n) => n.id === first.fromNodeId);
+    const extSrcPin = extSrcNode?.pins.find((pin) => pin.id === first.fromPinId);
     const firstInnerTarget = selectedNodes.find((n) => n.id === first.toNodeId);
+    const firstInnerPin = firstInnerTarget?.pins.find((pin) => pin.id === first.toPinId);
+    const busWidth =
+      extSrcNode && extSrcPin ? getPinBusWidth(extSrcNode.type, extSrcPin) : undefined;
+    if (
+      !extSrcPin ||
+      !firstInnerPin ||
+      busWidth !== (firstInnerTarget ? getPinBusWidth(firstInnerTarget.type, firstInnerPin) : undefined)
+    ) {
+      return {
+        ok: false,
+        error: 'Cannot pack a boundary wire with incompatible or missing pins.',
+      };
+    }
+    if (group.length > 33) {
+      return {
+        ok: false,
+        error: 'A sub-circuit input port cannot fan out to more than 33 internal pins.',
+      };
+    }
+    for (const wire of group.slice(1)) {
+      const target = selectedNodes.find((n) => n.id === wire.toNodeId);
+      const targetPin = target?.pins.find((pin) => pin.id === wire.toPinId);
+      if (!target || !targetPin || getPinBusWidth(target.type, targetPin) !== busWidth) {
+        return {
+          ok: false,
+          error: 'Cannot pack a boundary wire with incompatible or missing pins.',
+        };
+      }
+    }
     const labelBase =
       extSrcNode?.type === 'SWITCH'
         ? extSrcNode.label
@@ -143,6 +188,7 @@ export function packSelectionIntoSubCircuit(args: {
       pinId,
       label: pinId,
       direction: 'input',
+      busWidth,
       internalNodeId: first.toNodeId,
       internalPinId: first.toPinId,
       extraTargets: extraTargets.length > 0 ? extraTargets : undefined,
@@ -189,6 +235,7 @@ export function packSelectionIntoSubCircuit(args: {
             pinId,
             label: pinId,
             direction: 'input',
+            busWidth: getPinBusWidth(inner.type, p),
             internalNodeId: inner.id,
             internalPinId: p.id,
           });
@@ -208,8 +255,24 @@ export function packSelectionIntoSubCircuit(args: {
 
   for (const [, group] of outgoingGroups) {
     const first = group[0];
-    const extDst = allNodes.find((n) => n.id === first.toNodeId);
     const innerSrc = selectedNodes.find((n) => n.id === first.fromNodeId);
+    const innerSrcPin = innerSrc?.pins.find((pin) => pin.id === first.fromPinId);
+    const busWidth =
+      innerSrc && innerSrcPin ? getPinBusWidth(innerSrc.type, innerSrcPin) : undefined;
+    if (!innerSrc || !innerSrcPin) {
+      return { ok: false, error: 'Cannot pack an output boundary wire with a missing pin.' };
+    }
+    for (const wire of group) {
+      const target = allNodes.find((n) => n.id === wire.toNodeId);
+      const targetPin = target?.pins.find((pin) => pin.id === wire.toPinId);
+      if (!target || !targetPin || getPinBusWidth(target.type, targetPin) !== busWidth) {
+        return {
+          ok: false,
+          error: 'Cannot pack an output boundary wire with incompatible pins.',
+        };
+      }
+    }
+    const extDst = allNodes.find((n) => n.id === first.toNodeId);
     const labelBase =
       group.length === 1 && extDst?.type === 'PROBE'
         ? extDst.label
@@ -222,6 +285,7 @@ export function packSelectionIntoSubCircuit(args: {
       pinId,
       label: pinId,
       direction: 'output',
+      busWidth,
       internalNodeId: first.fromNodeId,
       internalPinId: first.fromPinId,
     });
@@ -266,6 +330,7 @@ export function packSelectionIntoSubCircuit(args: {
             pinId,
             label: pinId,
             direction: 'output',
+            busWidth: getPinBusWidth(inner.type, p),
             internalNodeId: inner.id,
             internalPinId: p.id,
           });
@@ -281,6 +346,9 @@ export function packSelectionIntoSubCircuit(args: {
         'Could not infer external I/O ports from the selection. Leave signal inputs/outputs unwired or wired across the boundary.',
     };
   }
+  if (ports.length > MAX_SUBCIRCUIT_PORTS) {
+    return { ok: false, error: `A sub-circuit can expose at most ${MAX_SUBCIRCUIT_PORTS} ports.` };
+  }
 
   const inputPorts = ports.filter((p) => p.direction === 'input');
   const outputPorts = ports.filter((p) => p.direction === 'output');
@@ -290,6 +358,7 @@ export function packSelectionIntoSubCircuit(args: {
       id: p.pinId,
       label: p.label,
       direction: 'input' as const,
+      busWidth: p.busWidth,
       offsetX: 0,
       offsetY: 40 + idx * 20,
     })),
@@ -297,6 +366,7 @@ export function packSelectionIntoSubCircuit(args: {
       id: p.pinId,
       label: p.label,
       direction: 'output' as const,
+      busWidth: p.busWidth,
       offsetX: 160,
       offsetY: 40 + idx * 20,
     })),

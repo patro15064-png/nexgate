@@ -9,7 +9,7 @@
 | M0 | Baseline Canvas, 26 74xx ICs, Basic Analyzer & BYOK AI | DONE | Passed | Verified | Baseline |
 | M1 | Event-Driven 4-State Engine & Race Hardening | DONE | Passed | Verified | M0 |
 | M2 | Multi-Bit Buses, Wire Bundles & Bit Splitters | DONE | Passed | Verified | Requires M1 |
-| M3 | Hierarchical Subcircuits (Custom ICs) | LOCKED | Pending | Pending | Requires M2 |
+| M3 | Hierarchical Subcircuits (Custom ICs) | DONE | Passed | Verified | Requires M2 |
 | M4 | RAM / ROM Memory Blocks & Interactive Hex Editor | LOCKED | Pending | Pending | Requires M3 |
 | M5 | Test Vectors, Auto-Grading & Cloudflare Worker Share | LOCKED | Pending | Pending | Requires M4 |
 | M6 | Structural Verilog & VHDL Export (FPGA Bridge) | LOCKED | Pending | Pending | Requires M5 |
@@ -51,6 +51,25 @@
 
 ### M2 Scope
 The current public component contract is 4-bit (`BUS_COMBINE4`, `BUS_SPLIT4`, `HEX_DISP4`, and `LogicValue[4]`). This milestone hardens and demonstrates that contract; arbitrary-width buses are not included.
+
+---
+
+## M3 — Hierarchical Subcircuits (Custom ICs) (`DONE`)
+
+### Gate 3 Acceptance Criteria
+- [x] Packing a connected selection creates a reusable shell with valid input/output ports and preserves external fanout; unpacking restores equivalent topology and behavior.
+- [x] Custom ports preserve scalar four-state values and the existing 4-bit bus width; internal sequential state persists across simulation ticks and pack/unpack.
+- [x] Nested custom ICs simulate and survive save/import through the engine's maximum depth of 8; over-depth or aggregate-oversized hierarchies are rejected safely.
+- [x] Circuit import validates subcircuit node/pin/port references and rejects malformed or duplicate port mappings.
+- [x] Focused tests, `npm run verify`, and browser pack/run/unpack verification pass without console errors.
+
+### M3 Scope
+Subcircuit nesting is bounded at 8 levels, matching the simulator guard. Hierarchies retain the existing per-definition caps and the top-level circuit resource limits; no unbounded custom-IC expansion is allowed.
+
+### M3 Verification Record
+- `npm run verify`: TypeScript, all 52 tests, and production build passed. Vite reported only its existing large-chunk advisory.
+- Browser: packed `SUM_BUS` and `SUM_SPLIT` from the 4-bit adder preset, ran it (`L3=1`, HEX `8` / `DEC: 8`), and unpacked it back to the original 11 nodes / 22 wires.
+- Browser console: zero errors during pack, run, and unpack.
 
 ---
 
