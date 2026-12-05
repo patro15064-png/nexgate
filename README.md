@@ -8,7 +8,7 @@
 
 ### Browser-Native Digital Logic & 74xx TTL Hardware EDA Workbench
 
-**Zero-install schematic capture, 4-state (`0 / 1 / Z / X`) simulation, 26 pin-accurate 74xx DIP ICs, 60fps 8-channel oscilloscope, Quine-McCluskey K-Map synthesizer, and a BYOK AI schematic agent — built in a flat Violet-Obsidian engineering aesthetic.**
+**Zero-install schematic capture, 4-state (`0 / 1 / Z / X`) simulation, 26 pin-accurate 74xx DIP ICs plus 4000-series CMOS blocks, 60fps 8-channel oscilloscope, Quine-McCluskey K-Map synthesis, Verilog/VHDL export, and a BYOK AI schematic agent — built in a flat Violet-Obsidian engineering aesthetic.**
 
 <p>
   <a href="https://nexgate.patro15064.workers.dev"><strong>🚀 Launch Live App</strong></a>
@@ -41,7 +41,7 @@ University Digital Logic Design (DLD) labs deserve modern EDA ergonomics without
 | --- | --- |
 | **4-State Simulation Engine** | Event-driven `0 / 1 / Z / X` propagation, weak pull-up/down resolution, race-safe sequential logic, a **64-step oscillation guard** with offending-loop highlighting, and a topological fast path. The M1 benchmark verifies 520 gates across 33 half-cycles in a `<16.6ms` frame budget. |
 | **4-Bit Bus Bundles** | Explicit `BUS4` pin widths carry ordered `0 / 1 / Z / X` tuples through `BUS_COMBINE4`, `BUS_SPLIT4`, and `HEX_DISP4`; connected bus wires render as thicker bundles. |
-| **Pin-Accurate 74xx DIP ICs** | **26** datasheet-verified `74LSxx` DIP-14/16/20 chips with counter-clockwise pin numbering and toggleable **`VCC/GND: STRICT \| AUTO`** power enforcement. |
+| **Pin-Accurate 74xx & CMOS DIP ICs** | **26** datasheet-verified `74LSxx` DIP-14/16/20 chips plus representative `4001/4011/4013/4017/4069/4071/4081` CMOS blocks, counter-clockwise pin numbering, and toggleable **`VCC/GND: STRICT \| AUTO`** power enforcement. |
 | **90° Orthogonal Schematic** | Infinite `20px` dot-grid canvas, cursor-anchored zoom (`25%–300%`), `Space+Drag` / middle-mouse pan, junction dots, net highlighting, and `50`-step Undo/Redo (`Ctrl+Z`/`Y`). |
 | **8-Channel Logic Analyzer** | Full-width collapsible `156px` bottom oscilloscope capturing at `60fps` with `CH1–CH8` color probes, `0.5s–10.0s` time window, history scroll, and `T={ms}ms` crosshair. |
 | **Bidirectional Logic Converter** | Scans live circuits into Truth Tables + SOP/POS, renders interactive `2–4` variable Gray-code **K-Maps** (with Quine-McCluskey simplifier), and auto-wires Gate or NAND-Only circuits via **ELKjs**. |
@@ -91,7 +91,7 @@ flowchart LR
 - **Decoders, Encoders & Multiplexers (`DIP-16`)**: `74LS47D` (BCD-to-7-Seg Active-LOW), `74LS48` (BCD-to-7-Seg Active-HIGH), `74LS138` (3-to-8 Decoder), `74LS139` (Dual 2-to-4 Decoder), `74LS148` (8-to-3 Priority Encoder), `74LS151` (8-to-1 MUX), `74LS153` (Dual 4-to-1 MUX), `74LS157` (Quad 2-to-1 MUX)
 
 ### Discrete Blocks, I/O & 4-Bit Bus
-- **I/O & Rails**: Key-bound Toggle Switch (`A–Z`, `Space`), Momentary Push Button, 4-Bit DIP Switch (`DIP_SW4`), Adjustable Hz Clock (`0.5–20 Hz`), Logic Probe (`LED`), 4-LED Bar (`LED_BAR4`), `VCC`, `GND`, `PULL_UP`, `PULL_DOWN`
+- **I/O & Rails**: Key-bound Toggle Switch (`A–Z`, `Space`), Momentary Push Button, 4-Bit DIP Switch (`DIP_SW4`), Adjustable Hz Clock (`0.5–20 Hz`), Logic Probe (`LED`), 4-LED Bar (`LED_BAR4`), RGB LED (`RGB_LED`), `VCC`, `GND`, `PULL_UP`, `PULL_DOWN`
 - **Basic Gates & Buffers**: 2/3/4-input `AND`, `OR`, `NAND`, `NOR`, 2/3-input `XOR`, `XNOR`, `NOT`, `BUFFER`, Tri-State `TRI_BUF`
 - **Sequential & Plexers**: `SR_LATCH`, `D_FF`, `JK_FF`, `T_FF` (with `PRE`/`CLR`), `MUX_4X1`, `DEMUX_1X4`, `DEMUX_1X8`, `SEVEN_SEG` (toggleable `CA`/`CC`), `HEX_DISP4`, `BUS_COMBINE4`, `BUS_SPLIT4`
 
@@ -154,12 +154,15 @@ nexgate/
 │   ├── phase11RomFaultTestbench.test.ts # ROM/LUT, Stuck-At faults & 1k-vector testbench tests
 │   ├── m5Assignments.test.ts            # Assignment grading, share round-trips & 10k-vector limits
 │   ├── m6HdlExport.test.ts              # Verilog/VHDL identifier and FPGA export tests
+│   ├── m7PeripheralsFsmDebug.test.ts    # RGB, FSM synthesis & delta debugger tests
+│   ├── m8InteropCollab.test.ts         # Logisim .circ, 4000-series & collaboration tests
+│   ├── m9CockpitShowcase.test.ts       # Five cockpit modes & six showcase demos
 │   ├── phase12AcademicAndOffline.test.ts # LaTeX/Verilog/VCD sanitization & Air-Gapped lock tests
 │   └── m1EngineAndRace.test.ts         # 520-gate performance, oscillation, race & 74xx regression gates
 └── src/
     ├── agent/                # keyVault.ts · rateLimiter.ts · circuitTools.ts · providerClient.ts
     ├── components/           # LandingPage · Workspace · Toolbar · Sidebar · BottomPartsTray · LiveHdlPanel · RightStudioInspector · ResizeHandle · Canvas · CommandPalette · LogicAnalyzer · LogicConverter · AgentMenu · MemoryEditor · PinContextMenu · TestbenchModal · ExportModal · ShortcutsModal · ErrorBoundary
-    ├── data/                 # components.ts · icCatalog.ts (26 74xx ICs + ROM_LUT) · timingSpecs.ts · presets.ts (6 DLD labs)
+    ├── data/                 # components.ts · icCatalog.ts (26 74xx ICs + 4000-series CMOS + memory) · timingSpecs.ts · presets.ts (6 DLD labs) · showcase.ts
     ├── engine/               # simulator.ts · scheduler.ts · simRunner.ts · simWorker.ts · simWorkerCore.ts · simWorkerClient.ts · testbenchRunner.ts · netResolver.ts · timingCheck.ts · icEvaluator.ts · booleanParser.ts · synthesizer.ts
     ├── store/                # useCircuitStore.ts (Zustand + Zundo + Worker Epoch Sync + 7-Layout Switcher)
     ├── types/                # circuit.ts
@@ -189,6 +192,10 @@ npm test
 npm run deploy
 ```
 
+## Verification
+
+The release gate is `npm run verify`, which runs strict TypeScript typechecking, the complete Node test suite, and the production SSR/client build. The v2.0 verification suite contains 76 tests across engine, bus, sub-circuit, memory, assignment, HDL, peripherals, interoperability, UI, security, timing, export, PWA, and performance coverage.
+
 ---
 
 ## Completed Delivery Roadmap (Phases 0–12 and Milestones 1–3)
@@ -210,6 +217,7 @@ npm run deploy
 - [x] **Milestone 7:** RGB LED peripheral, bounded JSON FSM synthesis for Verilog/VHDL, and live netlist delta-step diagnostics.
 - [x] **Milestone 8:** Bounded Logisim `.circ` import, representative 4000-series CMOS catalog entries, and same-browser BroadcastChannel multiplayer snapshots.
 - [x] **Milestone 9:** Single-screen view-mode polish, `Ctrl/Cmd+K` command/component/showcase palette, and six pre-wired demonstration labs.
+- [x] **Milestone 10:** Comprehensive README/roadmap release documentation, synchronized architecture, security, verification, and deployment records.
 - [x] **7-Layout Hot-Swap UI & Resizable Splitters:** Top-bar `[ VIEW: 1 | 2 | 3 | 4 | 5 | 6 | 7 ] ★` switcher with Zod-validated `nexgate_layout_id` persistence, draggable vertical/horizontal panel splitters (`ResizeHandle.tsx` + `panelSizePrefs.ts`) with double-click reset & bench minimize toggle across all 7 layouts, `BottomPartsTray.tsx`, and `LiveHdlPanel.tsx`
 - [x] **Milestone 1:** Event-driven 4-state scheduling, race-hardened sequential edges, 64-step oscillation protection with loop identification, and a topological batch fast path verified against the 520-gate frame-budget test.
 - [x] **Milestone 2:** Explicit 4-bit bus metadata, 4-state BUS4 propagation through combine/split/display, stale disconnected-bus cleanup, and a bus-aware adder preset.

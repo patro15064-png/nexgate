@@ -16,7 +16,7 @@
 | M7 | Rich I/O Peripherals, FSM Synth & Delta Step-Debugger | DONE | Passed | Verified | Requires M6 |
 | M8 | Logisim `.circ` Importer, Full 74xx/4000 ICs & Multiplayer | DONE | Passed | Verified | Requires M7 |
 | M9 | Single-Screen Cockpit Polish, Cmd+K & Showcase Suite | DONE | Passed | Verified | Requires M8 |
-| M10 | Final Comprehensive `README.md` & Documentation | LOCKED | Pending | Pending | Requires M9 |
+| M10 | Final Comprehensive `README.md` & Documentation | DONE | Passed | Verified | Requires M9 |
 
 ---
 
@@ -191,7 +191,26 @@ M9 polish adds discoverability and cockpit coherence without changing the underl
 
 ---
 
+## M10 — Final Comprehensive README.md & Documentation (`DONE`)
+
+### Gate 10 Acceptance Criteria
+- [x] README describes every completed milestone, current component catalog, security boundary, architecture, verification command, and deployment path.
+- [x] Roadmap records M0–M9 as complete and M10 as the final release-documentation milestone.
+- [x] Test inventory includes M1–M9 focused suites and the complete 76-test verification gate.
+- [x] Release documentation is synchronized across README, ROADMAP, and repository structure.
+- [x] `npm run verify` passes TypeScript, unit tests, and production SSR/client build.
+- [x] Final live-browser release check shows no console errors.
+
+### M10 Scope
+M10 is the release-documentation pass. It does not add engine or UI features; it closes the v2.0 roadmap only after the existing implementation, verification, security, deployment, and browser evidence are accurately recorded.
+
+### M10 Verification Record
+- `npm run verify`: 76 tests passed, TypeScript passed, and both Cloudflare SSR and client production builds passed.
+- Live browser verification loaded the landing page and workspace, opened `Ctrl/Cmd+K`, and observed zero console errors.
+
+---
+
 ## M0 Baseline Summary (Completed v1.0 Phases 0–12)
 - **Landing & Canvas**: `PredictiveArcCanvas`, 20px grid pan/zoom canvas, orthogonal wire routing, viewport culling, `<40%` LOD rendering, React `ErrorBoundary`, and 15s IndexedDB crash recovery.
-- **Engine & 74xx Library**: 4-state (`0/1/Z/X`) simulator (`src/engine/simulator.ts`), `MinHeapEventQueue` & `FlatPinBuffer` (`src/engine/simWorkerCore.ts`), Web Worker client, 26 `74xx` TTL DIP ICs (`src/data/icCatalog.ts`), `timingSpecs.ts`, `timingCheck.ts`, `netResolver.ts`.
+- **Engine & IC Library**: 4-state (`0/1/Z/X`) simulator (`src/engine/simulator.ts`), `MinHeapEventQueue` & `FlatPinBuffer` (`src/engine/simWorkerCore.ts`), Web Worker client, 26 `74xx` TTL DIP ICs plus representative 4000-series CMOS blocks (`src/data/icCatalog.ts`), `timingSpecs.ts`, `timingCheck.ts`, `netResolver.ts`.
 - **Instruments, AI & Exports**: 8-Channel Logic Analyzer, Quine-McCluskey Logic Converter, ROM/LUT editor, Stuck-At pin faults, Headless Testbench modal, BYOK AI Agent, 7 workspace layouts, `Ctrl/Cmd+K` Command Palette, CircuiTikZ / Verilog / VCD exports, and offline PWA guard.
