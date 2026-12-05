@@ -15,10 +15,12 @@ import { useCircuitStore } from '../store/useCircuitStore';
 import { fuzzyMatchScore } from '../utils/fuzzySearch';
 import { isAirGappedMode, setAirGappedMode } from '../utils/offlineGuard';
 import { VIEW_MODES } from '../utils/viewModePrefs';
+import { SHOWCASE_SUITE } from '../data/showcase';
+import { LAB_PRESETS } from '../data/presets';
 
 interface PaletteActionItem {
   id: string;
-  group: 'COMMAND' | 'AI SLASH' | 'COMPONENT';
+  group: 'COMMAND' | 'AI SLASH' | 'COMPONENT' | 'SHOWCASE';
   title: string;
   subtitle: string;
   badge: string;
@@ -50,6 +52,7 @@ export function CommandPalette() {
   const setAgentPromptInput = useCircuitStore((s) => s.setAgentPromptInput);
   const resetViewport = useCircuitStore((s) => s.resetViewport);
   const addNode = useCircuitStore((s) => s.addNode);
+  const loadCircuit = useCircuitStore((s) => s.loadCircuit);
 
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -222,6 +225,21 @@ export function CommandPalette() {
       },
     ];
 
+    const showcaseItems: PaletteActionItem[] = SHOWCASE_SUITE.map((entry) => ({
+      id: `showcase-${entry.id}`,
+      group: 'SHOWCASE',
+      title: `Showcase: ${entry.title}`,
+      subtitle: entry.subtitle,
+      badge: entry.viewMode.toUpperCase(),
+      keywords: `showcase demo lab ${entry.title} ${entry.subtitle} ${entry.tags.join(' ')} ${entry.viewMode}`,
+      run: () => {
+        const preset = LAB_PRESETS.find((item) => item.id === entry.presetKey);
+        if (!preset) return;
+        loadCircuit(preset.build());
+        setViewMode(entry.viewMode);
+      },
+    }));
+
     const slashItems: PaletteActionItem[] = AGENT_SLASH_COMMANDS.map((cmd) => ({
       id: `slash-${cmd.command}`,
       group: 'AI SLASH',
@@ -251,7 +269,7 @@ export function CommandPalette() {
       },
     }));
 
-    return [...commandItems, ...slashItems, ...componentItems];
+    return [...commandItems, ...showcaseItems, ...slashItems, ...componentItems];
   }, [
     workspaceMode,
     simulationStatus,
@@ -274,6 +292,7 @@ export function CommandPalette() {
     setAgentPromptInput,
     resetViewport,
     addNode,
+    loadCircuit,
   ]);
 
   const filteredItems = useMemo(() => {
@@ -406,7 +425,9 @@ export function CommandPalette() {
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    {item.group === 'COMPONENT' ? (
+                    {item.group === 'SHOWCASE' ? (
+                      <Sparkles className="w-3.5 h-3.5 text-accent shrink-0" />
+                    ) : item.group === 'COMPONENT' ? (
                       <Cpu className="w-3.5 h-3.5 text-accent shrink-0" />
                     ) : item.group === 'AI SLASH' ? (
                       <Terminal className="w-3.5 h-3.5 text-accent shrink-0" />

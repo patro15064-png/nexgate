@@ -1,6 +1,6 @@
-import type { CircuitNode, CircuitWire, SavedCircuit } from '../types/circuit';
-import { getComponentSpec, snapToGrid } from './components';
-import { recomputeWireWaypoints } from '../utils/wireRouter';
+import type { CircuitNode, CircuitWire, SavedCircuit } from '../types/circuit.ts';
+import { getComponentSpec, snapToGrid } from './components.ts';
+import { recomputeWireWaypoints } from '../utils/wireRouter.ts';
 
 export interface LabPresetMeta {
   id: string;

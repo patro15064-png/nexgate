@@ -15,7 +15,7 @@
 | M6 | Structural Verilog & VHDL Export (FPGA Bridge) | DONE | Passed | Verified | Requires M5 |
 | M7 | Rich I/O Peripherals, FSM Synth & Delta Step-Debugger | DONE | Passed | Verified | Requires M6 |
 | M8 | Logisim `.circ` Importer, Full 74xx/4000 ICs & Multiplayer | DONE | Passed | Verified | Requires M7 |
-| M9 | Single-Screen Cockpit Polish, Cmd+K & Showcase Suite | LOCKED | Pending | Pending | Requires M8 |
+| M9 | Single-Screen Cockpit Polish, Cmd+K & Showcase Suite | DONE | Passed | Verified | Requires M8 |
 | M10 | Final Comprehensive `README.md` & Documentation | LOCKED | Pending | Pending | Requires M9 |
 
 ---
@@ -169,6 +169,25 @@ M8 provides a bounded Logisim `.circ` importer for supported components/wires, r
 - `npm run verify`: TypeScript, all 72 tests, Worker SSR build, and client production build passed.
 - Live browser verification found the CD4001 4000-series entry and kept the browser console clean.
 - `.circ` import, 4000 truth behavior, room-ID sanitization, and collaboration snapshot tests pass.
+
+---
+
+## M9 — Single-Screen Cockpit Polish, Cmd+K & Showcase Suite (`DONE`)
+
+### Gate 9 Acceptance Criteria
+- [x] Single-screen cockpit exposes the active view mode and compact live status in the primary toolbar.
+- [x] `Ctrl/Cmd+K` palette remains fuzzy and searchable across commands, AI actions, components, and six showcase demos.
+- [x] Showcase suite maps each demo to a real existing lab preset and supported cockpit view mode.
+- [x] SHOWCASE toolbar entry opens the command palette for one-click demo discovery.
+- [x] Focused tests, `npm run verify`, and live-browser palette/showcase verification pass without console errors.
+
+### M9 Scope
+M9 polish adds discoverability and cockpit coherence without changing the underlying engine or adding another simulation subsystem. The showcase suite is composed entirely of existing bounded lab presets.
+
+### M9 Verification Record
+- `npm run verify`: TypeScript, all 76 tests, Worker SSR build, and client production build passed.
+- Live browser verification opened `Ctrl/Cmd+K`, searched `showcase`, and displayed six real showcase entries.
+- Browser console remained clean during M9 verification.
 
 ---
 

@@ -13,6 +13,7 @@ import {
   RotateCw,
   Save,
   Share2,
+  Sparkles,
   StepForward,
   Trash2,
   Undo2,
@@ -87,6 +88,7 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
   const deleteSelection = useCircuitStore((s) => s.deleteSelection);
   const setActiveCircuitMeta = useCircuitStore((s) => s.setActiveCircuitMeta);
   const loadCircuit = useCircuitStore((s) => s.loadCircuit);
+  const setCommandPaletteOpen = useCircuitStore((s) => s.setCommandPaletteOpen);
 
   const [savedFlash, setSavedFlash] = useState(false);
   const [shareFlash, setShareFlash] = useState(false);
@@ -231,6 +233,9 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
           />
           <span className="font-mono text-mono-sm text-accent border border-outline bg-surface px-1.5 py-0.5 rounded-sm tabular-nums whitespace-nowrap">
             {nodes.length}N • {wires.length}W
+          </span>
+          <span className="hidden lg:inline font-mono text-[10px] text-on-surface-variant border border-outline bg-surface px-1.5 py-0.5 rounded-sm uppercase">
+            {viewMode}
           </span>
         </div>
       </div>
@@ -517,6 +522,16 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
         >
           <Share2 className="w-3 h-3 text-accent" />
           <span>{shareFlash ? 'COPIED' : 'SHARE'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setCommandPaletteOpen(true)}
+          title="Open Showcase Suite and Command Palette (Ctrl/Cmd+K)"
+          className="inline-flex items-center gap-1 px-2 py-1 bg-surface text-on-surface border border-outline rounded-sm font-mono text-[10px] hover:bg-surface-elevated hover:border-primary transition-colors"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-accent" />
+          <span>SHOWCASE</span>
         </button>
 
         <button

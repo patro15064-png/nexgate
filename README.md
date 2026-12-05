@@ -52,6 +52,7 @@ University Digital Logic Design (DLD) labs deserve modern EDA ergonomics without
 | **Test Assignments & Worker Share** | Zod-validated CSV/JSON assignments, configurable pass thresholds, deterministic vector grading, and 2 MB-bounded Cloudflare assignment share links that restore the saved circuit and test suite. |
 | **Rich I/O, FSM & Delta Debug** | RGB LED peripheral, bounded JSON state-table FSM synthesis for Verilog/VHDL, and a live netlist delta-step debugger with bounded changed-node traces. |
 | **Logisim & Multiplayer Interop** | 2 MB-bounded Logisim `.circ` XML import, representative CMOS 4000-series IC library entries, and same-browser BroadcastChannel multiplayer snapshots. |
+| **Cockpit & Showcase Suite** | Five single-screen view modes, `Ctrl/Cmd+K` fuzzy command/component palette, compact active-view telemetry, and six one-click lab showcase demos. |
 | **Academic Exports & Air-Gap PWA** | TeX-escaped **`CircuiTikZ` (`.tex`)**, IEEE-1364 **Structural Verilog (`.v`)**, VHDL-2008 **structural HDL (`.vhd`)**, IEEE **`.vcd`** waveform dumps, offline Service Worker PWA cache (`sw.js`), and 1-click **Air-Gapped Institutional Lock** blocking external network, AI API, and cross-origin bridge calls. |
 | **Sub-Circuits & Lab Export** | Marquee drag-select **Pack/Unpack** into nested `SUB_CIRCUIT` blocks (maximum 8 levels), with fanout-safe ports, scalar `0 / 1 / Z / X` and `BUS4` propagation, and persistent sequential state; plus **6** pre-wired DLD labs, Saved Vault (IndexedDB + `.nexgate.json`), exports, share URLs, and an origin-checked `postMessage` bridge. |
 
@@ -208,6 +209,7 @@ npm run deploy
 - [x] **Milestone 6:** Target-neutral Structural Verilog (`.v`) and VHDL-2008 (`.vhd`) FPGA bridge exports with live HDL previews and copy/download controls.
 - [x] **Milestone 7:** RGB LED peripheral, bounded JSON FSM synthesis for Verilog/VHDL, and live netlist delta-step diagnostics.
 - [x] **Milestone 8:** Bounded Logisim `.circ` import, representative 4000-series CMOS catalog entries, and same-browser BroadcastChannel multiplayer snapshots.
+- [x] **Milestone 9:** Single-screen view-mode polish, `Ctrl/Cmd+K` command/component/showcase palette, and six pre-wired demonstration labs.
 - [x] **7-Layout Hot-Swap UI & Resizable Splitters:** Top-bar `[ VIEW: 1 | 2 | 3 | 4 | 5 | 6 | 7 ] ★` switcher with Zod-validated `nexgate_layout_id` persistence, draggable vertical/horizontal panel splitters (`ResizeHandle.tsx` + `panelSizePrefs.ts`) with double-click reset & bench minimize toggle across all 7 layouts, `BottomPartsTray.tsx`, and `LiveHdlPanel.tsx`
 - [x] **Milestone 1:** Event-driven 4-state scheduling, race-hardened sequential edges, 64-step oscillation protection with loop identification, and a topological batch fast path verified against the 520-gate frame-budget test.
 - [x] **Milestone 2:** Explicit 4-bit bus metadata, 4-state BUS4 propagation through combine/split/display, stale disconnected-bus cleanup, and a bus-aware adder preset.
