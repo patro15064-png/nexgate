@@ -10,7 +10,7 @@
 | M1 | Event-Driven 4-State Engine & Race Hardening | DONE | Passed | Verified | M0 |
 | M2 | Multi-Bit Buses, Wire Bundles & Bit Splitters | DONE | Passed | Verified | Requires M1 |
 | M3 | Hierarchical Subcircuits (Custom ICs) | DONE | Passed | Verified | Requires M2 |
-| M4 | RAM / ROM Memory Blocks & Interactive Hex Editor | LOCKED | Pending | Pending | Requires M3 |
+| M4 | RAM / ROM Memory Blocks & Interactive Hex Editor | DONE | Passed | Verified | Requires M3 |
 | M5 | Test Vectors, Auto-Grading & Cloudflare Worker Share | LOCKED | Pending | Pending | Requires M4 |
 | M6 | Structural Verilog & VHDL Export (FPGA Bridge) | LOCKED | Pending | Pending | Requires M5 |
 | M7 | Rich I/O Peripherals, FSM Synth & Delta Step-Debugger | LOCKED | Pending | Pending | Requires M6 |
@@ -70,6 +70,27 @@ Subcircuit nesting is bounded at 8 levels, matching the simulator guard. Hierarc
 - `npm run verify`: TypeScript, all 52 tests, and production build passed. Vite reported only its existing large-chunk advisory.
 - Browser: packed `SUM_BUS` and `SUM_SPLIT` from the 4-bit adder preset, ran it (`L3=1`, HEX `8` / `DEC: 8`), and unpacked it back to the original 11 nodes / 22 wires.
 - Browser console: zero errors during pack, run, and unpack.
+
+---
+
+## M4 — RAM / ROM Memory Blocks & Interactive Hex Editor (`DONE`)
+
+### Gate 4 Acceptance Criteria
+- [x] ROM retains address-based read behavior for the supported 16x4, 32x4, 64x8, and 256x8 configurations.
+- [x] Add configurable RAM with asynchronous reads and writes committed only on a rising `CLK` edge while active-high `WE` is asserted; data input/output use separate pins.
+- [x] RAM writes preserve supported 4-state data; unknown address does not corrupt a word, and written data persists in simulation and saved circuits.
+- [x] Interactive memory editor can edit ROM and RAM contents, resize between supported configurations, apply presets, and strictly validate imports without silently truncating invalid data.
+- [x] Imported memory definitions are bounded and validated against address/data width and existing 2 MB circuit-import cap.
+- [x] Focused tests, typecheck, production build, and live-browser editor verification pass without console errors.
+
+### M4 Verification Record
+- Added synchronous `RAM_LUT` blocks with separate `A0..A7`, `DI0..DI7`, `DO0..DO7`, `CLK`, and `WE` pins.
+- RAM reads are asynchronous; writes occur only on rising clock edges with `WE=1`, preserving `0/1/Z/X` data.
+- The interactive bottom memory editor now supports ROM and RAM, supported presets, zero/identity/7-segment presets, strict CSV import, and 16x4 through 256x8 configurations.
+- Live browser verification placed a RAM block, opened the hex editor, applied the identity preset, and observed zero console errors.
+
+### M4 Scope
+RAM writes are synchronous on the rising edge of `CLK` when `WE=1`; reads are asynchronous. RAM exposes `A0..A7`, `DI0..DI7`, `DO0..DO7`, `CLK`, and active-high `WE`. Supported storage configurations match the existing ROM/LUT capacities. M5 and later remain locked.
 
 ---
 

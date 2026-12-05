@@ -885,7 +885,10 @@ export function Canvas() {
               showFaults={workspaceMode === 'research'}
               onNodePointerDown={handleNodePointerDown}
               onNodeDoubleClick={(nId) => {
-                if (workspaceMode === 'research' && node.type === 'ROM_LUT') {
+                if (
+                  workspaceMode === 'research' &&
+                  (node.type === 'ROM_LUT' || node.type === 'RAM_LUT')
+                ) {
                   setMemoryEditorNodeId(nId);
                 }
               }}
@@ -979,8 +982,14 @@ export function Canvas() {
               </div>
             );
           }
-          if (workspaceMode === 'research' && single?.type === 'ROM_LUT') {
-            const cfg = single.romConfig ?? { addressBits: 4, dataBits: 4, table: [] };
+          if (
+            workspaceMode === 'research' &&
+            (single?.type === 'ROM_LUT' || single?.type === 'RAM_LUT')
+          ) {
+            const cfg =
+              single.type === 'RAM_LUT'
+                ? (single.ramConfig ?? { addressBits: 4, dataBits: 4, table: [] })
+                : (single.romConfig ?? { addressBits: 4, dataBits: 4, table: [] });
             return (
               <div className="absolute top-3 left-3 border border-primary bg-surface-container px-2.5 py-1.5 rounded-sm flex items-center gap-2 font-mono text-mono-sm">
                 <span className="text-accent">

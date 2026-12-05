@@ -118,10 +118,28 @@ const SubCircuitPortMappingSchema = z.object({
 
 const PinFaultTypeSchema = z.enum(['SA0', 'SA1', 'OPEN']);
 
-const RomLutConfigSchema = z.object({
+const MemoryArrayConfigSchema = z.object({
   addressBits: z.union([z.literal(4), z.literal(5), z.literal(6), z.literal(8)]),
   dataBits: z.union([z.literal(4), z.literal(8)]),
   table: z.array(z.number().int().min(0).max(255)).max(MAX_ROM_BYTES),
+}).superRefine((config, ctx) => {
+  const maxDepth = 1 << config.addressBits;
+  const maxWord = config.dataBits === 4 ? 0xf : 0xff;
+  if (config.table.length > maxDepth) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['table'],
+      message: `Memory table cannot exceed ${maxDepth} words for this address width.`,
+    });
+  }
+  const invalidWordIndex = config.table.findIndex((word) => word > maxWord);
+  if (invalidWordIndex >= 0) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['table', invalidWordIndex],
+      message: `Memory word exceeds the ${config.dataBits}-bit data width.`,
+    });
+  }
 });
 
 const BaseCircuitNodeFields = {
@@ -148,7 +166,8 @@ const BaseCircuitNodeFields = {
     .string()
     .regex(/^(?:[A-Z]|Space)$/)
     .optional(),
-  romConfig: RomLutConfigSchema.optional(),
+  romConfig: MemoryArrayConfigSchema.optional(),
+  ramConfig: MemoryArrayConfigSchema.optional(),
   pinFaults: z.record(z.string().max(32), PinFaultTypeSchema).optional(),
 };
 
@@ -228,6 +247,24 @@ export function validateCircuitGraphIntegrity(
     }
 
     for (const node of graph.nodes) {
+      if (node.romConfig && node.type !== 'ROM_LUT') {
+        return {
+          ok: false,
+          error: `Import rejected: "${node.label}" has ROM configuration on a non-ROM component.`,
+        };
+      }
+      if (node.ramConfig && node.type !== 'RAM_LUT') {
+        return {
+          ok: false,
+          error: `Import rejected: "${node.label}" has RAM configuration on a non-RAM component.`,
+        };
+      }
+      if (node.type === 'ROM_LUT' && node.ramConfig) {
+        return { ok: false, error: 'Import rejected: ROM component has RAM configuration.' };
+      }
+      if (node.type === 'RAM_LUT' && node.romConfig) {
+        return { ok: false, error: 'Import rejected: RAM component has ROM configuration.' };
+      }
       if (node.type === 'SUB_CIRCUIT' && !node.subCircuit) {
         return {
           ok: false,

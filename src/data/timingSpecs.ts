@@ -56,6 +56,7 @@ export const GATE_TIMING_SPECS: Record<string, GateTimingSpec> = {
   BUS_SPLIT4: { tPlhNs: 0, tPhlNs: 0 },
   SUB_CIRCUIT: { tPlhNs: 0, tPhlNs: 0 },
   ROM_LUT: { tPlhNs: 25, tPhlNs: 25, datasheet: 'Custom ROM/LUT' },
+  RAM_LUT: { tPlhNs: 25, tPhlNs: 25, datasheet: 'Custom synchronous RAM' },
 
   // Discrete Basic Gates & Buffers
   BUFFER: { tPlhNs: 4, tPhlNs: 4, datasheet: 'Fast CMOS Buffer' },

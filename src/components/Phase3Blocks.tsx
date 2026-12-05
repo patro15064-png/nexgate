@@ -551,14 +551,18 @@ export function renderPhase3Block({
       );
     }
 
-    case 'ROM_LUT': {
+    case 'ROM_LUT':
+    case 'RAM_LUT': {
       const w = spec.width;
       const h = spec.height;
-      const cfg = node.romConfig ?? { addressBits: 4, dataBits: 4, table: [] };
+      const isRam = node.type === 'RAM_LUT';
+      const cfg = isRam
+        ? (node.ramConfig ?? { addressBits: 4 as const, dataBits: 4 as const, table: [] })
+        : (node.romConfig ?? { addressBits: 4 as const, dataBits: 4 as const, table: [] });
       const depth = 1 << cfg.addressBits;
       let wordVal = 0;
       for (let b = 0; b < cfg.dataBits; b++) {
-        if (states[`D${b}`] === 1) wordVal |= 1 << b;
+        if (states[`${isRam ? 'DO' : 'D'}${b}`] === 1) wordVal |= 1 << b;
       }
       const hexDigits = cfg.dataBits === 4 ? 1 : 2;
       const hexReadout = `0x${wordVal.toString(16).toUpperCase().padStart(hexDigits, '0')}`;
@@ -594,7 +598,7 @@ export function renderPhase3Block({
             fontSize="8.5"
             fontWeight="700"
           >
-            ROM {depth}x{cfg.dataBits}
+            {isRam ? 'RAM' : 'ROM'} {depth}x{cfg.dataBits}
           </text>
           <text
             x={w / 2}

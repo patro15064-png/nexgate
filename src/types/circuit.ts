@@ -51,11 +51,13 @@ export type PinFaultType = 'SA0' | 'SA1' | 'OPEN';
 export type RomAddressWidth = 4 | 5 | 6 | 8;
 export type RomDataWidth = 4 | 8;
 
-export interface RomLutConfig {
+export interface MemoryArrayConfig {
   addressBits: RomAddressWidth;
   dataBits: RomDataWidth;
   table: number[];
 }
+
+export type RomLutConfig = MemoryArrayConfig;
 
 export interface CircuitNode {
   id: string;
@@ -73,6 +75,7 @@ export interface CircuitNode {
   dipValues?: [0 | 1, 0 | 1, 0 | 1, 0 | 1];
   keyBind?: string;
   romConfig?: RomLutConfig;
+  ramConfig?: MemoryArrayConfig;
   pinFaults?: Record<string, PinFaultType>;
   subCircuit?: SubCircuitDefinition;
 }

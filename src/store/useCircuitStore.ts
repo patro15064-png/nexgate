@@ -7,6 +7,7 @@ import type {
   CircuitWire,
   ErcViolation,
   HazardEvent,
+  MemoryArrayConfig,
   PinFaultType,
   RightDockTab,
   RightStudioTab,
@@ -134,6 +135,7 @@ export interface CircuitState {
   setTestbenchModalOpen: (open: boolean) => void;
   setMemoryEditorNodeId: (nodeId: string | null) => void;
   setNodeRomConfig: (nodeId: string, config: RomLutConfig) => void;
+  setNodeRamConfig: (nodeId: string, config: MemoryArrayConfig) => void;
   setPinFault: (nodeId: string, pinId: string, fault: PinFaultType | null) => void;
   clearAllPinFaults: () => void;
   appendAgentMessage: (entry: AgentChatEntry) => void;
@@ -636,7 +638,7 @@ export const useCircuitStore = create<CircuitState>()(
         })),
       setNodeRomConfig: (nodeId, config) => {
         set((state) => {
-          const depth = Math.min(65536, 1 << config.addressBits);
+          const depth = 1 << config.addressBits;
           const cleanConfig: RomLutConfig = {
             addressBits: config.addressBits,
             dataBits: config.dataBits,
@@ -644,6 +646,44 @@ export const useCircuitStore = create<CircuitState>()(
           };
           const nextNodes = state.nodes.map((n) =>
             n.id === nodeId ? { ...n, romConfig: cleanConfig } : n,
+          );
+          const isSimActive =
+            state.simulationStatus === 'running' ||
+            state.simulationStatus === 'oscillation' ||
+            state.simulationStatus === 'paused';
+          if (isSimActive) {
+            const sim = applySimulationToGraph(
+              nextNodes,
+              state.wires,
+              state.requirePower,
+              state.timingMode,
+              state.workspaceMode === 'research',
+            );
+            return {
+              nodes: sim.nodes,
+              wires: sim.wires,
+              simulationStatus: sim.oscillationDetected
+                ? 'oscillation'
+                : state.simulationStatus,
+              ...buildSimTelemetryPatch(sim, state, false),
+              simEpoch: state.simEpoch + 1,
+            };
+          }
+          return { nodes: nextNodes, simEpoch: state.simEpoch + 1 };
+        });
+      },
+      setNodeRamConfig: (nodeId, config) => {
+        set((state) => {
+          const depth = 1 << config.addressBits;
+          const cleanConfig: MemoryArrayConfig = {
+            addressBits: config.addressBits,
+            dataBits: config.dataBits,
+            table: config.table.slice(0, depth),
+          };
+          const nextNodes = state.nodes.map((n) =>
+            n.id === nodeId
+              ? { ...n, ramConfig: cleanConfig, internalState: undefined }
+              : n,
           );
           const isSimActive =
             state.simulationStatus === 'running' ||
@@ -882,6 +922,10 @@ export const useCircuitStore = create<CircuitState>()(
           dipValues: spec.type === 'DIP_SW4' ? [0, 0, 0, 0] : undefined,
           romConfig:
             spec.type === 'ROM_LUT'
+              ? { addressBits: 4, dataBits: 4, table: Array(16).fill(0) }
+              : undefined,
+          ramConfig:
+            spec.type === 'RAM_LUT'
               ? { addressBits: 4, dataBits: 4, table: Array(16).fill(0) }
               : undefined,
         };

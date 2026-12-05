@@ -95,6 +95,47 @@ function readDataPin(
   return floatingDefault;
 }
 
+function encodeMemoryLogic(value: LogicValue): number {
+  if (value === 0) return 0;
+  if (value === 1) return 1;
+  if (value === 'Z') return 2;
+  return 3;
+}
+
+function decodeMemoryLogic(value: number): LogicValue {
+  if (value === 0) return 0;
+  if (value === 1) return 1;
+  if (value === 2) return 'Z';
+  return 'X';
+}
+
+function encodeMemoryWord(states: Record<string, LogicValue>, dataBits: number): number {
+  let encoded = 0;
+  for (let bit = 0; bit < dataBits; bit++) {
+    encoded |= encodeMemoryLogic(readLogic(states, `DI${bit}`)) << (bit * 2);
+  }
+  return encoded;
+}
+
+function decodeMemoryWord(word: number, dataBits: number): LogicValue[] {
+  return Array.from({ length: dataBits }, (_, bit) =>
+    decodeMemoryLogic((word >> (bit * 2)) & 3),
+  );
+}
+
+function readKnownAddress(
+  states: Record<string, LogicValue>,
+  addressBits: number,
+): number | null {
+  let address = 0;
+  for (let bit = 0; bit < addressBits; bit++) {
+    const value = readLogic(states, `A${bit}`);
+    if (value !== 0 && value !== 1) return null;
+    if (value === 1) address |= 1 << bit;
+  }
+  return address;
+}
+
 function complementStored(v: LogicValue): LogicValue {
   if (v === 0) return 1;
   if (v === 1) return 0;
@@ -873,6 +914,33 @@ export function evaluatePhase3Combinational(
       return { outputs };
     }
 
+    case 'RAM_LUT': {
+      const cfg = node.ramConfig ?? {
+        addressBits: 4 as const,
+        dataBits: 4 as const,
+        table: [],
+      };
+      const address = readKnownAddress(states, cfg.addressBits);
+      const outputs: Record<string, LogicValue> = {};
+      if (address === null) {
+        for (let bit = 0; bit < cfg.dataBits; bit++) outputs[`DO${bit}`] = 'X';
+      } else {
+        const stored = internal[`mem_${address}`];
+        const word =
+          stored === undefined
+            ? Array.from(
+                { length: cfg.dataBits },
+                (_, bit) => (((cfg.table[address] ?? 0) >> bit) & 1) as 0 | 1,
+              )
+            : decodeMemoryWord(stored, cfg.dataBits);
+        for (let bit = 0; bit < cfg.dataBits; bit++) {
+          outputs[`DO${bit}`] = word[bit] ?? 'X';
+        }
+      }
+      for (let bit = cfg.dataBits; bit < 8; bit++) outputs[`DO${bit}`] = 'Z';
+      return { outputs };
+    }
+
     default:
       return null;
   }
@@ -1312,6 +1380,26 @@ export function computePhase3ClockEdge(
       }
       if (prevClk !== clk) return { prevClk: encClk };
       return null;
+    }
+
+    case 'RAM_LUT': {
+      const clk = readLogic(states, 'CLK');
+      const prevClk = decodeInternalLogic(internal.prevClk, node.state?.CLK ?? 0);
+      const edge = classifyClockEdge(prevClk, clk);
+      const updates: Record<string, number> = {};
+      if (edge === 'rising' && readBit(states, 'WE') === 1) {
+        const cfg = node.ramConfig ?? {
+          addressBits: 4 as const,
+          dataBits: 4 as const,
+          table: [],
+        };
+        const address = readKnownAddress(states, cfg.addressBits);
+        if (address !== null) {
+          updates[`mem_${address}`] = encodeMemoryWord(states, cfg.dataBits);
+        }
+      }
+      if (prevClk !== clk) updates.prevClk = encodeInternalLogic(clk);
+      return Object.keys(updates).length > 0 ? updates : null;
     }
 
     default:

@@ -48,6 +48,7 @@ const SEQUENTIAL_NODE_TYPES = new Set([
   '74LS161',
   '74LS193',
   '74LS194',
+  'RAM_LUT',
 ]);
 
 const BASE_NODE_TYPES = new Set([

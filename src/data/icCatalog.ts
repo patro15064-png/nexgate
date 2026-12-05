@@ -991,4 +991,38 @@ export const PHASE3_CATALOG: ComponentSpec[] = [
       { id: 'D7', label: 'D7', direction: 'output', offsetX: 120, offsetY: 160 },
     ],
   },
+  {
+    type: 'RAM_LUT',
+    name: 'Writable RAM',
+    shortLabel: 'RAM',
+    category: 'memory',
+    description: 'Configurable 16x4 to 256x8 RAM with asynchronous reads and rising-edge writes',
+    width: 140,
+    height: 380,
+    pins: [
+      ...Array.from({ length: 8 }, (_, bit) => ({
+        id: `A${bit}`,
+        label: `A${bit}`,
+        direction: 'input' as const,
+        offsetX: 0,
+        offsetY: 20 + bit * 20,
+      })),
+      ...Array.from({ length: 8 }, (_, bit) => ({
+        id: `DI${bit}`,
+        label: `DI${bit}`,
+        direction: 'input' as const,
+        offsetX: 0,
+        offsetY: 180 + bit * 20,
+      })),
+      { id: 'WE', label: 'WE', direction: 'input', offsetX: 0, offsetY: 340 },
+      { id: 'CLK', label: 'CLK', direction: 'input', offsetX: 0, offsetY: 360 },
+      ...Array.from({ length: 8 }, (_, bit) => ({
+        id: `DO${bit}`,
+        label: `DO${bit}`,
+        direction: 'output' as const,
+        offsetX: 140,
+        offsetY: 20 + bit * 20,
+      })),
+    ],
+  },
 ];

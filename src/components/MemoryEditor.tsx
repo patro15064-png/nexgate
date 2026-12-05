@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Cpu, Upload, X } from 'lucide-react';
 import { useCircuitStore } from '../store/useCircuitStore';
-import type { RomAddressWidth, RomDataWidth } from '../types/circuit';
-import { MAX_ROM_BYTES } from '../utils/security';
+import type { MemoryArrayConfig, RomAddressWidth, RomDataWidth } from '../types/circuit';
 
 const ROM_PRESETS: Array<{ label: string; addr: RomAddressWidth; data: RomDataWidth }> = [
   { label: '16 x 4', addr: 4, data: 4 },
@@ -26,11 +25,14 @@ export function MemoryEditor({ embedded = false }: { embedded?: boolean }) {
   const setMemoryEditorNodeId = useCircuitStore((s) => s.setMemoryEditorNodeId);
   const nodes = useCircuitStore((s) => s.nodes);
   const addNode = useCircuitStore((s) => s.addNode);
-  const romNodes = nodes.filter((n) => n.type === 'ROM_LUT');
+  const memoryNodes = nodes.filter((n) => n.type === 'ROM_LUT' || n.type === 'RAM_LUT');
   const node =
-    (nodeId ? romNodes.find((n) => n.id === nodeId) : undefined) ??
-    (embedded ? romNodes[0] : undefined);
+    (nodeId ? memoryNodes.find((n) => n.id === nodeId) : undefined) ??
+    (embedded ? memoryNodes[0] : undefined);
   const setNodeRomConfig = useCircuitStore((s) => s.setNodeRomConfig);
+  const setNodeRamConfig = useCircuitStore((s) => s.setNodeRamConfig);
+  const memoryConfig =
+    node?.type === 'RAM_LUT' ? node.ramConfig : node?.romConfig;
 
   const [addressBits, setAddressBits] = useState<RomAddressWidth>(4);
   const [dataBits, setDataBits] = useState<RomDataWidth>(4);
@@ -42,26 +44,31 @@ export function MemoryEditor({ embedded = false }: { embedded?: boolean }) {
 
   useEffect(() => {
     if (!node) return;
-    const cfg = node.romConfig ?? {
+    const cfg = memoryConfig ?? {
       addressBits: 4 as RomAddressWidth,
       dataBits: 4 as RomDataWidth,
       table: Array(16).fill(0),
     };
-    const depth = Math.min(MAX_ROM_BYTES, 1 << cfg.addressBits);
+    const depth = 1 << cfg.addressBits;
     const next = Array.from({ length: depth }, (_, i) => clampWord(cfg.table[i] ?? 0, cfg.dataBits));
     setAddressBits(cfg.addressBits);
     setDataBits(cfg.dataBits);
     setTable(next);
     setErrorMsg(null);
     setCsvOpen(false);
-  }, [node]);
+  }, [node?.id, memoryConfig]);
 
-  if (!embedded && (!nodeId || !node || node.type !== 'ROM_LUT')) return null;
+  if (
+    !embedded &&
+    (!nodeId || !node || (node.type !== 'ROM_LUT' && node.type !== 'RAM_LUT'))
+  ) {
+    return null;
+  }
 
   if (embedded && !node) {
     return (
       <div className="flex-1 flex items-center justify-center p-4 bg-surface-container font-mono text-[11px] text-on-surface-variant">
-        <div className="border border-outline bg-surface p-3 rounded-sm flex items-center gap-3">
+        <div className="border border-outline bg-surface p-3 rounded-sm flex flex-wrap items-center gap-3">
           <span>No ROM / LUT memory block on the schematic canvas yet.</span>
           <button
             type="button"
@@ -73,17 +80,27 @@ export function MemoryEditor({ embedded = false }: { embedded?: boolean }) {
           >
             + PLACE 16x4 ROM_LUT
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              const id = addNode('RAM_LUT', 260, 180);
+              if (id) setMemoryEditorNodeId(id);
+            }}
+            className="px-2.5 py-1 bg-primary-strong border border-primary rounded-sm text-[10px] text-on-surface font-semibold uppercase hover:bg-primary hover:text-on-primary transition-colors"
+          >
+            + PLACE 16x4 RAM
+          </button>
         </div>
       </div>
     );
   }
   if (!node) return null;
 
-  const depth = Math.min(MAX_ROM_BYTES, 1 << addressBits);
+  const depth = 1 << addressBits;
   const hexDigits = dataBits === 4 ? 1 : 2;
 
   const handleResize = (nextAddr: RomAddressWidth, nextData: RomDataWidth) => {
-    const nextDepth = Math.min(MAX_ROM_BYTES, 1 << nextAddr);
+    const nextDepth = 1 << nextAddr;
     const nextTable = Array.from({ length: nextDepth }, (_, i) => clampWord(table[i] ?? 0, nextData));
     setAddressBits(nextAddr);
     setDataBits(nextData);
@@ -91,44 +108,61 @@ export function MemoryEditor({ embedded = false }: { embedded?: boolean }) {
   };
 
   const handleCellChange = (idx: number, raw: string) => {
-    const clean = raw.trim().replace(/^0x/i, '').replace(/^0b/i, '');
-    const parsed = clean === '' ? 0 : Number.parseInt(clean, radix === 'hex' ? 16 : 2);
-    if (Number.isNaN(parsed)) return;
+    const trimmed = raw.trim();
+    const lower = trimmed.toLowerCase();
+    const cellRadix = lower.startsWith('0b') ? 2 : lower.startsWith('0x') ? 16 : radix === 'bin' ? 2 : 16;
+    const clean =
+      lower.startsWith('0x') || lower.startsWith('0b') ? trimmed.slice(2) : trimmed;
+    if (clean === '') {
+      setErrorMsg('Memory cells must contain a complete hex or binary word.');
+      return;
+    }
+    const valid = cellRadix === 16 ? /^[0-9a-f]+$/i.test(clean) : /^[01]+$/.test(clean);
+    const parsed = valid ? Number.parseInt(clean, cellRadix) : NaN;
+    if (!Number.isInteger(parsed) || parsed > (dataBits === 4 ? 0xf : 0xff)) {
+      setErrorMsg(`Enter a value that fits in ${dataBits} bits.`);
+      return;
+    }
     setTable((prev) => {
       const next = [...prev];
-      next[idx] = clampWord(parsed, dataBits);
+      next[idx] = parsed;
       return next;
     });
+    setErrorMsg(null);
   };
 
   const handleImportCsv = () => {
     const tokens = csvDraft
-      .split(/[\s,;]+/)
+      .split(/\r?\n/)
+      .flatMap((line) => (line.trim().startsWith('#') ? [] : line.split(/[,\s;]+/)))
       .map((t) => t.trim())
-      .filter((t) => t.length > 0 && !t.startsWith('#'));
+      .filter((t) => t.length > 0);
     if (tokens.length === 0) {
       setErrorMsg('Enter comma/space-separated hex (0xA or A) or binary values.');
       return;
     }
-    if (tokens.length > MAX_ROM_BYTES) {
-      setErrorMsg(`ROM import capped at ${MAX_ROM_BYTES.toLocaleString()} bytes.`);
+    if (tokens.length > depth) {
+      setErrorMsg(`Import has ${tokens.length} words; this memory holds ${depth}.`);
       return;
     }
     const next = [...table];
-    for (let i = 0; i < Math.min(depth, tokens.length); i++) {
+    for (let i = 0; i < tokens.length; i++) {
       const tok = tokens[i];
-      const val = tok.toLowerCase().startsWith('0b')
-        ? Number.parseInt(tok.slice(2), 2)
-        : tok.toLowerCase().startsWith('0x')
-          ? Number.parseInt(tok.slice(2), 16)
-          : /^[01]{4,8}$/.test(tok) && radix === 'bin'
-            ? Number.parseInt(tok, 2)
-            : Number.parseInt(tok, 16);
-      if (Number.isNaN(val)) {
+      const lower = tok.toLowerCase();
+      const tokenRadix =
+        lower.startsWith('0b') ? 2 : lower.startsWith('0x') ? 16 : radix === 'bin' ? 2 : 16;
+      const digits =
+        (tokenRadix === 2 && lower.startsWith('0b')) ||
+        (tokenRadix === 16 && lower.startsWith('0x'))
+          ? tok.slice(2)
+          : tok;
+      const valid = tokenRadix === 2 ? /^[01]+$/.test(digits) : /^[0-9a-f]+$/i.test(digits);
+      const val = valid ? Number.parseInt(digits, tokenRadix) : NaN;
+      if (!Number.isInteger(val) || val > (dataBits === 4 ? 0xf : 0xff)) {
         setErrorMsg(`Invalid token "${tok}" at index ${i}.`);
         return;
       }
-      next[i] = clampWord(val, dataBits);
+      next[i] = val;
     }
     setTable(next);
     setCsvOpen(false);
@@ -136,11 +170,13 @@ export function MemoryEditor({ embedded = false }: { embedded?: boolean }) {
   };
 
   const handleApply = () => {
-    setNodeRomConfig(node.id, {
+    const config: MemoryArrayConfig = {
       addressBits,
       dataBits,
       table: table.slice(0, depth),
-    });
+    };
+    if (node.type === 'RAM_LUT') setNodeRamConfig(node.id, config);
+    else setNodeRomConfig(node.id, config);
     if (!embedded) {
       setMemoryEditorNodeId(null);
     }
@@ -162,7 +198,7 @@ export function MemoryEditor({ embedded = false }: { embedded?: boolean }) {
           <div className="flex items-center gap-2 min-w-0">
             <Cpu className="w-3.5 h-3.5 text-accent shrink-0" />
             <span className="font-mono text-mono-sm text-accent uppercase tracking-wider truncate">
-              ROM / LUT EDITOR — {node.label} ({depth}x{dataBits})
+              {node.type === 'RAM_LUT' ? 'RAM' : 'ROM / LUT'} EDITOR — {node.label} ({depth}x{dataBits})
             </span>
           </div>
           <button
@@ -257,13 +293,9 @@ export function MemoryEditor({ embedded = false }: { embedded?: boolean }) {
             className="w-full px-2 py-1 bg-canvas border border-outline rounded-sm font-mono text-[11px] text-on-surface focus:outline-none focus:border-primary"
           />
           <div className="flex items-center justify-between gap-2">
-            {errorMsg ? (
-              <span className="font-mono text-[10px] text-[#EF4444]">{errorMsg}</span>
-            ) : (
-              <span className="font-mono text-[10px] text-on-surface-variant">
-                Accepts hex (0x3F / 3F) or binary (0b0101), max 64 KB cap.
-              </span>
-            )}
+            <span className="font-mono text-[10px] text-on-surface-variant">
+              Accepts hex (0x3F / 3F), binary (0b0101), and # comments.
+            </span>
             <button
               type="button"
               onClick={handleImportCsv}
@@ -272,6 +304,12 @@ export function MemoryEditor({ embedded = false }: { embedded?: boolean }) {
               LOAD VALUES
             </button>
           </div>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div role="alert" className="px-3 py-1 border-b border-outline font-mono text-[10px] text-[#EF4444]">
+          {errorMsg}
         </div>
       )}
 
@@ -306,7 +344,11 @@ export function MemoryEditor({ embedded = false }: { embedded?: boolean }) {
       {/* Footer */}
       <div className="px-3 py-2 border-t border-outline bg-surface flex items-center justify-between shrink-0">
         <span className="font-mono text-[10px] text-on-surface-variant">
-          A0..A{addressBits - 1} address inputs · D0..D{dataBits - 1} outputs (64 KB DoS guard active)
+          A0..A{addressBits - 1} address inputs ·{' '}
+          {node.type === 'RAM_LUT'
+            ? `DI0..DI${dataBits - 1} inputs / DO0..DO${dataBits - 1} outputs`
+            : `D0..D${dataBits - 1} outputs`}{' '}
+          ({depth} words)
         </span>
         <div className="flex items-center gap-2">
           <button
@@ -321,7 +363,7 @@ export function MemoryEditor({ embedded = false }: { embedded?: boolean }) {
             onClick={handleApply}
             className="px-3 py-1 bg-primary border border-primary rounded-sm font-mono text-[10px] text-on-primary font-semibold hover:bg-primary-strong transition-colors"
           >
-            APPLY TO ROM
+            APPLY TO {node.type === 'RAM_LUT' ? 'RAM' : 'ROM'}
           </button>
         </div>
       </div>

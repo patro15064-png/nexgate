@@ -165,6 +165,9 @@ function cloneNodes(nodes: CircuitNode[]): CircuitNode[] {
     romConfig: n.romConfig
       ? { ...n.romConfig, table: [...n.romConfig.table] }
       : undefined,
+    ramConfig: n.ramConfig
+      ? { ...n.ramConfig, table: [...n.ramConfig.table] }
+      : undefined,
     pinFaults: n.pinFaults ? { ...n.pinFaults } : undefined,
   }));
 }

@@ -74,7 +74,7 @@ export function PartsLibraryView() {
     { key: 'plexers', title: 'PLEXERS (MUX / DEMUX)', items: filtered.filter((c) => c.category === 'plexers') },
     { key: 'displays', title: 'DISPLAYS & 4-BIT BUS', items: filtered.filter((c) => c.category === 'displays') },
     ...(workspaceMode === 'research'
-      ? [{ key: 'memory', title: 'CUSTOM ROM / LUT', items: filtered.filter((c) => c.category === 'memory') }]
+      ? [{ key: 'memory', title: 'RAM / ROM / LUT', items: filtered.filter((c) => c.category === 'memory') }]
       : []),
   ];
 

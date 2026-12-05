@@ -205,13 +205,13 @@ export function RightStudioInspector({
                     </div>
                   </div>
 
-                  {selectedNode.type === 'ROM_LUT' && (
+                  {(selectedNode.type === 'ROM_LUT' || selectedNode.type === 'RAM_LUT') && (
                     <button
                       type="button"
                       onClick={() => setMemoryEditorNodeId(selectedNode.id)}
                       className="w-full py-1.5 px-2 bg-primary-strong border border-primary rounded-sm text-[10px] text-on-surface font-semibold uppercase hover:bg-primary hover:text-on-primary transition-colors"
                     >
-                      OPEN ROM / LUT IN BOTTOM HEX EDITOR
+                      OPEN {selectedNode.type === 'RAM_LUT' ? 'RAM' : 'ROM / LUT'} IN BOTTOM HEX EDITOR
                     </button>
                   )}
 

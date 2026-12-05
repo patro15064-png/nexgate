@@ -413,6 +413,33 @@ export function generateStructuralVerilog(
       continue;
     }
 
+    if (node.type === 'RAM_LUT') {
+      const cfg = node.ramConfig ?? { addressBits: 4, dataBits: 4, table: [] };
+      const depth = 1 << cfg.addressBits;
+      const addrBits = Array.from({ length: cfg.addressBits }, (_, i) =>
+        netOf(node.id, `A${cfg.addressBits - 1 - i}`),
+      );
+      const dataInputs = Array.from({ length: cfg.dataBits }, (_, i) =>
+        netOf(node.id, `DI${i}`),
+      );
+      const dataOutputs = Array.from({ length: cfg.dataBits }, (_, i) =>
+        netOf(node.id, `DO${i}`),
+      );
+      const memName = uniqueIdent(`${inst}_mem`, 'ram_mem');
+      const clkNet = netOf(node.id, 'CLK');
+      const weNet = netOf(node.id, 'WE');
+      lines.push(`  reg [${cfg.dataBits - 1}:0] ${memName} [0:${depth - 1}];`);
+      lines.push(`  always @(posedge ${clkNet}) begin`);
+      lines.push(`    if (${weNet}) ${memName}[{${addrBits.join(', ')}}] <= {${dataInputs.join(', ')}};`);
+      lines.push(`  end`);
+      for (let b = 0; b < cfg.dataBits; b++) {
+        if (dataOutputs[b]) {
+          lines.push(`  assign ${dataOutputs[b]} = ${memName}[{${addrBits.join(', ')}}][${b}];`);
+        }
+      }
+      continue;
+    }
+
     // Behavioral comment stub for multi-gate 74xx DIP packages / custom blocks
     const cleanComment = sanitizeVerilogIdentifier(node.type, 'ic');
     const pinConns = node.pins
