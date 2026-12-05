@@ -25,6 +25,7 @@ import {
 import {
   generateCircuitikzExport,
   generateStructuralVerilog,
+  generateStructuralVhdl,
   generateVcdExport,
 } from '../utils/academicExport';
 import { buildSavedCircuitSnapshot } from '../utils/vaultStorage';
@@ -53,7 +54,7 @@ export function ExportModal() {
 
   const [theme, setTheme] = useState<ExportTheme>('dark');
   const [busyPng, setBusyPng] = useState(false);
-  const [academicFormat, setAcademicFormat] = useState<'tex' | 'verilog' | 'vcd'>('tex');
+  const [academicFormat, setAcademicFormat] = useState<'tex' | 'verilog' | 'vhdl' | 'vcd'>('tex');
   const [copiedKey, setCopiedKey] = useState<'md' | 'url' | 'academic' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -113,6 +114,9 @@ export function ExportModal() {
     if (academicFormat === 'verilog') {
       return generateStructuralVerilog(nodes, wires, circuitName);
     }
+    if (academicFormat === 'vhdl') {
+      return generateStructuralVhdl(nodes, wires, circuitName);
+    }
     return generateVcdExport(nodes, undefined, circuitName);
   }, [exportModalOpen, workspaceMode, academicFormat, nodes, wires, circuitName]);
 
@@ -121,7 +125,14 @@ export function ExportModal() {
   const slug = safeFilenameSlug(circuitName);
 
   const handleDownloadAcademic = () => {
-    const ext = academicFormat === 'tex' ? 'tex' : academicFormat === 'verilog' ? 'v' : 'vcd';
+    const ext =
+      academicFormat === 'tex'
+        ? 'tex'
+        : academicFormat === 'verilog'
+          ? 'v'
+          : academicFormat === 'vhdl'
+            ? 'vhd'
+            : 'vcd';
     const blob = new Blob([academicOutput], { type: 'text/plain;charset=utf-8' });
     triggerFileDownload(blob, `${slug}.${ext}`);
   };
@@ -346,7 +357,7 @@ export function ExportModal() {
                 <span>4. ACADEMIC & HDL EXPORTS (RESEARCH MODE)</span>
               </span>
               <div className="flex items-center gap-1">
-                {(['tex', 'verilog', 'vcd'] as const).map((fmt) => (
+                {(['tex', 'verilog', 'vhdl', 'vcd'] as const).map((fmt) => (
                   <button
                     key={fmt}
                     type="button"
@@ -361,7 +372,9 @@ export function ExportModal() {
                       ? 'CIRCUITIKZ (.TEX)'
                       : fmt === 'verilog'
                         ? 'VERILOG (.V)'
-                        : 'WAVEFORM (.VCD)'}
+                        : fmt === 'vhdl'
+                          ? 'VHDL (.VHD)'
+                          : 'WAVEFORM (.VCD)'}
                   </button>
                 ))}
               </div>

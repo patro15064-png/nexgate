@@ -4,6 +4,7 @@ import { useCircuitStore } from '../store/useCircuitStore';
 import {
   generateCircuitikzExport,
   generateStructuralVerilog,
+  generateStructuralVhdl,
 } from '../utils/academicExport';
 import { triggerFileDownload } from '../utils/export';
 
@@ -17,12 +18,15 @@ export function LiveHdlPanel() {
   const circuitName = useCircuitStore((s) => s.circuitName);
   const setTestbenchModalOpen = useCircuitStore((s) => s.setTestbenchModalOpen);
 
-  const [tab, setTab] = useState<'verilog' | 'tex' | 'testbench'>('verilog');
+  const [tab, setTab] = useState<'verilog' | 'vhdl' | 'tex' | 'testbench'>('verilog');
   const [copied, setCopied] = useState(false);
 
   const hdlCode = useMemo(() => {
     if (tab === 'verilog') {
       return generateStructuralVerilog(nodes, wires, circuitName);
+    }
+    if (tab === 'vhdl') {
+      return generateStructuralVhdl(nodes, wires, circuitName);
     }
     return generateCircuitikzExport(nodes, wires, circuitName);
   }, [tab, nodes, wires, circuitName]);
@@ -38,7 +42,7 @@ export function LiveHdlPanel() {
   };
 
   const handleDownload = () => {
-    const ext = tab === 'verilog' ? 'v' : 'tex';
+    const ext = tab === 'verilog' ? 'v' : tab === 'vhdl' ? 'vhd' : 'tex';
     const slug =
       circuitName
         .trim()
@@ -53,7 +57,7 @@ export function LiveHdlPanel() {
     <div className="flex-1 flex flex-col min-h-0 bg-surface-container">
       {/* Header Tabs */}
       <div className="border-b border-outline bg-surface flex items-stretch justify-between shrink-0">
-        <div className="grid grid-cols-3 flex-1">
+        <div className="grid grid-cols-4 flex-1">
           <button
             type="button"
             onClick={() => setTab('verilog')}
@@ -64,6 +68,17 @@ export function LiveHdlPanel() {
             }`}
           >
             VERILOG .V
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('vhdl')}
+            className={`py-1.5 px-2 font-mono text-[10px] uppercase border-r border-outline border-b-2 transition-colors ${
+              tab === 'vhdl'
+                ? 'bg-surface-container text-accent font-semibold border-b-primary'
+                : 'text-on-surface-variant border-b-transparent hover:text-on-surface'
+            }`}
+          >
+            VHDL .VHD
           </button>
           <button
             type="button"
@@ -113,7 +128,7 @@ export function LiveHdlPanel() {
         <div className="flex-1 flex flex-col min-h-0">
           <div className="px-2.5 py-1.5 border-b border-outline bg-surface-container flex items-center justify-between shrink-0">
             <span className="font-mono text-[9px] text-on-surface-variant">
-              LIVE IEEE-1364 / TeX-ESCAPED OUTPUT
+              LIVE IEEE-1364 / VHDL-2008 / TeX-ESCAPED OUTPUT
             </span>
             <div className="flex items-center gap-1">
               <button
@@ -130,7 +145,7 @@ export function LiveHdlPanel() {
                 className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-surface border border-outline rounded-sm font-mono text-[9px] text-accent hover:border-primary"
               >
                 <Download className="w-2.5 h-2.5" />
-                <span>.{tab === 'verilog' ? 'V' : 'TEX'}</span>
+                <span>.{tab === 'verilog' ? 'V' : tab === 'vhdl' ? 'VHD' : 'TEX'}</span>
               </button>
             </div>
           </div>

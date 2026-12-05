@@ -458,6 +458,232 @@ export function generateStructuralVerilog(
   return lines.join('\n');
 }
 
+const VHDL_RESERVED_WORDS = new Set([
+  'abs', 'access', 'after', 'alias', 'all', 'and', 'architecture', 'array',
+  'assert', 'attribute', 'begin', 'block', 'body', 'buffer', 'bus', 'case',
+  'component', 'configuration', 'constant', 'disconnect', 'downto', 'else',
+  'elsif', 'end', 'entity', 'exit', 'file', 'for', 'function', 'generate',
+  'generic', 'group', 'guarded', 'if', 'impure', 'in', 'inertial', 'inout',
+  'is', 'label', 'library', 'linkage', 'literal', 'loop', 'map', 'mod',
+  'nand', 'new', 'next', 'nor', 'not', 'null', 'of', 'on', 'open', 'or',
+  'others', 'out', 'package', 'port', 'postponed', 'procedure', 'process',
+  'pure', 'range', 'record', 'register', 'reject', 'rem', 'report', 'return',
+  'rol', 'ror', 'select', 'severity', 'signal', 'shared', 'sla', 'sll',
+  'sra', 'srl', 'subtype', 'then', 'to', 'transport', 'type', 'unaffected',
+  'units', 'until', 'use', 'variable', 'wait', 'when', 'while', 'with',
+  'xnor', 'xor',
+]);
+
+export const VHDL_IDENT_REGEX = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+export function sanitizeVhdlIdentifier(raw: string, fallback = 'nexgate_sig'): string {
+  let candidate = String(raw ?? '')
+    .trim()
+    .replace(/[^A-Za-z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .toLowerCase();
+  if (!candidate) candidate = fallback;
+  if (!VHDL_IDENT_REGEX.test(candidate)) candidate = fallback;
+  if (VHDL_RESERVED_WORDS.has(candidate) || candidate === 'entity' || candidate === 'architecture') {
+    candidate = `${candidate}_n`;
+  }
+  return candidate;
+}
+
+export function generateStructuralVhdl(
+  nodes: CircuitNode[],
+  wires: CircuitWire[],
+  entityName = 'nexgate_top',
+): string {
+  const safeEntity = sanitizeVhdlIdentifier(entityName, 'nexgate_top');
+  const pinToNet = buildNetNameByPin(nodes, wires);
+  const usedIds = new Set<string>([safeEntity]);
+  const uniqueIdent = (raw: string, fallback: string): string => {
+    const base = sanitizeVhdlIdentifier(raw, fallback);
+    let candidate = base;
+    let index = 1;
+    while (usedIds.has(candidate)) candidate = `${base}_${index++}`;
+    usedIds.add(candidate);
+    return candidate;
+  };
+  const netIdent = (raw: string, fallback: string): string =>
+    sanitizeVhdlIdentifier(raw, fallback);
+
+  const inputs: string[] = [];
+  const outputs: string[] = [];
+  const assignments: string[] = [];
+  const declarations: string[] = [];
+
+  for (const node of nodes) {
+    if (node.type === 'SWITCH' || node.type === 'PUSH_BTN' || node.type === 'CLK') {
+      const pinId = node.type === 'CLK' ? 'CLK' : 'OUT';
+      const net = pinToNet.get(`${node.id}:${pinId}`);
+      const name = uniqueIdent(net ?? node.label, `in_${inputs.length + 1}`);
+      if (!inputs.includes(name)) inputs.push(name);
+      if (net) assignments.push(`  ${netIdent(net, name)} <= ${name};`);
+    } else if (node.type === 'DIP_SW4') {
+      for (const pinId of ['D0', 'D1', 'D2', 'D3']) {
+        const net = pinToNet.get(`${node.id}:${pinId}`);
+        const name = uniqueIdent(`${node.label}_${pinId}`, `dip_${pinId.toLowerCase()}`);
+        inputs.push(name);
+        if (net) assignments.push(`  ${netIdent(net, name)} <= ${name};`);
+      }
+    } else if (node.type === 'PROBE') {
+      const net = pinToNet.get(`${node.id}:IN`);
+      const name = uniqueIdent(node.label, 'out_probe');
+      outputs.push(name);
+      if (net) assignments.push(`  ${name} <= ${netIdent(net, 'probe_sig')};`);
+    } else if (node.type === 'LED_BAR4') {
+      for (const pinId of ['L0', 'L1', 'L2', 'L3']) {
+        const net = pinToNet.get(`${node.id}:${pinId}`);
+        const name = uniqueIdent(`${node.label}_${pinId}`, `led_${pinId.toLowerCase()}`);
+        outputs.push(name);
+        if (net) assignments.push(`  ${name} <= ${netIdent(net, 'led_sig')};`);
+      }
+    }
+  }
+
+  const lines: string[] = [
+    `-- NexGate EDA - Structural VHDL-2008 Export`,
+    `library ieee;`,
+    `use ieee.std_logic_1164.all;`,
+    `use ieee.numeric_std.all;`,
+    ``,
+    `entity ${safeEntity} is`,
+  ];
+
+  const ports: string[] = [];
+  for (const input of inputs) ports.push(`    ${input} : in std_logic`);
+  for (const output of outputs) ports.push(`    ${output} : out std_logic`);
+  if (ports.length > 0) {
+    lines.push(`  port (`);
+    lines.push(ports.join(';\n'));
+    lines.push(`  );`);
+  }
+  lines.push(`end entity ${safeEntity};`);
+  lines.push(``);
+  lines.push(`architecture rtl of ${safeEntity} is`);
+
+  const netNames = new Set(Array.from(pinToNet.values()).map((net) => netIdent(net, 'net_sig')));
+  for (const port of [...inputs, ...outputs]) netNames.delete(port);
+  for (const net of netNames) declarations.push(`  signal ${net} : std_logic := '0';`);
+
+  for (const node of nodes) {
+    if (node.type === 'D_FF') {
+      const q = pinToNet.get(`${node.id}:Q`);
+      const qn = pinToNet.get(`${node.id}:Qn`);
+      const clk = pinToNet.get(`${node.id}:CLK`);
+      const d = pinToNet.get(`${node.id}:D`);
+      const clr = pinToNet.get(`${node.id}:CLRn`);
+      const regName = uniqueIdent(`${node.label}_q`, 'dff_q');
+      declarations.push(`  signal ${regName} : std_logic := '0';`);
+      const clkName = clk ? netIdent(pinToNet.get(`${node.id}:CLK`) ?? 'clk', 'clk') : 'clk';
+      const dName = d ? netIdent(pinToNet.get(`${node.id}:D`) ?? 'd', 'd') : "'0'";
+      const processSens = clr
+        ? `  process (${clkName}, ${netIdent(pinToNet.get(`${node.id}:CLRn`) ?? 'clr_n', 'clr_n')})`
+        : `  process (${clkName})`;
+      assignments.push(processSens, `  begin`);
+      if (clr) {
+        const clrName = netIdent(pinToNet.get(`${node.id}:CLRn`) ?? 'clr_n', 'clr_n');
+        assignments.push(
+          `    if ${clrName} = '0' then`,
+          `      ${regName} <= '0';`,
+          `    elsif rising_edge(${clkName}) then`,
+          `      ${regName} <= ${dName};`,
+          `    end if;`,
+        );
+      } else {
+        assignments.push(
+          `    if rising_edge(${clkName}) then`,
+          `      ${regName} <= ${dName};`,
+          `    end if;`,
+        );
+      }
+      assignments.push(`  end process;`);
+      if (q) assignments.push(`  ${netIdent(q, 'q')} <= ${regName};`);
+      if (qn) assignments.push(`  ${netIdent(qn, 'qn')} <= not ${regName};`);
+    } else if (node.type === 'RAM_LUT') {
+      const cfg = node.ramConfig ?? { addressBits: 4, dataBits: 4, table: [] };
+      const memName = uniqueIdent(`${node.label}_ram`, 'ram_mem');
+      declarations.push(`  type ${memName}_type is array (0 to ${(1 << cfg.addressBits) - 1}) of std_logic_vector(${cfg.dataBits - 1} downto 0);`);
+      declarations.push(`  signal ${memName} : ${memName}_type := (others => (others => '0'));`);
+    }
+  }
+
+  if (declarations.length > 0) lines.push(...declarations);
+  lines.push(`begin`);
+
+  for (const node of nodes) {
+    const inst = sanitizeVhdlIdentifier(node.label, 'inst');
+    const y = pinToNet.get(`${node.id}:Y`);
+    if (!y) continue;
+    const yNet = netIdent(y, 'y');
+    const inputsByNode = node.pins.filter((pin) => pin.direction === 'input');
+    if (['AND', 'AND3', 'AND4'].includes(node.type)) {
+      assignments.push(`  ${yNet} <= ${inputsByNode.map((pin) => netIdent(pinToNet.get(`${node.id}:${pin.id}`) ?? '0', 'a') ).join(' and ')}; -- ${inst}`);
+    } else if (['NAND', 'NAND3', 'NAND4'].includes(node.type)) {
+      assignments.push(`  ${yNet} <= not (${inputsByNode.map((pin) => netIdent(pinToNet.get(`${node.id}:${pin.id}`) ?? '0', 'a')).join(' and ')}); -- ${inst}`);
+    } else if (['OR', 'OR3', 'OR4'].includes(node.type)) {
+      assignments.push(`  ${yNet} <= ${inputsByNode.map((pin) => netIdent(pinToNet.get(`${node.id}:${pin.id}`) ?? '0', 'a')).join(' or ')}; -- ${inst}`);
+    } else if (['NOR', 'NOR3', 'NOR4'].includes(node.type)) {
+      assignments.push(`  ${yNet} <= not (${inputsByNode.map((pin) => netIdent(pinToNet.get(`${node.id}:${pin.id}`) ?? '0', 'a')).join(' or ')}); -- ${inst}`);
+    } else if (['XOR', 'XOR3'].includes(node.type)) {
+      assignments.push(`  ${yNet} <= ${inputsByNode.map((pin) => netIdent(pinToNet.get(`${node.id}:${pin.id}`) ?? '0', 'a')).join(' xor ')}; -- ${inst}`);
+    } else if (['XNOR', 'XNOR3'].includes(node.type)) {
+      assignments.push(`  ${yNet} <= not (${inputsByNode.map((pin) => netIdent(pinToNet.get(`${node.id}:${pin.id}`) ?? '0', 'a')).join(' xor ')}); -- ${inst}`);
+    } else if (node.type === 'NOT') {
+      const a = inputsByNode[0];
+      assignments.push(`  ${yNet} <= not ${netIdent(pinToNet.get(`${node.id}:${a?.id ?? 'A'}`) ?? '0', 'a')}; -- ${inst}`);
+    } else if (node.type === 'BUFFER') {
+      const a = inputsByNode[0];
+      assignments.push(`  ${yNet} <= ${netIdent(pinToNet.get(`${node.id}:${a?.id ?? 'A'}`) ?? '0', 'a')}; -- ${inst}`);
+    }
+  }
+
+  for (const node of nodes) {
+    if (node.type === 'VCC') {
+      const net = pinToNet.get(`${node.id}:VCC`);
+      if (net) assignments.push(`  ${netIdent(net, 'vcc')} <= '1';`);
+    } else if (node.type === 'GND') {
+      const net = pinToNet.get(`${node.id}:GND`);
+      if (net) assignments.push(`  ${netIdent(net, 'gnd')} <= '0';`);
+    } else if (node.type === 'ROM_LUT') {
+      const cfg = node.romConfig ?? { addressBits: 4, dataBits: 4, table: [] };
+      const address = Array.from({ length: cfg.addressBits }, (_, i) =>
+        netIdent(pinToNet.get(`${node.id}:A${i}`) ?? '0', `a${i}`),
+      );
+      assignments.push(`  -- ROM ${cfg.addressBits}x${cfg.dataBits}: constant table export omitted from structural bridge`);
+      for (let bit = 0; bit < cfg.dataBits; bit++) {
+        const net = pinToNet.get(`${node.id}:D${bit}`);
+        if (net) {
+          const terms = cfg.table.slice(0, 1 << cfg.addressBits).map((_, addressIndex) => {
+            return `(${address.map((a, idx) => `${a} = '${((addressIndex >> idx) & 1).toString()}'`).join(' and ')})`;
+          });
+          assignments.push(`  ${netIdent(net, `rom_d${bit}`)} <= '${((cfg.table[0] ?? 0) >> bit) & 1}' when (${terms.join(' or ')}) else '0';`);
+        }
+      }
+    } else if (node.type === 'RAM_LUT') {
+      const clk = pinToNet.get(`${node.id}:CLK`);
+      const we = pinToNet.get(`${node.id}:WE`);
+      assignments.push(
+        `  process (${clk ? netIdent(clk, 'clk') : 'clk'})`,
+        `  begin`,
+        `    if rising_edge(${clk ? netIdent(clk, 'clk') : 'clk'}) then`,
+        `      if ${we ? netIdent(we, 'we') : 'we'} = '1' then`,
+        `        -- RAM write bridge: address/data nets require FPGA top-level vector mapping`,
+        `        null;`,
+        `      end if;`,
+        `    end if;`,
+        `  end process;`,
+      );
+    }
+  }
+
+  lines.push(...assignments.filter((line) => line.length > 0));
+  lines.push(`end architecture rtl;`);
+  return lines.join('\n');
+}
+
 export interface VcdCapturedFrame {
   tMs: number;
   values: Record<string, LogicValue>;

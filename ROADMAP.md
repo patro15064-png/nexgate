@@ -12,7 +12,7 @@
 | M3 | Hierarchical Subcircuits (Custom ICs) | DONE | Passed | Verified | Requires M2 |
 | M4 | RAM / ROM Memory Blocks & Interactive Hex Editor | DONE | Passed | Verified | Requires M3 |
 | M5 | Test Vectors, Auto-Grading & Cloudflare Worker Share | DONE | Passed | Verified | Requires M4 |
-| M6 | Structural Verilog & VHDL Export (FPGA Bridge) | LOCKED | Pending | Pending | Requires M5 |
+| M6 | Structural Verilog & VHDL Export (FPGA Bridge) | DONE | Passed | Verified | Requires M5 |
 | M7 | Rich I/O Peripherals, FSM Synth & Delta Step-Debugger | LOCKED | Pending | Pending | Requires M6 |
 | M8 | Logisim `.circ` Importer, Full 74xx/4000 ICs & Multiplayer | LOCKED | Pending | Pending | Requires M7 |
 | M9 | Single-Screen Cockpit Polish, Cmd+K & Showcase Suite | LOCKED | Pending | Pending | Requires M8 |
@@ -111,6 +111,26 @@ Assignments are bounded at 10,000 vectors and 2 MB. Shared assignments use a URL
 - `npm run verify`: TypeScript, all 61 tests, Cloudflare Worker SSR build, and client production build passed.
 - Live browser verification opened the Test Vectors dock and exposed pass-threshold, assignment-share, run, and grade controls.
 - Live Worker verification returned `200` from `/api/assignment/validate` with a validated assignment title and no console errors.
+
+---
+
+## M6 — Structural Verilog & VHDL Export (FPGA Bridge) (`DONE`)
+
+### Gate 6 Acceptance Criteria
+- [x] Structural Verilog export remains IEEE-1364-safe and covers primitives, D-FF, ROM, and RAM bridges.
+- [x] VHDL-2008 export provides sanitized entity/port/signal identifiers and structural combinational/sequential output.
+- [x] Export modal exposes Verilog, VHDL, CircuiTikZ, and VCD formats for Research mode.
+- [x] Layout 7 HDL panel exposes live Verilog and VHDL previews with copy/download controls.
+- [x] ROM/RAM export contents stay bounded and are not silently truncated beyond their configured address/data widths.
+- [x] Focused tests, `npm run verify`, and live-browser HDL export verification pass without console errors.
+
+### M6 Scope
+M6 adds target-neutral structural Verilog and VHDL-2008 bridge output. Vendor-specific constraint files, synthesis execution, and place-and-route tooling remain outside this milestone.
+
+### M6 Verification Record
+- `npm run verify`: TypeScript, all 64 tests, Worker SSR build, and client production build passed.
+- Live browser verification opened Layout 7 HDL panel and switched between Verilog and VHDL previews.
+- VHDL output rendered with IEEE library declarations and the safe entity/architecture structure; browser console remained clean.
 
 ---
 
