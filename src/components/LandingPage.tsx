@@ -34,16 +34,16 @@ const TOAST_HOLD_MS = 3800;
 const TOAST_EXIT_MS = 320;
 
 const HERO_TAGLINE =
-  'Browser-native Digital Logic & 74xx TTL Simulator built for engineering labs.';
-const HEADLINE_1 = 'Interactive 74LS00 DIP-14 Schematic';
-const HEADLINE_2 = 'Built for University Digital Logic Labs';
+  'Browser-native Analog, Digital & Mixed-Signal Circuit Simulator for engineering labs.';
+const HEADLINE_1 = 'Live Mixed-Signal & IC Schematic';
+const HEADLINE_2 = 'Built for Every Circuit Engineering Lab';
 const HEADLINE_3 = 'NexGate vs. CircuitVerse';
-const HEADLINE_4 = 'Four-Step Lab Simulation Workflow';
+const HEADLINE_4 = 'Four-Step Circuit Simulation Workflow';
 
 const TERM_LINES = [
-  { text: 'loading 74LS00 DIP-14 ... OK', delay: '4s' },
-  { text: 'VCC +5.00V | GND 0V | pins valid', delay: '8s' },
-  { text: 'simulation running | 8 channels armed', delay: '12s' },
+  { text: 'loading SPICE MNA + 4-state engine ... OK', delay: '4s' },
+  { text: 'VCC +5.00V | 74LS00 + RLC + Semi ... valid', delay: '8s' },
+  { text: 'simulation running | 8-ch scope + AC Bode', delay: '12s' },
 ] as const;
 
 const ARC_STEP = 9;
@@ -1028,8 +1028,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                         color: 'var(--lp-text-muted)',
                       }}
                     >
-                      <span style={{ color: 'var(--lp-accent-tint)' }}>NEXGATE • TTL INIT LOG</span>
-                      <span>74LS00</span>
+                      <span style={{ color: 'var(--lp-accent-tint)' }}>NEXGATE • ENGINE INIT LOG</span>
+                      <span>MNA + 4-STATE</span>
                     </div>
                     <div className="p-3 flex flex-col gap-1.5 font-mono text-[12px] leading-5">
                       {TERM_LINES.map((line) => (
@@ -1077,7 +1077,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                     <line x1="1" y1="9.5" x2="3" y2="9.5" stroke="#A1A1AA" strokeWidth="1.2" />
                     <line x1="11" y1="7" x2="13" y2="7" stroke="#A78BFA" strokeWidth="1.2" />
                   </svg>
-                  <span>74XX TTL DIP-14/16</span>
+                  <span>SPICE MNA + 74XX ICS</span>
                 </span>
 
                 <span
@@ -1096,7 +1096,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                       fill="none"
                     />
                   </svg>
-                  <span>8-CH LOGIC ANALYZER</span>
+                  <span>8-CH SCOPE + AC BODE</span>
                 </span>
 
                 <span
@@ -1165,8 +1165,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                     style={typeCharsStyle(HEADLINE_1.length)}
                   >
                     <span className="nx-type-text">
-                      Interactive 74LS00{' '}
-                      <span style={{ color: 'var(--lp-text-muted)' }}>DIP-14 Schematic</span>
+                      Live Mixed-Signal &amp;{' '}
+                      <span style={{ color: 'var(--lp-text-muted)' }}>IC Schematic</span>
                     </span>
                   </span>
                 </h2>
@@ -1204,7 +1204,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                       className="hidden sm:flex items-center gap-gutter-lg font-mono text-mono-sm tabular-nums"
                       style={{ color: 'var(--lp-text-muted)' }}
                     >
-                      <span>IC: 74LS00 DIP-14</span>
+                      <span>ENGINE: MNA + 74LS00</span>
                       <span>VCC: +5.00V</span>
                       <span style={{ color: 'var(--lp-accent)' }}>SIM: RUNNING</span>
                     </div>
@@ -1529,8 +1529,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                     style={typeCharsStyle(HEADLINE_2.length)}
                   >
                     <span className="nx-type-text">
-                      Built for University{' '}
-                      <span style={{ color: 'var(--lp-text-muted)' }}>Digital Logic Labs</span>
+                      Built for Every{' '}
+                      <span style={{ color: 'var(--lp-text-muted)' }}>Circuit Engineering Lab</span>
                     </span>
                   </span>
                 </h2>
@@ -1570,24 +1570,24 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                           className="font-mono text-mono-md uppercase tracking-wider"
                           style={{ color: 'var(--lp-text)' }}
                         >
-                          74XX TTL ICS
+                          ANALOG, SEMI &amp; 74XX
                         </h3>
                         <span
                           className="font-mono text-mono-sm tabular-nums"
                           style={{ color: 'var(--lp-accent-tint)' }}
                         >
-                          DIP-14/16
+                          MNA + DIP
                         </span>
                       </header>
                       <p
                         className="font-body text-body-md text-pretty"
                         style={{ color: 'var(--lp-text-muted)' }}
                       >
-                        Pin-accurate DIP-14/DIP-16 packages (74LS00, 74LS73N, 74LS47D, 74LS83) with live VCC/GND validation.
+                        RLC passives, diodes, BJTs, MOSFETs, op-amps, 555 timers, and pin-accurate 74xx/4000 ICs with SPICE + 4-state coupling.
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-1.5 pt-2">
-                      {['74LS00', '74LS73N', '74LS47D', '74LS83', 'VCC/GND'].map((tag) => (
+                      {['SPICE MNA', 'BJT/MOSFET', 'OP-AMP', '74LS/CMOS', 'VCC/GND'].map((tag) => (
                         <span
                           key={tag}
                           className="px-2 py-0.5 rounded-sm font-mono text-mono-sm"
@@ -1613,24 +1613,24 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                           className="font-mono text-mono-md uppercase tracking-wider"
                           style={{ color: 'var(--lp-text)' }}
                         >
-                          VIRTUAL INSTRUMENTS
+                          MIXED-SIGNAL SCOPES
                         </h3>
                         <span
                           className="font-mono text-mono-sm tabular-nums"
                           style={{ color: 'var(--lp-accent-tint)' }}
                         >
-                          8-CH
+                          8-CH + AC
                         </span>
                       </header>
                       <p
                         className="font-body text-body-md text-pretty"
                         style={{ color: 'var(--lp-text-muted)' }}
                       >
-                        Integrated 8-Channel Logic Analyzer and bidirectional Logic Converter (Truth Table ↔ Boolean SOP/POS ↔ Auto-Wired Gates).
+                        Integrated 8-Channel oscilloscope &amp; logic analyzer (TIME + AC Bode), voltmeters, and bidirectional K-Map Converter.
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-1.5 pt-2">
-                      {['8-CH ANALYZER', 'TRUTH TABLE', 'SOP/POS', 'AUTO-WIRED'].map((tag) => (
+                      {['8-CH SCOPE', 'AC BODE', 'TRUTH TABLE', 'ADC/DAC'].map((tag) => (
                         <span
                           key={tag}
                           className="px-2 py-0.5 rounded-sm font-mono text-mono-sm"
@@ -1669,7 +1669,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                         className="font-body text-body-md text-pretty"
                         style={{ color: 'var(--lp-text-muted)' }}
                       >
-                        One-click print-mode PNG/SVG schematics and Markdown Truth Tables with zero UI clutter.
+                        One-click print-mode PNG/SVG schematics, HDL/CircuiTikZ exports, and Markdown tables with zero UI clutter.
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-1.5 pt-2">
@@ -1699,8 +1699,8 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                   }}
                 >
                   {[
-                    { num: '14/16', label: 'DIP IC PIN PACKAGES' },
-                    { num: '8-CH', label: 'LOGIC ANALYZER' },
+                    { num: '43+74', label: 'ANALOG & DIGITAL ICS' },
+                    { num: '8-CH', label: 'TIME + AC BODE SCOPE' },
                     { num: '90°', label: 'ORTHOGONAL ROUTING' },
                     { num: '0', label: 'LOGIN REQUIRED' },
                   ].map((stat, idx) => (
@@ -1823,22 +1823,22 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                       {[
                         [
                           'Component Realism',
-                          'Pin-accurate 74xx DIP ICs + VCC/GND checks',
-                          'Abstract gate blocks only',
+                          'SPICE MNA analog, semiconductors, op-amps & 74xx DIP ICs',
+                          'Abstract digital gate blocks only',
                         ],
                         [
                           'Waveform Analysis',
-                          'Integrated 8-Channel Logic Analyzer',
+                          'Integrated 8-Channel scope, TIME waveforms & AC Bode plots',
                           'Basic timing inspection',
                         ],
                         [
                           'EDA Workflow',
-                          'Dark-mode precision UI, key-bound switches, 90° routing',
+                          'Dark-mode precision UI, SPICE params, key switches & 90° routing',
                           'Legacy classroom web UI',
                         ],
                         [
                           'Lab Report Export',
-                          'Auto-cropped print PNG/SVG + Markdown tables',
+                          'Auto-cropped print PNG/SVG, HDL & Markdown tables',
                           'Standard canvas image export',
                         ],
                         [
@@ -1911,7 +1911,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                     style={typeCharsStyle(HEADLINE_4.length)}
                   >
                     <span className="nx-type-text">
-                      Four-Step Lab{' '}
+                      Four-Step Circuit{' '}
                       <span style={{ color: 'var(--lp-text-muted)' }}>Simulation Workflow</span>
                     </span>
                   </span>
@@ -1946,7 +1946,7 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                     {
                       step: '01 PLACE',
                       mark: '→',
-                      desc: 'Drag gates or 74xx DIP ICs onto the dot grid',
+                      desc: 'Drag RLC passives, transistors, op-amps, gates, or 74xx ICs onto the grid',
                       chip: '20PX SNAP',
                     },
                     {
@@ -1958,13 +1958,13 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                     {
                       step: '03 SIMULATE',
                       mark: '→',
-                      desc: 'Hit RUN, toggle via keys, inspect waveforms',
-                      chip: '8-CH WAVE',
+                      desc: 'Hit RUN for live DC/AC, transient & 4-state waveforms',
+                      chip: 'MNA + 8-CH',
                     },
                     {
                       step: '04 EXPORT',
                       mark: '✓',
-                      desc: 'Generate Truth Tables & print PNGs',
+                      desc: 'Export schematics, VCD waveforms & Markdown tables',
                       chip: 'PNG / SVG',
                     },
                   ].map((item, idx) => (
@@ -2017,9 +2017,9 @@ export function LandingPage({ onLaunch }: LandingPageProps) {
                   }}
                 >
                   {[
-                    { num: '74LS', label: 'PIN-ACCURATE TTL' },
-                    { num: '1–8', label: 'LOGIC PROBE CHANNELS' },
-                    { num: 'SOP/POS', label: 'TRUTH TABLE CONVERTER' },
+                    { num: 'SPICE', label: 'MNA + NONLINEAR MODELS' },
+                    { num: '1–8', label: 'ANALOG & LOGIC CHANNELS' },
+                    { num: 'AC / DC', label: 'TRANSIENT & BODE SWEEP' },
                     { num: 'MD/PNG', label: 'LAB REPORT OUTPUT' },
                   ].map((stat, idx) => (
                     <div

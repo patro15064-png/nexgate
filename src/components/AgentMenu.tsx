@@ -536,7 +536,7 @@ export function AgentMenu() {
                   READY — SELECT A SLASH COMMAND OR DESCRIBE A CIRCUIT
                 </div>
                 <p className="text-[12px] text-on-surface-variant mb-2 leading-snug">
-                  Proposed gates, 74xx ICs, and wires pass strict Zod validation and appear in an inline Diff Preview before mutating your schematic.
+                  Proposed analog/semiconductor parts, gates, 74xx ICs, SPICE parameters, and wires pass strict Zod validation and appear in an inline Diff Preview before mutating your schematic.
                 </p>
                 <div className="flex flex-col gap-1.5">
                   {AGENT_SLASH_COMMANDS.map((item) => (

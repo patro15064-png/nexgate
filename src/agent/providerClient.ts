@@ -52,23 +52,23 @@ export const AGENT_SLASH_COMMANDS: ReadonlyArray<{
 }> = [
   {
     command: '/build',
-    description: 'Synthesize and wire gates or 74xx DIP ICs onto the schematic',
+    description: 'Synthesize and wire analog, semiconductor, gate, or 74xx schematics',
     template: '/build ',
   },
   {
     command: '/debug',
-    description: 'Inspect floating pins, contention, oscillation, or missing VCC/GND',
-    template: '/debug Inspect current schematic for wiring or logic issues',
+    description: 'Inspect floating nets, V-loops, contention, oscillation, or missing VCC/GND',
+    template: '/debug Inspect current schematic for electrical or logic issues',
   },
   {
     command: '/explain',
-    description: 'Explain circuit architecture, truth table behavior & signal path',
+    description: 'Explain electrical/circuit behavior, operating points, truth tables & signal path',
     template: '/explain Explain how the placed circuit works step by step',
   },
   {
     command: '/optimize',
-    description: 'Simplify gate count, eliminate redundant stages & propose diff',
-    template: '/optimize Minimize gate count while preserving truth behavior',
+    description: 'Simplify stage/component count, bias values, or logic depth & propose diff',
+    template: '/optimize Minimize stage count while preserving circuit behavior',
   },
 ];
 
@@ -104,13 +104,13 @@ export function buildAgentSystemPrompt(): string {
   }).join('\n');
 
   return [
-    'You are the NexGate Digital Logic & 74xx TTL Schematic Agent.',
+    'You are the NexGate Universal Analog, Mixed-Signal & Digital Logic Schematic Agent.',
     'Always respond with a SINGLE valid JSON object matching this exact schema (no markdown commentary outside JSON):',
     '{',
     '  "summary": "Short one-line plan summary (max 280 chars)",',
-    '  "explanation": "Clear digital logic explanation, pin rationale, or debug findings",',
+    '  "explanation": "Clear electrical/circuit explanation (KVL/KCL, bias, gain, logic/pin rationale, or debug findings)",',
     '  "actions": [',
-    '    { "action": "add_node", "refId": "u1", "type": "COMPONENT_TYPE", "label": "OPTIONAL", "x": 160, "y": 160, "rotation": 0 },',
+    '    { "action": "add_node", "refId": "u1", "type": "COMPONENT_TYPE", "label": "OPTIONAL", "x": 160, "y": 160, "rotation": 0, "analogParams": { "resistance": 1000 } },',
     '    { "action": "connect_wire", "fromRef": "u1", "fromPinId": "PIN", "toRef": "u2", "toPinId": "PIN" },',
     '    { "action": "remove_node", "nodeId": "existing_id" },',
     '    { "action": "remove_wire", "wireId": "existing_id" },',
@@ -121,7 +121,8 @@ export function buildAgentSystemPrompt(): string {
     '}',
     '',
     'Rules:',
-    '- Coordinates MUST be multiples of 20 (grid snap). Space inputs at x=80..120, gates/ICs at x=280..520, probes/displays at x=680+, with >=120px vertical gap so components never overlap.',
+    '- Coordinates MUST be multiples of 20 (grid snap). Space inputs/sources at x=80..120, passives/semis/gates/ICs at x=280..520, meters/probes/displays at x=680+, with >=120px vertical gap so components never overlap.',
+    '- For analog or mixed-signal circuits, always include a GND node referenced to source negative terminals, pass valid optional "analogParams" (e.g. voltage, resistance, capacitance, inductance, bf, vth, aol), and never short two ideal voltage sources directly in parallel.',
     '- NEVER invent component types or pin IDs. Use ONLY exact types and pins below (i=input, o=output, b=bidirectional, p=power):',
     catalogLines,
     '- For /explain or read-only /debug with no fixes needed, set "actions": [{"action":"noop","reason":"analysis only"}].',
@@ -234,7 +235,7 @@ export async function sendProviderPrompt({
         Authorization: `Bearer ${trimmedKey}`,
         'HTTP-Referer':
           typeof window !== 'undefined' ? window.location.origin : 'https://nexgate.local',
-        'X-Title': 'NexGate Digital Logic Simulator',
+        'X-Title': 'NexGate Universal Circuit Simulator',
       };
       body = {
         model: resolvedModel,

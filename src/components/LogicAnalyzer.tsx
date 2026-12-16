@@ -745,13 +745,13 @@ export function LogicAnalyzer({
         <div className="flex items-center gap-2 shrink-0">
           {embedded ? (
             <span className="font-mono text-[10px] text-accent uppercase tracking-wider">
-              8-CH LOGIC ANALYZER
+              8-CH MIXED-SIGNAL SCOPE
             </span>
           ) : (
             <button
               type="button"
               onClick={() => setBottomAnalyzerOpen(!bottomAnalyzerOpen)}
-              title={bottomAnalyzerOpen ? 'Collapse Logic Analyzer' : 'Expand Logic Analyzer'}
+              title={bottomAnalyzerOpen ? 'Collapse Oscilloscope & Logic Analyzer' : 'Expand Oscilloscope & Logic Analyzer'}
               aria-expanded={bottomAnalyzerOpen}
               className="inline-flex items-center gap-1 font-mono text-[10px] text-accent uppercase tracking-wider hover:text-on-surface transition-colors"
             >
@@ -760,7 +760,7 @@ export function LogicAnalyzer({
               ) : (
                 <ChevronUp className="w-3.5 h-3.5" />
               )}
-              <span>8-CH LOGIC ANALYZER</span>
+              <span>8-CH MIXED-SIGNAL SCOPE</span>
             </button>
           )}
 

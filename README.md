@@ -232,11 +232,12 @@ The release gate is `npm run verify`, which runs strict TypeScript typechecking,
 - [x] **M9 — Cockpit & Showcase:** Seven-layout workspace, command palette, and six pre-wired demonstrations.
 - [x] **M10 — Release Documentation:** Updated architecture, security, verification, and deployment guidance.
 
-### Version 3.0 Universal Circuit Milestones (M11–M14)
+### Version 3.0 Universal Circuit Milestones (M11–M15)
 - [x] **M11 — MNA Analog Solver & Universal Component Library:** Crash-proof SPICE/MNA Newton-Raphson & Gear-2/Trapezoidal solver, 43 analog/semiconductor/linear-IC/instrument parts, coupled mixed-signal ADC/DAC bridges, AC Bode plot, and live telemetry.
-- [ ] **M12 — Full-Stack Copy, Metadata & AI Prompt Rebrand:** Reserved (`IN_PROGRESS`).
-- [ ] **M13 — Pre-Wired Universal Analog & Mixed-Signal Showcase Suite:** Reserved (`LOCKED`).
+- [x] **M12 — Full-Stack Copy, Metadata & AI Prompt Rebrand:** Universal Analog, Mixed-Signal & Digital copy across `index.html`, PWA manifest, LandingPage, Studio Workspace drawers/scopes/inspector/palette, and AI circuit assistant prompt with zero layout regression.
+- [ ] **M13 — Pre-Wired Universal Analog & Mixed-Signal Showcase Suite:** Reserved (`IN_PROGRESS`).
 - [ ] **M14 — Final Release Documentation & README.md Sync:** Reserved (`LOCKED`).
+- [ ] **M15 — Electrical Data Table Generator (Voltage, Current, Power & Sweeps):** Reserved (`LOCKED`).
 
 See the [master roadmap](./ROADMAP.md) for milestone acceptance criteria and verification records.
 

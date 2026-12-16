@@ -77,7 +77,7 @@ export function CommandPalette() {
         subtitle:
           workspaceMode === 'lab'
             ? 'Unlock PhD timing, fault, memory & academic tools'
-            : 'Return to clean student DLD workbench',
+            : 'Return to clean universal lab workbench',
         badge: workspaceMode === 'lab' ? 'RESEARCH' : 'LAB',
         keywords: 'mode lab research progressive disclosure toggle',
         run: () =>
@@ -99,7 +99,7 @@ export function CommandPalette() {
           simulationStatus === 'running'
             ? 'Pause Simulation'
             : 'Run Live Simulation',
-        subtitle: 'Start or pause 4-state (0/1/Z/X) clock & logic propagation',
+        subtitle: 'Start or pause SPICE MNA (DC/AC/Transient) & 4-state logic simulation',
         badge: simulationStatus === 'running' ? 'PAUSE' : 'RUN',
         keywords: 'run pause simulate start clock',
         run: () =>
@@ -120,7 +120,7 @@ export function CommandPalette() {
         id: 'cmd-power-mode',
         group: 'COMMAND',
         title: `Toggle VCC/GND Enforcement (${requirePower ? 'STRICT -> AUTO' : 'AUTO -> STRICT'})`,
-        subtitle: 'Require explicit +5V & GND wiring on 74xx DIP ICs',
+        subtitle: 'Require explicit +V/VCC & GND wiring on IC packages',
         badge: requirePower ? 'STRICT' : 'AUTO',
         keywords: 'vcc gnd power strict auto 74xx',
         run: () => setRequirePower(!requirePower),
@@ -146,8 +146,8 @@ export function CommandPalette() {
       {
         id: 'cmd-open-analyzer',
         group: 'COMMAND',
-        title: 'Focus 8-Channel Logic Analyzer',
-        subtitle: 'Show 60fps CH1–CH8 waveform oscilloscope',
+        title: 'Focus 8-Channel Mixed-Signal Scope',
+        subtitle: 'Show 60fps CH1–CH8 analog/digital waveforms & AC Bode plots',
         badge: 'SCOPE',
         keywords: 'logic analyzer oscilloscope waveform ch1',
         run: () => setBottomDockTab('analyzer'),
@@ -155,7 +155,7 @@ export function CommandPalette() {
       {
         id: 'cmd-open-presets',
         group: 'COMMAND',
-        title: 'Open 6 Pre-Wired DLD Lab Presets',
+        title: 'Open Pre-Wired Lab Presets',
         subtitle: 'Full Adder, 74LS83, 74LS90+48, 74LS73N, 74LS194, 74LS85',
         badge: 'LABS (6)',
         keywords: 'labs presets examples 74ls83 74ls90',
@@ -180,7 +180,7 @@ export function CommandPalette() {
         id: 'cmd-open-export',
         group: 'COMMAND',
         title: 'Open Export & Interlink Bridge Modal',
-        subtitle: 'Dark/Print PNG & SVG, Markdown Truth Table & lz-string URL',
+        subtitle: 'Dark/Print PNG & SVG, Markdown Table & lz-string URL',
         badge: 'EXPORT',
         keywords: 'export png svg markdown share url bridge',
         run: () => setExportModalOpen(true),

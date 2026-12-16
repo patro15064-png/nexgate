@@ -51,7 +51,7 @@ const BOTTOM_WORKBENCH_TABS: ReadonlyArray<{
   label: string;
   icon: typeof Activity;
 }> = [
-  { id: 'analyzer', label: '8-CH LOGIC ANALYZER', icon: Activity },
+  { id: 'analyzer', label: '8-CH MIXED-SIGNAL SCOPE', icon: Activity },
   { id: 'converter', label: 'TRUTH TABLE / K-MAP', icon: Grid },
   { id: 'memory', label: 'HEX RAM/ROM', icon: Cpu },
   { id: 'testbench', label: 'TEST VECTORS', icon: FlaskConical },
@@ -379,7 +379,7 @@ export function Workspace({ onBackToLanding }: WorkspaceProps) {
             {!bottomBenchCollapsed && (
               <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
                 {bottomDockTab === 'analyzer' && (
-                  <ErrorBoundary panelName="8-CH LOGIC ANALYZER">
+                  <ErrorBoundary panelName="8-CH MIXED-SIGNAL SCOPE">
                     <LogicAnalyzer embedded />
                   </ErrorBoundary>
                 )}

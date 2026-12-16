@@ -1029,10 +1029,10 @@ export function Canvas() {
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none p-4">
           <div className="border border-outline bg-surface-container px-5 py-4 rounded-sm max-w-md text-center">
             <div className="font-mono text-mono-sm text-accent uppercase tracking-wider mb-1">
-              EMPTY SCHEMATIC CANVAS
+              EMPTY UNIVERSAL SCHEMATIC CANVAS
             </div>
             <p className="font-body text-body-sm text-on-surface-variant">
-              Drag or click gates, switches, or probes from the left drawer, wire pins at 90°, and hit RUN in the toolbar to simulate live 4-state logic.
+              Build any Analog, Semiconductor, Digital, or Mixed-Signal circuit — drag sources, RLC passives, diodes, transistors, op-amps, gates, or 74xx ICs from the left drawer, wire pins at 90°, and hit RUN in the toolbar.
             </p>
           </div>
         </div>

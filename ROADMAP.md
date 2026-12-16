@@ -238,15 +238,20 @@ M10 is the release-documentation pass. It does not add engine or UI features; it
 
 ---
 
-## M12 — Full-Stack Copy, Metadata & AI Prompt Rebrand (Zero UI Change) (`IN_PROGRESS`)
+## M12 — Full-Stack Copy, Metadata & AI Prompt Rebrand (Zero UI Change) (`DONE`)
 
 ### Gate 12 Acceptance Criteria
-- [ ] Zero user-facing, HTML meta, manifest, Worker, or AI system prompt strings claim NexGate is restricted only to Digital Logic Design.
-- [ ] Chrome Browser Subagent confirms zero layout, CSS, or responsive regressions across landing page and workspace view modes/layouts.
+- [x] Zero user-facing, HTML meta, manifest, Worker, or AI system prompt strings claim NexGate is restricted only to Digital Logic Design.
+- [x] Chrome Browser Subagent confirms zero layout, CSS, or responsive regressions across landing page and workspace view modes/layouts.
+
+### M12 Verification Record
+- Search audit across `index.html`, `public/manifest.webmanifest`, `src/worker.ts`, `src/agent/providerClient.ts`, and `src/components/*.tsx` confirmed zero remaining DLD-only labels or restrictions.
+- `npm run verify`: TypeScript (`tsc --noEmit`), 89/89 unit tests across 24 suites, Cloudflare Worker SSR bundle, and Vite client production build passed cleanly.
+- Live Chrome Browser Subagent verified updated SEO title, all 5 LandingPage slides, zero horizontal overflow (`scrollWidth === innerWidth`), workspace default-expanded Analog Sources & Passives drawers, `8-CH MIXED-SIGNAL SCOPE` tab/header, `SIGNAL & VOLTAGE LEGEND`, `Ctrl+K` Command Palette, `Alt+1`/`Alt+2` layout switching, `0` console errors, and `0` page errors.
 
 ---
 
-## M13 — Pre-Wired Universal Analog & Mixed-Signal Showcase Suite (`LOCKED`)
+## M13 — Pre-Wired Universal Analog & Mixed-Signal Showcase Suite (`IN_PROGRESS`)
 
 ### Gate 13 Acceptance Criteria
 - [ ] All existing digital and 3 new analog/mixed-signal showcase circuits (Full-Wave Bridge Rectifier & Zener Regulator, BJT Common-Emitter Amplifier & RC Filter, Inverting Op-Amp & 555 Timer Astable Oscillator + mixed-signal counter) load cleanly in `< 100ms` and simulate accurately in the live browser.
@@ -257,3 +262,12 @@ M10 is the release-documentation pass. It does not add engine or UI features; it
 
 ### Gate 14 Acceptance Criteria
 - [ ] Repository root `README.md` and `ROADMAP.md` accurately reflect 100% of completed NexGate v3.0 features, creator attribution (Suraj Patro), verification commands, and security boundaries with zero broken links or placeholder text.
+
+---
+
+## M15 — Electrical Data Table Generator (Voltage, Current, Power & Sweeps) (`LOCKED`)
+
+### Gate 15 Acceptance Criteria
+- [ ] Generates a live structured **Electrical Operating-Point & Parametric Table** for any simulated analog or mixed-signal schematic (listing per-component / per-net Voltage in V, Branch Current in A, Power in W, operating region, and optional parametric value sweeps).
+- [ ] Displays the rendered table inside the existing workspace/export views (alongside `generateMarkdownTruthTable` in `src/utils/export.ts`, `ExportModal.tsx`, and `RightStudioInspector.tsx`) with Markdown and CSV export support.
+- [ ] Passes `npm run verify` and Chrome live-browser verification with zero console errors or UI layout breakage.

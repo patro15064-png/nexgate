@@ -494,7 +494,7 @@ export function Toolbar({ onBackToLanding }: ToolbarProps) {
           type="button"
           onClick={() => setRequirePower(!requirePower)}
           aria-pressed={requirePower}
-          title="Toggle strict VCC (+5V) & GND (0V) power pin enforcement on 74xx DIP ICs"
+          title="Toggle strict explicit VCC (+5V) & GND (0V) power pin enforcement on IC packages"
           className={`hidden xl:inline-flex items-center gap-1 px-2 py-1 border rounded-sm font-mono text-[10px] transition-colors ${
             requirePower
               ? 'bg-surface-elevated border-primary text-accent'

@@ -411,7 +411,7 @@ export function RightStudioInspector({
                   {/* Pinout & Live 4-State Inspector */}
                   <div className="border border-outline bg-surface rounded-sm overflow-hidden">
                     <div className="px-2 py-1 border-b border-outline bg-surface-elevated text-[10px] text-on-surface-variant uppercase flex items-center justify-between">
-                      <span>PINOUT &amp; LIVE 4-STATE</span>
+                      <span>PINOUT &amp; LIVE TELEMETRY</span>
                       <span className="tabular-nums">{selectedNode.pins.length} PINS</span>
                     </div>
                     <div className="divide-y divide-outline">
@@ -538,14 +538,22 @@ export function RightStudioInspector({
 
                   <div className="border border-outline bg-surface p-2.5 rounded-sm text-[10px] text-on-surface-variant space-y-1">
                     <div className="text-on-surface font-semibold uppercase">
-                      4-STATE SIGNAL LEGEND
+                      SIGNAL &amp; VOLTAGE LEGEND
                     </div>
                     <div className="flex items-center justify-between">
-                      <span>Logic HIGH (1)</span>
+                      <span>Logic HIGH (1) / V ≥ +2.0V</span>
                       <span className="text-[#10B981]">#10B981</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span>Logic LOW (0)</span>
+                      <span>Analog Mid (+0.25V..+2.0V)</span>
+                      <span className="text-[#A78BFA]">#A78BFA</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span>Negative Rail (V ≤ -0.5V)</span>
+                      <span className="text-[#38BDF8]">#38BDF8</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span>Logic LOW (0) / 0V Ref</span>
                       <span className="text-[#94A3B8]">#334155</span>
                     </div>
                     <div className="flex items-center justify-between">
@@ -559,8 +567,8 @@ export function RightStudioInspector({
                   </div>
 
                   <p className="text-[10px] text-on-surface-variant leading-relaxed">
-                    Click any gate, 74xx IC, or wire on the schematic canvas to inspect live
-                    pin states and configure per-gate propagation delays.
+                    Click any source, RLC passive, transistor, op-amp, gate, 74xx IC, or wire on the
+                    canvas to inspect live voltages, currents, SPICE params, or logic states.
                   </p>
                 </div>
               )}

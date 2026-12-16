@@ -50,8 +50,8 @@ export function PartsLibraryView() {
     'ttl-74xx': false,
     plexers: false,
     displays: false,
-    'analog-sources': false,
-    'analog-passive': false,
+    'analog-sources': true,
+    'analog-passive': true,
     'analog-semi': false,
     'analog-meters': false,
     memory: true,
@@ -176,7 +176,7 @@ export function LabsPresetsView() {
   return (
     <div className="flex-1 flex flex-col min-h-0">
       <div className="px-3 py-2 border-b border-outline bg-surface font-mono text-[10px] text-on-surface-variant uppercase tracking-wider shrink-0">
-        6 Pre-Wired DLD Lab Circuits (Click to Load)
+        Pre-Wired Lab Circuits (Click to Load)
       </div>
       <div className="flex-1 overflow-y-auto divide-y divide-outline">
         {LAB_PRESETS.map((preset) => (
@@ -530,8 +530,8 @@ export function Sidebar({
         <button
           type="button"
           onClick={() => handleRailDrawerToggle('presets')}
-          title="6 Pre-Wired DLD Labs"
-          aria-label="6 Pre-Wired DLD Labs"
+          title="Pre-Wired Lab Circuits"
+          aria-label="Pre-Wired Lab Circuits"
           aria-pressed={leftDrawerOpen && leftDrawerTab === 'presets'}
           className={`w-8 h-8 flex items-center justify-center border rounded-sm transition-colors ${
             leftDrawerOpen && leftDrawerTab === 'presets'
