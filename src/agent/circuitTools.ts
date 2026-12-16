@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { getComponentSpec, snapToGrid } from '../data/components';
+import {
+  getComponentSpec,
+  getDefaultAnalogParams,
+  getDefaultComponentDomain,
+  snapToGrid,
+} from '../data/components';
 import { runSimulationTick } from '../engine/simulator';
 import type {
   AgentSlashCommand,
@@ -41,6 +46,16 @@ export const CircuitToolActionSchema = z.discriminatedUnion('action', [
     keyBind: z
       .string()
       .regex(/^(?:[A-Z]|Space)$/)
+      .optional(),
+    domain: z.enum(['digital', 'analog', 'hybrid']).optional(),
+    analogParams: z
+      .record(
+        z.string().min(1).max(32).regex(/^[A-Za-z0-9_]+$/),
+        z.union([z.number().finite(), z.string().max(128), z.boolean()]),
+      )
+      .refine((obj) => Object.keys(obj).length <= 16, {
+        message: 'Too many analog parameters.',
+      })
       .optional(),
   }),
   z.object({
@@ -281,6 +296,11 @@ export function extractAndValidateAgentPlan(
         }
         const newId = makeAgentEntityId('node', seq++);
         const label = act.label?.trim() || `${spec.shortLabel}${instanceCounter++}`;
+        const defaultParams = getDefaultAnalogParams(spec.type);
+        const mergedAnalogParams =
+          defaultParams || act.analogParams
+            ? { ...(defaultParams ?? {}), ...(act.analogParams ?? {}) }
+            : undefined;
         const newNode: CircuitNode = {
           id: newId,
           type: spec.type,
@@ -289,6 +309,8 @@ export function extractAndValidateAgentPlan(
           y: snapToGrid(act.y),
           rotation: act.rotation ?? 0,
           pins: spec.pins.map((p) => ({ ...p })),
+          domain: act.domain ?? getDefaultComponentDomain(spec.type),
+          analogParams: mergedAnalogParams,
           switchValue:
             spec.type === 'SWITCH' || spec.type === 'PUSH_BTN' || spec.type === 'CLK'
               ? act.switchValue ?? 0

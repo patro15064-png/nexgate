@@ -1,5 +1,10 @@
 export type LogicValue = 0 | 1 | 'Z' | 'X';
 export type Bus4 = [LogicValue, LogicValue, LogicValue, LogicValue];
+export type SignalDomain = 'digital' | 'analog' | 'hybrid';
+export type AnalogParamValue = number | string | boolean;
+export type LogicThresholdFamily = 'TTL_5V' | 'CMOS_3V3' | 'SCHMITT_5V';
+export type IntegrationMethod = 'trapezoidal' | 'gear2';
+export type AnalogAnalysisMode = 'transient' | 'ac';
 
 export const MAX_SUBCIRCUIT_DEPTH = 8;
 export const MAX_SUBCIRCUIT_NODES = 200;
@@ -17,16 +22,55 @@ export type ComponentCategory =
   | 'plexers'
   | 'displays'
   | 'memory'
-  | 'subcircuits';
+  | 'subcircuits'
+  | 'analog-sources'
+  | 'analog-passive'
+  | 'analog-semi'
+  | 'analog-meters';
 
 export interface PinDefinition {
   id: string;
   label: string;
   direction: PinDirection;
+  domain?: SignalDomain;
   busWidth?: 4;
   pinNumber?: number;
   offsetX: number;
   offsetY: number;
+}
+
+export interface AnalogNodeTelemetry {
+  pinVoltages: Record<string, number>;
+  branchCurrents: Record<string, number>;
+  powerWatts?: number;
+  operatingRegion?: string;
+  blown?: boolean;
+}
+
+export interface AnalogSweepPoint {
+  freqHz: number;
+  magnitudeDb: number;
+  phaseDeg: number;
+}
+
+export interface AnalogTraceSample {
+  tMs: number;
+  voltages: Record<string, number>;
+  currents: Record<string, number>;
+}
+
+export interface AnalogSolveSummary {
+  active: boolean;
+  converged: boolean;
+  simTimeS: number;
+  integrationMethod: IntegrationMethod;
+  iterations: number;
+  autoGrounded: boolean;
+  nodeVoltages: Record<string, number>;
+  pinVoltages: Record<string, number>;
+  branchCurrents: Record<string, number>;
+  acSweep?: AnalogSweepPoint[];
+  acProbeLabel?: string;
 }
 
 export interface SubCircuitPortMapping {
@@ -67,7 +111,10 @@ export interface CircuitNode {
   y: number;
   rotation: 0 | 90 | 180 | 270;
   pins: PinDefinition[];
+  domain?: SignalDomain;
   propDelayNs?: number;
+  analogParams?: Record<string, AnalogParamValue>;
+  analogState?: AnalogNodeTelemetry;
   state?: Record<string, LogicValue>;
   internalState?: Record<string, number>;
   busState?: Record<string, Bus4>;
@@ -99,9 +146,12 @@ export interface CircuitWire {
   fromPinId: string;
   toNodeId: string;
   toPinId: string;
+  domain?: SignalDomain;
   waypoints?: WirePoint[];
   value?: LogicValue;
   busValue?: Bus4;
+  voltage?: number;
+  current?: number;
 }
 
 export interface SavedCircuit {
@@ -166,10 +216,18 @@ export type RightDockTab =
 
 export type TimingMode = 'ideal' | 'real';
 
+export type ErcViolationKind =
+  | 'bus_contention'
+  | 'voltage_loop'
+  | 'current_cutset'
+  | 'floating_subcircuit'
+  | 'missing_ground'
+  | 'convergence_warning';
+
 export interface ErcViolation {
   id: string;
   netIndex: number;
-  kind: 'bus_contention';
+  kind: ErcViolationKind;
   nodeIds: string[];
   wireIds: string[];
   message: string;

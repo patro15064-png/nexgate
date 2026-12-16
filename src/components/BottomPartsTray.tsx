@@ -11,6 +11,10 @@ const TRAY_TABS: Array<{ id: ComponentCategory; label: string }> = [
   { id: 'displays', label: 'DISPLAYS' },
   { id: 'buffers', label: 'BUFFERS' },
   { id: 'flipflops', label: 'FLIP-FLOPS' },
+  { id: 'analog-sources', label: 'SOURCES' },
+  { id: 'analog-passive', label: 'RLC/SW' },
+  { id: 'analog-semi', label: 'SEMI/IC' },
+  { id: 'analog-meters', label: 'METERS' },
 ];
 
 interface BottomPartsTrayProps {

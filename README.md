@@ -158,12 +158,14 @@ nexgate/
 │   ├── m8InteropCollab.test.ts         # Logisim .circ, 4000-series & collaboration tests
 │   ├── m9CockpitShowcase.test.ts       # Five cockpit modes & six showcase demos
 │   ├── phase12AcademicAndOffline.test.ts # LaTeX/Verilog/VCD sanitization & Air-Gapped lock tests
-│   └── m1EngineAndRace.test.ts         # 520-gate performance, oscillation, race & 74xx regression gates
+│   ├── m1EngineAndRace.test.ts         # 520-gate performance, oscillation, race & 74xx regression gates
+│   ├── v3AnalogMna.test.ts             # MNA analog solver, nonlinear SPICE models, Bode sweep & fault tests
+│   └── v3MixedSignalAndCatalog.test.ts # Mixed-signal ADC/DAC bridge, 43 analog parts & Zod security tests
 └── src/
     ├── agent/                # keyVault.ts · rateLimiter.ts · circuitTools.ts · providerClient.ts
-    ├── components/           # LandingPage · Workspace · Toolbar · Sidebar · BottomPartsTray · LiveHdlPanel · RightStudioInspector · ResizeHandle · Canvas · CommandPalette · LogicAnalyzer · LogicConverter · AgentMenu · MemoryEditor · PinContextMenu · TestbenchModal · ExportModal · ShortcutsModal · ErrorBoundary
-    ├── data/                 # components.ts · icCatalog.ts (26 74xx ICs + 4000-series CMOS + memory) · timingSpecs.ts · presets.ts (6 DLD labs) · showcase.ts
-    ├── engine/               # simulator.ts · scheduler.ts · simRunner.ts · simWorker.ts · simWorkerCore.ts · simWorkerClient.ts · testbenchRunner.ts · netResolver.ts · timingCheck.ts · icEvaluator.ts · booleanParser.ts · synthesizer.ts
+    ├── components/           # LandingPage · Workspace · Toolbar · Sidebar · BottomPartsTray · LiveHdlPanel · RightStudioInspector · ResizeHandle · Canvas · CommandPalette · LogicAnalyzer · LogicConverter · AgentMenu · MemoryEditor · PinContextMenu · TestbenchModal · ExportModal · ShortcutsModal · AnalogSymbols · ErrorBoundary
+    ├── data/                 # components.ts · analogCatalog.ts (43 analog/semi/meter parts) · icCatalog.ts (26 74xx ICs + 4000-series CMOS + memory) · timingSpecs.ts · presets.ts (6 DLD labs) · showcase.ts
+    ├── engine/               # simulator.ts · analogMna.ts · analogModels.ts · mixedSignalBridge.ts · scheduler.ts · simRunner.ts · simWorker.ts · simWorkerCore.ts · simWorkerClient.ts · testbenchRunner.ts · netResolver.ts · timingCheck.ts · icEvaluator.ts · booleanParser.ts · synthesizer.ts
     ├── store/                # useCircuitStore.ts (Zustand + Zundo + Worker Epoch Sync + 7-Layout Switcher)
     ├── types/                # circuit.ts
     ├── utils/                # security.ts · academicExport.ts · offlineGuard.ts · layoutPrefs.ts · panelSizePrefs.ts · blueprintPrefs.ts · viewModePrefs.ts · fuzzySearch.ts · viewportCulling.ts · wireRouter.ts · subCircuit.ts · vaultStorage.ts · appBridge.ts · assignmentShare.ts · export.ts
@@ -196,7 +198,7 @@ The Worker uses the typed `bindings.assets()` binding to serve Vite-built static
 
 ## Verification
 
-The release gate is `npm run verify`, which runs strict TypeScript typechecking, the complete Node test suite, and the production SSR/client build. The v2.0 verification suite contains 76 tests across engine, bus, sub-circuit, memory, assignment, HDL, peripherals, interoperability, UI, security, timing, export, PWA, and performance coverage.
+The release gate is `npm run verify`, which runs strict TypeScript typechecking, the complete Node test suite, and the production SSR/client build. The verification suite currently contains 89 tests across 24 suites covering digital logic, SPICE/MNA analog & semiconductor models, mixed-signal bridges, bus propagation, sub-circuits, memory, assignment, HDL, peripherals, interoperability, UI, security, timing, export, PWA, and performance.
 
 ---
 
@@ -229,6 +231,12 @@ The release gate is `npm run verify`, which runs strict TypeScript typechecking,
 - [x] **M8 — Interoperability & Collaboration:** Bounded Logisim import, 4000-series CMOS parts, and same-browser snapshot sharing.
 - [x] **M9 — Cockpit & Showcase:** Seven-layout workspace, command palette, and six pre-wired demonstrations.
 - [x] **M10 — Release Documentation:** Updated architecture, security, verification, and deployment guidance.
+
+### Version 3.0 Universal Circuit Milestones (M11–M14)
+- [x] **M11 — MNA Analog Solver & Universal Component Library:** Crash-proof SPICE/MNA Newton-Raphson & Gear-2/Trapezoidal solver, 43 analog/semiconductor/linear-IC/instrument parts, coupled mixed-signal ADC/DAC bridges, AC Bode plot, and live telemetry.
+- [ ] **M12 — Full-Stack Copy, Metadata & AI Prompt Rebrand:** Reserved (`IN_PROGRESS`).
+- [ ] **M13 — Pre-Wired Universal Analog & Mixed-Signal Showcase Suite:** Reserved (`LOCKED`).
+- [ ] **M14 — Final Release Documentation & README.md Sync:** Reserved (`LOCKED`).
 
 See the [master roadmap](./ROADMAP.md) for milestone acceptance criteria and verification records.
 

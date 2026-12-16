@@ -12,6 +12,8 @@ import {
 } from '../data/components';
 import { DipIcRenderer } from './DipIcRenderer';
 import { renderPhase3Block } from './Phase3Blocks';
+import { renderAnalogSymbol, formatAnalogUnit } from './AnalogSymbols';
+import { isAnalogCategory } from '../data/components';
 
 export interface HoveredPinInfo {
   nodeId: string;
@@ -46,6 +48,7 @@ interface GateSymbolProps {
   onSetSwitchValue: (nodeId: string, value: 0 | 1) => void;
   onToggleDipBit: (nodeId: string, bitIndex: 0 | 1 | 2 | 3) => void;
   onToggleSevenSegPolarity: (nodeId: string) => void;
+  onToggleAnalogSwitch?: (nodeId: string) => void;
 }
 
 function ledFill(val: LogicValue | undefined, simActive: boolean): string {
@@ -542,6 +545,11 @@ function renderGateBody(
       const val = node.state?.IN;
       const fill = ledFill(val, simActive);
       const isHigh = simActive && val === 1;
+      const analogV = simActive ? node.analogState?.pinVoltages?.IN : undefined;
+      const rightText =
+        analogV !== undefined
+          ? formatAnalogUnit(analogV, 'V')
+          : node.label;
       return (
         <>
           <line x1="0" y1="20" x2="12" y2="20" stroke={isHigh ? '#A78BFA' : stroke} strokeWidth="1.5" />
@@ -580,12 +588,12 @@ function renderGateBody(
             x="56"
             y="24"
             textAnchor="middle"
-            fill="#F0EEF6"
+            fill={analogV !== undefined ? '#10B981' : '#F0EEF6'}
             fontFamily="JetBrains Mono, monospace"
-            fontSize="10"
+            fontSize={analogV !== undefined ? '8.5' : '10'}
             fontWeight="600"
           >
-            {node.label}
+            {rightText}
           </text>
         </>
       );
@@ -699,6 +707,7 @@ export function GateSymbol({
   onSetSwitchValue,
   onToggleDipBit,
   onToggleSevenSegPolarity,
+  onToggleAnalogSwitch,
   timingViolation,
   hasErcContention = false,
   isOscillating = false,
@@ -726,8 +735,18 @@ export function GateSymbol({
     'PULL_DOWN',
   ]);
 
+  const analogCustom =
+    spec && isAnalogCategory(spec.category)
+      ? renderAnalogSymbol({
+          node,
+          stroke,
+          simActive,
+          onToggleAnalogSwitch,
+        })
+      : null;
+
   const phase3Custom =
-    spec && !spec.packageType
+    !analogCustom && spec && !spec.packageType
       ? renderPhase3Block({
           node,
           spec,
@@ -738,7 +757,7 @@ export function GateSymbol({
       : null;
 
   const showCenterTag =
-    !spec?.packageType && !phase3Custom && !hideCenterTag.has(node.type);
+    !spec?.packageType && !analogCustom && !phase3Custom && !hideCenterTag.has(node.type);
 
   if (lowDetail) {
     const hasHigh =
@@ -912,6 +931,7 @@ export function GateSymbol({
             requirePower={requirePower}
           />
         ) : (
+          analogCustom ??
           phase3Custom ??
           renderGateBody(
             node,

@@ -1,4 +1,4 @@
-# NexGate v2.0 Master Roadmap Tracker
+# NexGate v3.0 Master Roadmap Tracker
 
 > Sequential Gated Execution: Only **ONE** milestone may be `IN_PROGRESS` at any time. `LOCKED` milestones remain untouched until 100% of the active milestone's Gate Acceptance Criteria pass both `npm test` + `npx tsc --noEmit` and live Chrome Browser Subagent verification.
 
@@ -17,6 +17,10 @@
 | M8 | Logisim `.circ` Importer, Full 74xx/4000 ICs & Multiplayer | DONE | Passed | Verified | Requires M7 |
 | M9 | Single-Screen Cockpit Polish, Cmd+K & Showcase Suite | DONE | Passed | Verified | Requires M8 |
 | M10 | Final Comprehensive `README.md` & Documentation | DONE | Passed | Verified | Requires M9 |
+| M11 | Crash-Proof MNA Analog Solver & Universal Component Library | IN_PROGRESS | Pending | Pending | Requires M10 |
+| M12 | Full-Stack Copy, Metadata & AI Prompt Rebrand (Zero UI Change) | LOCKED | Pending | Pending | Requires M11 |
+| M13 | Pre-Wired Universal Analog & Mixed-Signal Showcase Suite | LOCKED | Pending | Pending | Requires M12 |
+| M14 | Final Release Documentation & `README.md` Sync | LOCKED | Pending | Pending | Requires M13 |
 
 ---
 
@@ -214,3 +218,42 @@ M10 is the release-documentation pass. It does not add engine or UI features; it
 - **Landing & Canvas**: `PredictiveArcCanvas`, 20px grid pan/zoom canvas, orthogonal wire routing, viewport culling, `<40%` LOD rendering, React `ErrorBoundary`, and 15s IndexedDB crash recovery.
 - **Engine & IC Library**: 4-state (`0/1/Z/X`) simulator (`src/engine/simulator.ts`), `MinHeapEventQueue` & `FlatPinBuffer` (`src/engine/simWorkerCore.ts`), Web Worker client, 26 `74xx` TTL DIP ICs plus representative 4000-series CMOS blocks (`src/data/icCatalog.ts`), `timingSpecs.ts`, `timingCheck.ts`, `netResolver.ts`.
 - **Instruments, AI & Exports**: 8-Channel Logic Analyzer, Quine-McCluskey Logic Converter, ROM/LUT editor, Stuck-At pin faults, Headless Testbench modal, BYOK AI Agent, 7 workspace layouts, `Ctrl/Cmd+K` Command Palette, CircuiTikZ / Verilog / VCD exports, and offline PWA guard.
+
+---
+
+## M11 — Crash-Proof MNA Analog Solver & Universal Component Library (`DONE`)
+
+### Gate 11 Acceptance Criteria
+- [x] All existing repository unit tests (76 tests), component interactions (rotate, wire snap, copy/paste), and digital showcase demos pass with 100% compatibility and zero regressions.
+- [x] Existing shared primitives (`SWITCH`, `PUSH_BTN`, `CLK`, `PROBE`, `LED_BAR4`, `RGB_LED`, `VCC`, `GND`, `CircuitWire`) upgraded to support continuous electrical parameters (`vForward`, `iMax`, `rOn`, `rOff`, `riseFallNs`, `vHigh`, `vLow`) alongside 4-state digital logic.
+- [x] Every new analog, passive, semiconductor, linear IC, and virtual instrument component renders with crisp IEEE/IEC vector symbols matching NexGate's Violet-Obsidian theme (`#0E0D15`, `1.5px` strokes, `rx="2"`, `20px` snap) and exposes editable physical/SPICE parameters in the existing Properties inspector.
+- [x] Both introductory ECE1002 circuits (full-wave bridge rectifier, Zener regulator, BJT common-emitter amplifier, inverting Op-Amp) and advanced PhD-level topologies (CMOS current mirror, differential pair, 2nd-order Sallen-Key active filter, LC Colpitts oscillator, and buck converter) converge accurately without singular-matrix crashes or UI freezes.
+- [x] Mixed-signal schematics auto-insert ADC/DAC interface bridges cleanly and stream continuous voltage/current/Bode traces into the existing bottom waveform dock.
+- [x] Intentional fault topologies (floating subcircuit, shorted voltage sources, pure current-source cutset) display clean ERC warnings with zero unhandled exceptions or `NaN` propagation.
+- [x] Live Chrome Browser Subagent builds and simulates both an analog/semiconductor circuit and an existing digital showcase circuit with zero console errors.
+
+### M11 Verification Record
+- `npm run verify`: TypeScript (`tsc --noEmit`), all 89 tests across 24 suites (`76` digital regression + `13` new `v3AnalogMna.test.ts` & `v3MixedSignalAndCatalog.test.ts`), Cloudflare Worker SSR build, and Vite client production build passed.
+- Live Chrome Browser Subagent verified 5.1V Zener regulator (`VDC-1` 12V -> `RES-2` 1kΩ -> `ZENER-3` `5.11V` / `VOLT-4` `511nA`, exact `82.7mW` conservation), `[ TIME | AC BODE ]` switching, parallel voltage-source ERC loop protection, and `Full Adder` / `Divide-by-4 Counter (74LS73N)` digital presets with `0` console errors, `0` page errors, and `0` `NaN`/`Infinity`.
+
+---
+
+## M12 — Full-Stack Copy, Metadata & AI Prompt Rebrand (Zero UI Change) (`IN_PROGRESS`)
+
+### Gate 12 Acceptance Criteria
+- [ ] Zero user-facing, HTML meta, manifest, Worker, or AI system prompt strings claim NexGate is restricted only to Digital Logic Design.
+- [ ] Chrome Browser Subagent confirms zero layout, CSS, or responsive regressions across landing page and workspace view modes/layouts.
+
+---
+
+## M13 — Pre-Wired Universal Analog & Mixed-Signal Showcase Suite (`LOCKED`)
+
+### Gate 13 Acceptance Criteria
+- [ ] All existing digital and 3 new analog/mixed-signal showcase circuits (Full-Wave Bridge Rectifier & Zener Regulator, BJT Common-Emitter Amplifier & RC Filter, Inverting Op-Amp & 555 Timer Astable Oscillator + mixed-signal counter) load cleanly in `< 100ms` and simulate accurately in the live browser.
+
+---
+
+## M14 — Final Release Documentation & README.md Sync (`LOCKED`)
+
+### Gate 14 Acceptance Criteria
+- [ ] Repository root `README.md` and `ROADMAP.md` accurately reflect 100% of completed NexGate v3.0 features, creator attribution (Suraj Patro), verification commands, and security boundaries with zero broken links or placeholder text.

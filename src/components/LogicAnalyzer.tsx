@@ -8,7 +8,8 @@ import {
 import { ChevronDown, ChevronUp, Download, Pause, Play, Trash2 } from 'lucide-react';
 import { useCircuitStore } from '../store/useCircuitStore';
 import { sharedSimRunner } from '../engine/simRunner';
-import type { CircuitNode, LogicValue } from '../types/circuit';
+import type { AnalogSweepPoint, CircuitNode, LogicValue } from '../types/circuit';
+import { formatAnalogUnit } from './AnalogSymbols';
 import {
   clearVcdSampleBuffer,
   generateVcdExport,
@@ -28,14 +29,17 @@ const CHANNEL_COLORS = [
 ] as const;
 
 interface SignalOption {
-  key: string; // `${nodeId}:${pinId}`
+  key: string; // `${nodeId}:${pinId}` or `${nodeId}:V` / `${nodeId}:I`
   label: string;
   priority: number;
+  kind?: 'digital' | 'voltage' | 'current';
 }
 
 interface SampleFrame {
   t: number; // ms since capture start
   values: Record<string, LogicValue>;
+  analogVoltages?: Record<string, number>;
+  analogCurrents?: Record<string, number>;
 }
 
 const MAX_SAMPLES = 1500;
@@ -44,11 +48,24 @@ function discoverSignals(nodes: CircuitNode[]): SignalOption[] {
   const options: SignalOption[] = [];
 
   for (const node of nodes) {
+    if (node.type === 'OSC_PROBE') {
+      options.push({ key: `${node.id}:V`, label: `${node.label} (V)`, priority: 0, kind: 'voltage' });
+      continue;
+    }
+    if (node.type === 'VOLTMETER' || node.type === 'DIFF_PROBE') {
+      options.push({ key: `${node.id}:V`, label: `${node.label} ΔV`, priority: 0, kind: 'voltage' });
+      continue;
+    }
+    if (node.type === 'AMMETER') {
+      options.push({ key: `${node.id}:I`, label: `${node.label} (I)`, priority: 0, kind: 'current' });
+      continue;
+    }
     if (node.type === 'PROBE') {
       options.push({
         key: `${node.id}:IN`,
         label: `${node.label}.IN`,
         priority: 1,
+        kind: 'digital',
       });
       continue;
     }
@@ -57,6 +74,7 @@ function discoverSignals(nodes: CircuitNode[]): SignalOption[] {
         key: `${node.id}:CLK`,
         label: `${node.label}.CLK`,
         priority: 0,
+        kind: 'digital',
       });
       continue;
     }
@@ -65,6 +83,7 @@ function discoverSignals(nodes: CircuitNode[]): SignalOption[] {
         key: `${node.id}:OUT`,
         label: `${node.label}.OUT`,
         priority: 3,
+        kind: 'digital',
       });
       continue;
     }
@@ -74,7 +93,8 @@ function discoverSignals(nodes: CircuitNode[]): SignalOption[] {
         options.push({
           key: `${node.id}:${pin.id}`,
           label: `${node.label}.${pin.id}`,
-          priority: isQ ? 1 : 4,
+          priority: pin.domain === 'analog' ? 2 : isQ ? 1 : 4,
+          kind: pin.domain === 'analog' ? 'voltage' : 'digital',
         });
       }
     }
@@ -113,6 +133,9 @@ export function LogicAnalyzer({
   const setBottomAnalyzerOpen = useCircuitStore((s) => s.setBottomAnalyzerOpen);
   const workspaceMode = useCircuitStore((s) => s.workspaceMode);
   const criticalPathNs = useCircuitStore((s) => s.criticalPathNs);
+  const analogAnalysisMode = useCircuitStore((s) => s.analogAnalysisMode);
+  const setAnalogAnalysisMode = useCircuitStore((s) => s.setAnalogAnalysisMode);
+  const analogResult = useCircuitStore((s) => s.analogResult);
   const bodyOpen = embedded || bottomAnalyzerOpen;
 
   const [paused, setPaused] = useState(false);
@@ -142,6 +165,18 @@ export function LogicAnalyzer({
   const workspaceModeRef = useRef(workspaceMode);
   const cursorARef = useRef<number | null>(cursorA);
   const cursorBRef = useRef<number | null>(cursorB);
+  const analysisModeRef = useRef(analogAnalysisMode);
+  const acSweepRef = useRef<AnalogSweepPoint[] | undefined>(analogResult?.acSweep);
+  const acLabelRef = useRef<string | undefined>(analogResult?.acProbeLabel);
+
+  useEffect(() => {
+    analysisModeRef.current = analogAnalysisMode;
+  }, [analogAnalysisMode]);
+
+  useEffect(() => {
+    acSweepRef.current = analogResult?.acSweep;
+    acLabelRef.current = analogResult?.acProbeLabel;
+  }, [analogResult]);
 
   useEffect(() => {
     pausedRef.current = paused;
@@ -213,7 +248,12 @@ export function LogicAnalyzer({
           item.tMs >= baseT
             ? item.tMs
             : baseT + Math.max(0.25, item.tMs - firstBatchT + 0.25);
-        buf.push({ t, values: item.values });
+        buf.push({
+          t,
+          values: item.values,
+          analogVoltages: item.analogVoltages,
+          analogCurrents: item.analogCurrents,
+        });
         recordVcdSampleFrame(t, item.values);
       }
       if (buf.length > MAX_SAMPLES) {
@@ -229,13 +269,36 @@ export function LogicAnalyzer({
     const nowMs = performance.now() - startPerfRef.current;
 
     const values: Record<string, LogicValue> = {};
+    const analogVoltages: Record<string, number> = {};
+    const analogCurrents: Record<string, number> = {};
     for (const sig of availableSignals) {
       const [nId, pId] = sig.key.split(':');
-      values[sig.key] = readNodeSignalValue(nodeMap.get(nId), pId);
+      const node = nodeMap.get(nId);
+      if (pId === 'V' && node?.analogState) {
+        const vDiff =
+          node.type === 'VOLTMETER' || node.type === 'DIFF_PROBE'
+            ? (node.analogState.pinVoltages.P ?? 0) - (node.analogState.pinVoltages.N ?? 0)
+            : node.type === 'OSC_PROBE'
+              ? (node.analogState.pinVoltages.IN ?? 0) *
+                (typeof node.analogParams?.channelGain === 'number'
+                  ? node.analogParams.channelGain
+                  : 1)
+              : (node.analogState.pinVoltages.IN ?? 0);
+        analogVoltages[sig.key] = vDiff;
+        values[sig.key] = vDiff >= 2.0 ? 1 : 0;
+      } else if (pId === 'I' && node?.analogState?.branchCurrents?.main !== undefined) {
+        analogCurrents[sig.key] = node.analogState.branchCurrents.main;
+        values[sig.key] = Math.abs(analogCurrents[sig.key]) > 0.001 ? 1 : 0;
+      } else if (node?.analogState?.pinVoltages?.[pId] !== undefined && sig.kind === 'voltage') {
+        analogVoltages[sig.key] = node.analogState.pinVoltages[pId];
+        values[sig.key] = readNodeSignalValue(node, pId);
+      } else {
+        values[sig.key] = readNodeSignalValue(node, pId);
+      }
     }
 
     const buf = samplesRef.current;
-    buf.push({ t: nowMs, values });
+    buf.push({ t: nowMs, values, analogVoltages, analogCurrents });
     if (buf.length > MAX_SAMPLES) {
       buf.splice(0, buf.length - MAX_SAMPLES);
     }
@@ -268,6 +331,99 @@ export function LogicAnalyzer({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = '#09090F';
       ctx.fillRect(0, 0, width, height);
+
+      if (analysisModeRef.current === 'ac') {
+        const sweep = acSweepRef.current ?? [];
+        ctx.strokeStyle = '#1E1B2E';
+        ctx.lineWidth = 1;
+        for (let d = 1; d < 6; d++) {
+          const gy = Math.round((height * d) / 6) + 0.5;
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(width, gy);
+          ctx.stroke();
+        }
+        for (let d = 1; d < 10; d++) {
+          const gx = Math.round((width * d) / 10) + 0.5;
+          ctx.beginPath();
+          ctx.moveTo(gx, 0);
+          ctx.lineTo(gx, height);
+          ctx.stroke();
+        }
+        if (sweep.length < 2) {
+          ctx.fillStyle = '#8A84A3';
+          ctx.font = '500 11px "JetBrains Mono", monospace';
+          ctx.fillText(
+            'AC BODE SWEEP — ADD AC_FUNC_GEN + PROBE & CLICK RUN/STEP',
+            14,
+            Math.max(24, height / 2),
+          );
+          rafId = requestAnimationFrame(draw);
+          return;
+        }
+        const fMinLog = Math.log10(Math.max(1e-3, sweep[0].freqHz));
+        const fMaxLog = Math.log10(Math.max(1e-2, sweep[sweep.length - 1].freqHz));
+        const fSpanLog = Math.max(0.1, fMaxLog - fMinLog);
+        let dbMin = -60;
+        let dbMax = 20;
+        for (const pt of sweep) {
+          dbMin = Math.min(dbMin, Math.floor(pt.magnitudeDb / 10) * 10);
+          dbMax = Math.max(dbMax, Math.ceil(pt.magnitudeDb / 10) * 10);
+        }
+        const dbSpan = Math.max(20, dbMax - dbMin);
+        const padT = 14;
+        const padB = 18;
+        const plotH = Math.max(20, height - padT - padB);
+
+        // 0dB reference line
+        const y0Db = padT + ((dbMax - 0) / dbSpan) * plotH;
+        ctx.strokeStyle = '#3B3558';
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(0, y0Db);
+        ctx.lineTo(width, y0Db);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Phase curve (deg mapped -180..+180)
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        sweep.forEach((pt, idx) => {
+          const x = ((Math.log10(Math.max(1e-3, pt.freqHz)) - fMinLog) / fSpanLog) * width;
+          const y = padT + ((180 - Math.max(-180, Math.min(180, pt.phaseDeg))) / 360) * plotH;
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Magnitude curve (dB)
+        ctx.strokeStyle = '#A78BFA';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        sweep.forEach((pt, idx) => {
+          const x = ((Math.log10(Math.max(1e-3, pt.freqHz)) - fMinLog) / fSpanLog) * width;
+          const y = padT + ((dbMax - pt.magnitudeDb) / dbSpan) * plotH;
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        ctx.fillStyle = '#A78BFA';
+        ctx.font = '600 9px "JetBrains Mono", monospace';
+        ctx.fillText(
+          `MAG dB [${dbMin}..+${dbMax}dB] • PROBE: ${acLabelRef.current ?? 'AUTO'}`,
+          10,
+          11,
+        );
+        ctx.fillStyle = '#38BDF8';
+        ctx.fillText('PHASE DEG [-180°..+180°]', Math.max(240, width - 170), 11);
+
+        rafId = requestAnimationFrame(draw);
+        return;
+      }
 
       const rowHeight = height / 8;
       const win = windowMsRef.current;
@@ -319,6 +475,58 @@ export function LogicAnalyzer({
         for (let i = 0; i < buf.length; i++) {
           if (buf[i].t <= leftTime) startIdx = i;
           else break;
+        }
+
+        const getAnalogSample = (s: SampleFrame): number | undefined => {
+          if (s.analogVoltages?.[key] !== undefined) return s.analogVoltages[key];
+          if (s.analogCurrents?.[key] !== undefined) return s.analogCurrents[key];
+          return undefined;
+        };
+
+        let hasAnalogSeries = false;
+        let aMin = Infinity;
+        let aMax = -Infinity;
+        for (let i = startIdx; i < buf.length; i++) {
+          if (buf[i].t > rightTime) break;
+          const av = getAnalogSample(buf[i]);
+          if (av !== undefined && Number.isFinite(av)) {
+            hasAnalogSeries = true;
+            if (av < aMin) aMin = av;
+            if (av > aMax) aMax = av;
+          }
+        }
+
+        if (hasAnalogSeries) {
+          const padSpan = Math.max(0.05, (aMax - aMin) * 0.2 || Math.abs(aMax) * 0.25 || 1);
+          const lo = aMin - padSpan;
+          const hi = aMax + padSpan;
+          const span = Math.max(1e-6, hi - lo);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          let started = false;
+          for (let i = startIdx; i < buf.length; i++) {
+            const sample = buf[i];
+            if (sample.t > rightTime) break;
+            const av = getAnalogSample(sample);
+            if (av === undefined) continue;
+            const x = Math.max(0, ((sample.t - leftTime) / win) * width);
+            const norm = (av - lo) / span;
+            const y = yLow - norm * (yLow - yHigh);
+            if (!started) {
+              ctx.moveTo(x, y);
+              started = true;
+            } else {
+              ctx.lineTo(x, y);
+            }
+          }
+          ctx.stroke();
+          ctx.fillStyle = color;
+          ctx.font = '500 8px "JetBrains Mono", monospace';
+          const unit = key.endsWith(':I') ? 'A' : 'V';
+          ctx.fillText(`${formatAnalogUnit(aMax, unit)}`, 4, yTop + 9);
+          continue;
         }
 
         const levelY = (v: LogicValue | undefined) => {
@@ -561,6 +769,31 @@ export function LogicAnalyzer({
               ? 'NO SIGNALS'
               : `${availableSignals.length} SIG • 60FPS`}
           </span>
+
+          <div className="inline-flex border border-outline rounded-sm overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setAnalogAnalysisMode('transient')}
+              className={`px-1.5 py-0.5 font-mono text-[9px] uppercase transition-colors ${
+                analogAnalysisMode === 'transient'
+                  ? 'bg-primary text-on-primary font-semibold'
+                  : 'bg-surface-container text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              TIME
+            </button>
+            <button
+              type="button"
+              onClick={() => setAnalogAnalysisMode('ac')}
+              className={`px-1.5 py-0.5 font-mono text-[9px] uppercase border-l border-outline transition-colors ${
+                analogAnalysisMode === 'ac'
+                  ? 'bg-primary text-on-primary font-semibold'
+                  : 'bg-surface-container text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              AC BODE
+            </button>
+          </div>
 
           {workspaceMode === 'research' && (
             <div className="inline-flex items-center gap-1.5">

@@ -240,6 +240,80 @@ function renderExportGateShape(
       break;
     }
 
+    case 'RESISTOR': {
+      parts.push(
+        `<line x1="0" y1="20" x2="16" y2="20" stroke="${stroke}" stroke-width="1.5"/>`,
+        `<polyline points="16,20 21,12 29,28 37,12 45,28 53,12 60,28 64,20" fill="none" stroke="${palette.accent}" stroke-width="1.5"/>`,
+        `<line x1="64" y1="20" x2="80" y2="20" stroke="${stroke}" stroke-width="1.5"/>`,
+      );
+      break;
+    }
+
+    case 'CAPACITOR': {
+      parts.push(
+        `<line x1="0" y1="20" x2="35" y2="20" stroke="${stroke}" stroke-width="1.5"/>`,
+        `<line x1="35" y1="8" x2="35" y2="32" stroke="${palette.accent}" stroke-width="2"/>`,
+        `<line x1="45" y1="8" x2="45" y2="32" stroke="${palette.accent}" stroke-width="2"/>`,
+        `<line x1="45" y1="20" x2="80" y2="20" stroke="${stroke}" stroke-width="1.5"/>`,
+      );
+      break;
+    }
+
+    case 'INDUCTOR': {
+      parts.push(
+        `<line x1="0" y1="20" x2="14" y2="20" stroke="${stroke}" stroke-width="1.5"/>`,
+        `<path d="M 14 20 A 6.5 8 0 0 1 27 20 A 6.5 8 0 0 1 40 20 A 6.5 8 0 0 1 53 20 A 6.5 8 0 0 1 66 20" fill="none" stroke="${palette.accent}" stroke-width="1.5"/>`,
+        `<line x1="66" y1="20" x2="80" y2="20" stroke="${stroke}" stroke-width="1.5"/>`,
+      );
+      break;
+    }
+
+    case 'DIODE':
+    case 'ZENER_DIODE':
+    case 'SCHOTTKY_DIODE':
+    case 'VARACTOR_DIODE': {
+      parts.push(
+        `<line x1="0" y1="20" x2="28" y2="20" stroke="${stroke}" stroke-width="1.5"/>`,
+        `<polygon points="28,8 28,32 50,20" fill="${fill}" stroke="${palette.accent}" stroke-width="1.5"/>`,
+        node.type === 'ZENER_DIODE'
+          ? `<polyline points="45,7 50,10 50,30 55,33" fill="none" stroke="${palette.accent}" stroke-width="1.8"/>`
+          : `<line x1="50" y1="8" x2="50" y2="32" stroke="${palette.accent}" stroke-width="2"/>`,
+        `<line x1="50" y1="20" x2="80" y2="20" stroke="${stroke}" stroke-width="1.5"/>`,
+      );
+      break;
+    }
+
+    case 'DC_V_SOURCE':
+    case 'DC_I_SOURCE':
+    case 'AC_FUNC_GEN': {
+      const symbolText =
+        node.type === 'AC_FUNC_GEN' ? '~' : node.type === 'DC_I_SOURCE' ? 'I' : 'V';
+      parts.push(
+        `<line x1="40" y1="0" x2="40" y2="18" stroke="${stroke}" stroke-width="1.5"/>`,
+        `<line x1="40" y1="62" x2="40" y2="80" stroke="${stroke}" stroke-width="1.5"/>`,
+        `<circle cx="40" cy="40" r="22" fill="${fill}" stroke="${palette.accent}" stroke-width="1.5"/>`,
+        `<text x="40" y="44" text-anchor="middle" fill="${palette.textPrimary}" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">${escapeXml(symbolText)}</text>`,
+      );
+      break;
+    }
+
+    case 'OPAMP_IDEAL':
+    case 'OPAMP_LM741':
+    case 'OPAMP_TL072':
+    case 'COMP_LM339': {
+      parts.push(
+        `<line x1="0" y1="20" x2="18" y2="20" stroke="${stroke}" stroke-width="1.5"/>`,
+        `<line x1="0" y1="60" x2="18" y2="60" stroke="${stroke}" stroke-width="1.5"/>`,
+        `<line x1="40" y1="0" x2="40" y2="17" stroke="${palette.accent}" stroke-width="1.2"/>`,
+        `<line x1="40" y1="80" x2="40" y2="63" stroke="${stroke}" stroke-width="1.2"/>`,
+        `<polygon points="18,6 18,74 84,40" fill="${fill}" stroke="${palette.accent}" stroke-width="1.5"/>`,
+        `<line x1="84" y1="40" x2="100" y2="40" stroke="${palette.accent}" stroke-width="1.5"/>`,
+        `<text x="25" y="24" fill="${palette.textPrimary}" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">+</text>`,
+        `<text x="25" y="63" fill="${palette.textPrimary}" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">-</text>`,
+      );
+      break;
+    }
+
     default: {
       // Uniform IC / Flip-Flop / Plexer / Display / Sub-Circuit box with pins & notch
       const isDip = Boolean(spec?.packageType);

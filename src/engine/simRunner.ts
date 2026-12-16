@@ -1,9 +1,16 @@
 import type {
   CircuitNode,
   CircuitWire,
+  IntegrationMethod,
+  LogicThresholdFamily,
   LogicValue,
   TimingMode,
 } from '../types/circuit.ts';
+import {
+  createAnalogPersistentState,
+  type AnalogPersistentState,
+} from './analogMna.ts';
+import { hasAnalogOrMixedSignalContent } from './mixedSignalBridge.ts';
 import {
   compileNetlistTopology,
   runBatchedSimulationTicks,
@@ -15,6 +22,8 @@ import { packPinStatesToUint32 } from './simWorkerCore.ts';
 export interface SubFrameSample {
   tMs: number;
   values: Record<string, LogicValue>;
+  analogVoltages?: Record<string, number>;
+  analogCurrents?: Record<string, number>;
 }
 
 export interface SimFrameSnapshot {
@@ -34,6 +43,11 @@ export interface SimRunnerConfig {
   timingMode: TimingMode;
   applyFaults: boolean;
   compiledTopology?: CompiledNetlistTopology;
+  analogPersistentState?: AnalogPersistentState;
+  analogDtSec?: number;
+  integrationMethod?: IntegrationMethod;
+  thresholdFamily?: LogicThresholdFamily;
+  acSweep?: boolean;
 }
 
 let cachedTopologyKey: { nodesCount: number; wires: CircuitWire[]; topology: CompiledNetlistTopology } | null = null;
@@ -141,6 +155,11 @@ export function runBatchedClockHalfCycles(
       timingMode: config.timingMode,
       applyFaults: config.applyFaults,
       compiledTopology,
+      analogPersistentState: config.analogPersistentState,
+      analogDtSec: config.analogDtSec,
+      integrationMethod: config.integrationMethod,
+      thresholdFamily: config.thresholdFamily,
+      acSweep: config.acSweep,
       onCycleSample: (cycleIdx, nodeStates) => {
         subFrameSamples.push({
           tMs: baseTimeMs + (cycleIdx + 1) * halfPeriodMs,
@@ -152,6 +171,40 @@ export function runBatchedClockHalfCycles(
       },
     },
   );
+
+  if (finalResult.analogResult?.active && subFrameSamples.length > 0) {
+    const analogVoltages: Record<string, number> = {};
+    const analogCurrents: Record<string, number> = {};
+    for (const node of workingNodes) {
+      const tel = finalResult.analogNodeTelemetry?.[node.id];
+      if (!tel) continue;
+      if (node.type === 'OSC_PROBE' || node.type === 'PROBE') {
+        const gain =
+          node.type === 'OSC_PROBE' && typeof node.analogParams?.channelGain === 'number'
+            ? node.analogParams.channelGain
+            : 1;
+        analogVoltages[`${node.id}:V`] = (tel.pinVoltages.IN ?? 0) * gain;
+      } else if (node.type === 'VOLTMETER' || node.type === 'DIFF_PROBE') {
+        analogVoltages[`${node.id}:V`] = (tel.pinVoltages.P ?? 0) - (tel.pinVoltages.N ?? 0);
+      } else if (node.type === 'AMMETER') {
+        analogCurrents[`${node.id}:I`] = tel.branchCurrents.main ?? 0;
+      } else if (node.type === 'WATTMETER') {
+        analogVoltages[`${node.id}:V`] = (tel.pinVoltages.V_P ?? 0) - (tel.pinVoltages.V_N ?? 0);
+        analogCurrents[`${node.id}:I`] = tel.branchCurrents.main ?? 0;
+      } else {
+        const firstPin = node.pins[0];
+        if (firstPin && tel.pinVoltages[firstPin.id] !== undefined) {
+          analogVoltages[`${node.id}:${firstPin.id}`] = tel.pinVoltages[firstPin.id];
+        }
+        if (tel.branchCurrents.main !== undefined) {
+          analogCurrents[`${node.id}:I`] = tel.branchCurrents.main;
+        }
+      }
+    }
+    const lastSample = subFrameSamples[subFrameSamples.length - 1];
+    lastSample.analogVoltages = analogVoltages;
+    lastSample.analogCurrents = analogCurrents;
+  }
 
   const packedPinStates = packPinStatesToUint32(workingNodes, finalResult.nodeStates);
   const cpuMs = Math.max(0.01, nowPerfMs() - tStart);
@@ -179,6 +232,7 @@ export class SimulationRunner {
   private smoothedFps = 60;
   private startWallMs = 0;
   private firstTickPending = false;
+  private analogPersistentState: AnalogPersistentState = createAnalogPersistentState();
   private readonly sampleListeners = new Set<(samples: SubFrameSample[]) => void>();
 
   subscribeSamples(listener: (samples: SubFrameSample[]) => void): () => void {
@@ -209,6 +263,7 @@ export class SimulationRunner {
     this.startWallMs = this.lastFrameMs;
     this.accumMs = 0;
     this.firstTickPending = true;
+    this.analogPersistentState = createAnalogPersistentState();
 
     const frame = () => {
       if (!this.running) return;
@@ -222,6 +277,8 @@ export class SimulationRunner {
       }
 
       const cfg = getConfig();
+      const hasAnalog = hasAnalogOrMixedSignalContent(cfg.nodes, cfg.wires);
+      const hasClock = cfg.nodes.some((n) => n.type === 'CLK');
       const hz = Math.max(0.5, Math.min(1000, cfg.clockHz));
       const halfPeriodMs = 500 / hz;
       this.accumMs += dtMs;
@@ -229,22 +286,32 @@ export class SimulationRunner {
       let halfCyclesDue = Math.floor(this.accumMs / halfPeriodMs);
       if (this.firstTickPending && halfCyclesDue === 0) {
         halfCyclesDue = 1;
+      } else if (hasAnalog && !hasClock && halfCyclesDue === 0) {
+        halfCyclesDue = 1;
       }
 
       if (halfCyclesDue > 0) {
         const clampedCycles = Math.min(64, halfCyclesDue);
-        if (this.firstTickPending && Math.floor(this.accumMs / halfPeriodMs) === 0) {
+        if ((this.firstTickPending || (hasAnalog && !hasClock)) && Math.floor(this.accumMs / halfPeriodMs) === 0) {
           this.firstTickPending = false;
         } else {
           this.firstTickPending = false;
           this.accumMs -= halfCyclesDue * halfPeriodMs;
         }
 
+        const effectiveCfg: SimRunnerConfig = hasAnalog
+          ? {
+              ...cfg,
+              analogPersistentState: cfg.analogPersistentState ?? this.analogPersistentState,
+              analogDtSec: cfg.analogDtSec ?? Math.max(1e-4, dtMs / 1000),
+            }
+          : cfg;
+
         const snapshot = runBatchedClockHalfCycles(
-          cfg,
+          effectiveCfg,
           clampedCycles,
           now - this.startWallMs,
-          halfPeriodMs,
+          hasAnalog && !hasClock ? Math.max(1, dtMs) : halfPeriodMs,
         );
         snapshot.effectiveFps = this.smoothedFps;
 
@@ -267,6 +334,7 @@ export class SimulationRunner {
 
   stop(): void {
     this.running = false;
+    this.analogPersistentState = createAnalogPersistentState();
     if (this.rafId !== null && typeof window !== 'undefined') {
       window.cancelAnimationFrame(this.rafId);
       this.rafId = null;

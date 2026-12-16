@@ -1,16 +1,32 @@
 import { getPinBusWidth, MAX_SUBCIRCUIT_DEPTH } from '../types/circuit.ts';
 import type {
+  AnalogNodeTelemetry,
+  AnalogSolveSummary,
   Bus4,
   CircuitNode,
   CircuitWire,
   ErcViolation,
   HazardEvent,
+  IntegrationMethod,
+  LogicThresholdFamily,
   LogicValue,
   PinDefinition,
   SubCircuitPortMapping,
   TimingMode,
   TimingViolation,
 } from '../types/circuit.ts';
+import {
+  createAnalogPersistentState,
+  solveAnalogNetwork,
+  type AnalogPersistentState,
+} from './analogMna.ts';
+import {
+  classifyMixedSignalNets,
+  convertAnalogVoltageToLogic,
+  hasAnalogOrMixedSignalContent,
+  HYBRID_PRIMITIVE_TYPES,
+  isAnalogComponentType,
+} from './mixedSignalBridge.ts';
 import { computeTransitionDelayNs, getTimingSpec } from '../data/timingSpecs.ts';
 import {
   computePhase3ClockEdge,
@@ -178,6 +194,15 @@ export interface SimulationTickOptions {
   compiledTopology?: CompiledNetlistTopology;
   seedNodeIds?: string[];
   skipWireValues?: boolean;
+  analogPersistentState?: AnalogPersistentState;
+  analogDtSec?: number;
+  analogSubsteps?: number;
+  integrationMethod?: IntegrationMethod;
+  thresholdFamily?: LogicThresholdFamily;
+  acSweep?: boolean;
+  acFreqStartHz?: number;
+  acFreqStopHz?: number;
+  acPointsPerDecade?: number;
 }
 
 function mergeFaultOverrides(
@@ -220,6 +245,10 @@ export interface SimulationTickResult {
   timingViolations: TimingViolation[];
   hazardEvents: HazardEvent[];
   criticalPathNs: number;
+  analogResult?: AnalogSolveSummary;
+  analogNodeTelemetry?: Record<string, AnalogNodeTelemetry>;
+  analogWireVoltages?: Record<string, number>;
+  analogWireCurrents?: Record<string, number>;
 }
 
 interface NetPinRef {
@@ -462,6 +491,7 @@ export function compileNetlistTopology(
 
       const weak = isWeakPull(node);
       if (
+        !isAnalogComponentType(node.type) &&
         pin.direction !== 'input' &&
         !(pin.direction === 'power' && node.type !== 'VCC' && node.type !== 'GND' && !weak)
       ) {
@@ -506,7 +536,7 @@ function resolveNetValueWithErc(
 
   for (const ref of net) {
     const node = nodeMap.get(ref.nodeId);
-    if (!node) continue;
+    if (!node || isAnalogComponentType(node.type)) continue;
     const pin = pinDefMap
       ? pinDefMap.get(pinKey(ref.nodeId, ref.pinId))
       : node.pins.find((p) => p.id === ref.pinId);
@@ -694,6 +724,9 @@ function initializeWorkingGraph(
           initialOut[pin.id] = prev ?? (node.type === 'VCC' || node.type === 'PULL_UP' ? 1 : 0);
         }
       } else if (pin.direction === 'bidirectional') {
+        initialIn[pin.id] = prev ?? 'Z';
+        initialOut[pin.id] = 'Z';
+      } else if (isAnalogComponentType(node.type)) {
         initialIn[pin.id] = prev ?? 'Z';
         initialOut[pin.id] = 'Z';
       } else {
@@ -1502,7 +1535,7 @@ function runRealTimingTick(
  * Defaults to zero-delay ('ideal') delta-cycle evaluation via EventDrivenScheduler;
  * 'real' enables datasheet ns timing physics.
  */
-export function runSimulationTick(
+function runDigitalSimulationTick(
   nodes: CircuitNode[],
   wires: CircuitWire[],
   options: SimulationTickOptions = {},
@@ -1947,6 +1980,180 @@ export function runSimulationTick(
   );
 }
 
+function runMixedSignalSimulationTick(
+  nodes: CircuitNode[],
+  wires: CircuitWire[],
+  options: SimulationTickOptions,
+): SimulationTickResult {
+  const topology = options.compiledTopology ?? compileNetlistTopology(nodes, wires);
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const classification = classifyMixedSignalNets(topology.nets, nodeMap);
+  const thresholdFamily: LogicThresholdFamily = options.thresholdFamily ?? 'TTL_5V';
+  const persistentState = options.analogPersistentState ?? createAnalogPersistentState();
+
+  // Pass 1: Digital drivers + latches produce deterministic digital outputs (DAC inputs)
+  const digitalPass1 = runDigitalSimulationTick(nodes, wires, options);
+
+  // Pass 2: Continuous SPICE/MNA solve across analog & mixed-signal nets
+  const analogSolve = solveAnalogNetwork(nodes, wires, {
+    dtSec: options.analogDtSec ?? 0,
+    substeps: options.analogSubsteps,
+    integrationMethod: options.integrationMethod ?? 'gear2',
+    thresholdFamily,
+    digitalPinValues: digitalPass1.nodeStates,
+    persistentState,
+    acSweep: options.acSweep
+      ? {
+          startHz: options.acFreqStartHz ?? 10,
+          stopHz: options.acFreqStopHz ?? 1e6,
+          pointsPerDecade: options.acPointsPerDecade ?? 20,
+        }
+      : undefined,
+  });
+
+  // Pass 3: ADCBridge mapping (analog node voltage -> digital input pins on hybrid nets & probes)
+  const mergedOverrides: Record<string, Record<string, LogicValue>> = {};
+  if (options.pinOverrides) {
+    for (const [nId, pins] of Object.entries(options.pinOverrides)) {
+      mergedOverrides[nId] = { ...pins };
+    }
+  }
+
+  let digitalGateInputsChanged = false;
+  const probeAndHybridUpdates: Array<{ nodeId: string; pinId: string; value: LogicValue }> = [];
+
+  for (const bridge of classification.adcBridges) {
+    for (const target of bridge.digitalTargets) {
+      const pk = `${target.nodeId}:${target.pinId}`;
+      const vPin = analogSolve.summary.pinVoltages[pk];
+      if (vPin === undefined || !Number.isFinite(vPin)) continue;
+      const prev = digitalPass1.nodeStates[target.nodeId]?.[target.pinId];
+      const nextLogic = convertAnalogVoltageToLogic(vPin, thresholdFamily, prev);
+      mergedOverrides[target.nodeId] ??= {};
+      if (mergedOverrides[target.nodeId][target.pinId] === undefined) {
+        mergedOverrides[target.nodeId][target.pinId] = nextLogic;
+        if (prev !== nextLogic) {
+          digitalGateInputsChanged = true;
+        }
+      }
+    }
+  }
+
+  // Update hybrid monitors/probes on analog or hybrid nets so PROBE/LED indicators respond continuously
+  for (let netIdx = 0; netIdx < topology.nets.length; netIdx++) {
+    const netDomain = classification.netDomains[netIdx];
+    if (netDomain === 'digital') continue;
+    for (const ref of topology.nets[netIdx]) {
+      const node = nodeMap.get(ref.nodeId);
+      if (!node || !HYBRID_PRIMITIVE_TYPES.has(node.type)) continue;
+      if (node.type !== 'PROBE' && node.type !== 'LED_BAR4' && node.type !== 'RGB_LED') continue;
+      const pk = `${ref.nodeId}:${ref.pinId}`;
+      const vPin = analogSolve.summary.pinVoltages[pk];
+      if (vPin === undefined || !Number.isFinite(vPin)) continue;
+      const prev = digitalPass1.nodeStates[ref.nodeId]?.[ref.pinId];
+      let nextLogic: LogicValue;
+      if (node.type === 'PROBE' && node.analogParams?.loadMode === 'led') {
+        const vf = typeof node.analogParams.vForward === 'number' ? node.analogParams.vForward : 2.0;
+        nextLogic = vPin >= vf - 0.1 ? 1 : 0;
+      } else {
+        nextLogic = convertAnalogVoltageToLogic(vPin, thresholdFamily, prev);
+      }
+      probeAndHybridUpdates.push({ nodeId: ref.nodeId, pinId: ref.pinId, value: nextLogic });
+    }
+  }
+
+  const finalDigital = digitalGateInputsChanged
+    ? runDigitalSimulationTick(nodes, wires, {
+        ...options,
+        pinOverrides: mergedOverrides,
+      })
+    : digitalPass1;
+
+  for (const upd of probeAndHybridUpdates) {
+    finalDigital.nodeStates[upd.nodeId] ??= {};
+    finalDigital.nodeStates[upd.nodeId][upd.pinId] = upd.value;
+  }
+
+  for (let i = 0; i < wires.length; i++) {
+    const wire = wires[i];
+    const netIdx = topology.wireNetIdx[i];
+    if (netIdx >= 0 && classification.netDomains[netIdx] !== 'digital') {
+      const vWire = analogSolve.wireVoltages[wire.id];
+      if (vWire !== undefined && Number.isFinite(vWire) && finalDigital.wireValues[wire.id] === 'Z') {
+        finalDigital.wireValues[wire.id] = convertAnalogVoltageToLogic(vWire, thresholdFamily);
+      }
+    }
+  }
+
+  const analogNodeTelemetry: Record<string, AnalogNodeTelemetry> = {};
+  for (const node of nodes) {
+    const pinVoltages: Record<string, number> = {};
+    let hasPinV = false;
+    for (const pin of node.pins) {
+      const v = analogSolve.summary.pinVoltages[`${node.id}:${pin.id}`];
+      if (v !== undefined && Number.isFinite(v)) {
+        pinVoltages[pin.id] = v;
+        hasPinV = true;
+      }
+    }
+    const branchI = analogSolve.summary.branchCurrents[node.id];
+    const branchCurrents: Record<string, number> = branchI !== undefined ? { main: branchI } : {};
+    const powerWatts = analogSolve.nodePowerWatts[node.id];
+    const operatingRegion = analogSolve.nodeOperatingRegion[node.id];
+    const blown = analogSolve.nodeBlownFuses[node.id];
+    if (
+      hasPinV ||
+      branchI !== undefined ||
+      powerWatts !== undefined ||
+      operatingRegion !== undefined ||
+      blown !== undefined
+    ) {
+      analogNodeTelemetry[node.id] = {
+        pinVoltages,
+        branchCurrents,
+        powerWatts,
+        operatingRegion,
+        blown,
+      };
+    }
+  }
+
+  const mergedErc = [...finalDigital.ercViolations];
+  const seenErcIds = new Set(mergedErc.map((e) => e.id));
+  for (const v of analogSolve.ercViolations) {
+    if (!seenErcIds.has(v.id)) {
+      seenErcIds.add(v.id);
+      mergedErc.push(v);
+    }
+  }
+
+  return {
+    ...finalDigital,
+    ercViolations: mergedErc,
+    analogResult: analogSolve.summary,
+    analogNodeTelemetry,
+    analogWireVoltages: analogSolve.wireVoltages,
+    analogWireCurrents: analogSolve.wireCurrents,
+  };
+}
+
+/**
+ * Unified Mixed-Signal Simulation Entrypoint:
+ * - Zero overhead digital fast-path for pure-digital schematics.
+ * - Coupled 4-state digital + SPICE MNA Newton-Raphson/Gear-2/Trapezoidal solver
+ *   whenever analog or mixed-signal elements exist in the circuit.
+ */
+export function runSimulationTick(
+  nodes: CircuitNode[],
+  wires: CircuitWire[],
+  options: SimulationTickOptions = {},
+): SimulationTickResult {
+  if (!hasAnalogOrMixedSignalContent(nodes, wires)) {
+    return runDigitalSimulationTick(nodes, wires, options);
+  }
+  return runMixedSignalSimulationTick(nodes, wires, options);
+}
+
 /**
  * Executes `halfCycles` sequential clock half-cycles in-place over one persistent
  * working graph & compiled netlist topology (eliminating per-tick object churn at 1 kHz).
@@ -1960,6 +2167,11 @@ export function runBatchedSimulationTicks(
     timingMode?: TimingMode;
     applyFaults?: boolean;
     compiledTopology?: CompiledNetlistTopology;
+    analogPersistentState?: AnalogPersistentState;
+    analogDtSec?: number;
+    integrationMethod?: IntegrationMethod;
+    thresholdFamily?: LogicThresholdFamily;
+    acSweep?: boolean;
     onCycleSample?: (
       cycleIndex: number,
       nodeStates: Record<string, Record<string, LogicValue>>,
@@ -1979,6 +2191,81 @@ export function runBatchedSimulationTicks(
   const hasClock = clockNodes.length > 0;
   const compiledTopology =
     options.compiledTopology ?? compileNetlistTopology(workingNodes, wires);
+
+  const canUseTopologicalBatchFast =
+    !options.analogPersistentState &&
+    !applyFaults &&
+    timingMode === 'ideal' &&
+    compiledTopology.topologicalNodeIds !== null &&
+    workingNodes.every(
+      (node) =>
+        !node.subCircuit &&
+        node.domain !== 'analog' &&
+        node.analogParams?.loadMode !== 'led' &&
+        FAST_BATCH_NODE_TYPES.has(node.type),
+    ) &&
+    wires.every((w) => w.domain !== 'analog' && w.domain !== 'hybrid');
+
+  if (!canUseTopologicalBatchFast && hasAnalogOrMixedSignalContent(workingNodes, wires)) {
+    const analogPersistentState = options.analogPersistentState ?? createAnalogPersistentState();
+    const totalDt = options.analogDtSec ?? (hasClock ? count * 0.0005 : 1 / 60);
+    if (!hasClock) {
+      const res = runSimulationTick(workingNodes, wires, {
+        requirePower,
+        timingMode,
+        applyFaults,
+        compiledTopology,
+        analogPersistentState,
+        analogDtSec: totalDt,
+        analogSubsteps: Math.max(8, Math.min(24, count)),
+        integrationMethod: options.integrationMethod,
+        thresholdFamily: options.thresholdFamily,
+        acSweep: options.acSweep,
+      });
+      for (const n of workingNodes) {
+        n.state = res.nodeStates[n.id] ?? n.state;
+        n.internalState = res.internalStates[n.id] ?? n.internalState;
+        n.busState = res.busStates[n.id] ?? n.busState;
+        if (res.analogNodeTelemetry?.[n.id]) {
+          n.analogState = res.analogNodeTelemetry[n.id];
+        }
+      }
+      options.onCycleSample?.(0, res.nodeStates);
+      return { nodes: workingNodes, result: res };
+    }
+
+    const perHalfCycleDt = totalDt / count;
+    let lastRes: SimulationTickResult | null = null;
+    for (let i = 0; i < count; i++) {
+      for (const clk of clockNodes) {
+        clk.switchValue = clk.switchValue === 1 ? 0 : 1;
+      }
+      const res = runSimulationTick(workingNodes, wires, {
+        requirePower,
+        timingMode,
+        applyFaults,
+        compiledTopology,
+        analogPersistentState,
+        analogDtSec: perHalfCycleDt,
+        analogSubsteps: 2,
+        integrationMethod: options.integrationMethod,
+        thresholdFamily: options.thresholdFamily,
+        acSweep: options.acSweep && i === count - 1,
+      });
+      for (const n of workingNodes) {
+        n.state = res.nodeStates[n.id] ?? n.state;
+        n.internalState = res.internalStates[n.id] ?? n.internalState;
+        n.busState = res.busStates[n.id] ?? n.busState;
+        if (res.analogNodeTelemetry?.[n.id]) {
+          n.analogState = res.analogNodeTelemetry[n.id];
+        }
+      }
+      lastRes = res;
+      options.onCycleSample?.(i, res.nodeStates);
+      if (res.oscillationDetected) break;
+    }
+    return { nodes: workingNodes, result: lastRes! };
+  }
 
   if (timingMode === 'real') {
     let lastRes: SimulationTickResult | null = null;
@@ -2009,9 +2296,10 @@ export function runBatchedSimulationTicks(
   }
 
   const canUseTopologicalBatch =
-    !applyFaults &&
-    compiledTopology.topologicalNodeIds !== null &&
-    workingNodes.every((node) => !node.subCircuit && FAST_BATCH_NODE_TYPES.has(node.type));
+    canUseTopologicalBatchFast ||
+    (!applyFaults &&
+      compiledTopology.topologicalNodeIds !== null &&
+      workingNodes.every((node) => !node.subCircuit && FAST_BATCH_NODE_TYPES.has(node.type)));
   if (!canUseTopologicalBatch) {
     let lastRes: SimulationTickResult | null = null;
     for (let i = 0; i < count; i++) {
@@ -2147,42 +2435,85 @@ export function runBatchedSimulationTicks(
 
   if (canUseTopologicalBatch) {
     const topologicalNodeIds = compiledTopology.topologicalNodeIds!;
-    const fastTopologicalEntries = topologicalNodeIds.map((nodeId) => {
-      const outputPinId = getFastSingleOutputPinId(nodeMap.get(nodeId)?.type ?? '');
-      if (!outputPinId) return null;
+    const fastTopologicalEntries: Array<{
+      node: CircuitNode;
+      outputPinId: string;
+      netIdx: number;
+      nodeState: Record<string, LogicValue>;
+      nodeDriven: Record<string, LogicValue>;
+    }> = [];
+    for (let i = 0; i < topologicalNodeIds.length; i++) {
+      const nodeId = topologicalNodeIds[i];
+      const node = nodeMap.get(nodeId);
+      if (!node) continue;
+      const outputPinId = getFastSingleOutputPinId(node.type);
+      if (!outputPinId) continue;
       const netIdx = pinToNetIndex.get(pinKey(nodeId, outputPinId)) ?? -1;
-      return { nodeId, outputPinId, netIdx };
-    });
-    for (let netIdx = 0; netIdx < nets.length; netIdx++) {
-      syncNet(netIdx, dirtyNodes);
+      fastTopologicalEntries.push({
+        node,
+        outputPinId,
+        netIdx,
+        nodeState: workingStates[nodeId],
+        nodeDriven: drivenOutputs[nodeId],
+      });
     }
     dirtyNodes.clear();
 
     for (let cycle = 0; cycle < count; cycle++) {
-      for (const clk of clockNodes) {
+      for (let i = 0; i < clockNodes.length; i++) {
+        const clk = clockNodes[i];
         clk.switchValue = clk.switchValue === 1 ? 0 : 1;
       }
 
-      for (const entry of fastTopologicalEntries) {
-        if (!entry) continue;
-        const { nodeId, outputPinId, netIdx } = entry;
-        const node = nodeMap.get(nodeId);
-        if (!node) continue;
+      for (let eIdx = 0; eIdx < fastTopologicalEntries.length; eIdx++) {
+        const entry = fastTopologicalEntries[eIdx];
+        const { node, outputPinId, netIdx, nodeState, nodeDriven } = entry;
         const fastOutVal =
           node.type === 'CLK' || node.type === 'SWITCH' || node.type === 'PUSH_BTN'
             ? (node.switchValue ?? 0)
-            : evalSinglePinBaseGateValue(node, workingStates[nodeId]);
-        if (
-          fastOutVal === undefined ||
-          drivenOutputs[nodeId][outputPinId] === fastOutVal
-        ) {
+            : evalSinglePinBaseGateValue(node, nodeState);
+        if (fastOutVal === undefined || nodeDriven[outputPinId] === fastOutVal) {
           continue;
         }
 
-        applyOutput(nodeId, outputPinId, fastOutVal, netIdx);
+        nodeDriven[outputPinId] = fastOutVal;
+        nodeState[outputPinId] = fastOutVal;
         if (netIdx >= 0) {
-          syncNet(netIdx, dirtyNodes);
-          dirtyNodes.clear();
+          const cNet = compiledNets[netIdx];
+          if (cNet) {
+            let resolved: LogicValue = fastOutVal;
+            if (cNet.drivers.length > 1 || cNet.drivers[0]?.weak) {
+              let strong0 = false;
+              let strong1 = false;
+              let strongX = false;
+              let weak0 = false;
+              let weak1 = false;
+              for (let dIdx = 0; dIdx < cNet.drivers.length; dIdx++) {
+                const d = cNet.drivers[dIdx];
+                const v = drivenOutputs[d.nodeId]?.[d.pinId] ?? 'Z';
+                if (v === 'Z') continue;
+                if (d.weak) {
+                  if (v === 0) weak0 = true;
+                  else if (v === 1) weak1 = true;
+                } else if (v === 0) strong0 = true;
+                else if (v === 1) strong1 = true;
+                else strongX = true;
+              }
+              if (strongX || (strong0 && strong1)) resolved = 'X';
+              else if (strong1) resolved = 1;
+              else if (strong0) resolved = 0;
+              else if (weak0 && weak1) resolved = 'X';
+              else if (weak1) resolved = 1;
+              else if (weak0) resolved = 0;
+              else resolved = 'Z';
+            }
+            for (let cIdx = 0; cIdx < cNet.consumers.length; cIdx++) {
+              const c = cNet.consumers[cIdx];
+              if (pinOverrides?.[c.nodeId]?.[c.pinId] === undefined) {
+                workingStates[c.nodeId][c.pinId] = resolved;
+              }
+            }
+          }
         }
       }
 

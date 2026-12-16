@@ -50,6 +50,10 @@ export function PartsLibraryView() {
     'ttl-74xx': false,
     plexers: false,
     displays: false,
+    'analog-sources': false,
+    'analog-passive': false,
+    'analog-semi': false,
+    'analog-meters': false,
     memory: true,
   });
 
@@ -74,6 +78,10 @@ export function PartsLibraryView() {
     { key: 'ttl-74xx', title: '74XX TTL ICS', items: filtered.filter((c) => c.category === 'ttl-74xx') },
     { key: 'plexers', title: 'PLEXERS (MUX / DEMUX)', items: filtered.filter((c) => c.category === 'plexers') },
     { key: 'displays', title: 'DISPLAYS & 4-BIT BUS', items: filtered.filter((c) => c.category === 'displays') },
+    { key: 'analog-sources', title: 'ANALOG SOURCES', items: filtered.filter((c) => c.category === 'analog-sources') },
+    { key: 'analog-passive', title: 'PASSIVES, RLC & SWITCHES', items: filtered.filter((c) => c.category === 'analog-passive') },
+    { key: 'analog-semi', title: 'DIODES, FETS & OP-AMPS', items: filtered.filter((c) => c.category === 'analog-semi') },
+    { key: 'analog-meters', title: 'METERS & SCOPE PROBES', items: filtered.filter((c) => c.category === 'analog-meters') },
     ...(workspaceMode === 'research'
       ? [{ key: 'memory', title: 'RAM / ROM / LUT', items: filtered.filter((c) => c.category === 'memory') }]
       : []),
@@ -98,7 +106,7 @@ export function PartsLibraryView() {
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search gates, 74xx, MUX..."
+          placeholder="Search gates, 74xx, RLC, op-amp..."
           aria-label="Search components"
           className="w-full px-2 py-1 bg-surface border border-outline rounded-sm font-mono text-mono-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary"
         />

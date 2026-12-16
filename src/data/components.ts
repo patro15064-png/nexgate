@@ -1,11 +1,26 @@
 import type { CircuitNode } from '../types/circuit.ts';
 import {
+  ANALOG_CATALOG,
+  getAnalogParamDefs,
+  getDefaultAnalogParams,
+  getDefaultComponentDomain,
+  isAnalogCategory,
+  type AnalogParamDef,
+} from './analogCatalog.ts';
+import {
   PHASE3_CATALOG,
   type ComponentSpec,
   type PackageType,
 } from './icCatalog.ts';
 
-export type { ComponentSpec, PackageType };
+export type { AnalogParamDef, ComponentSpec, PackageType };
+export {
+  ANALOG_CATALOG,
+  getAnalogParamDefs,
+  getDefaultAnalogParams,
+  getDefaultComponentDomain,
+  isAnalogCategory,
+};
 
 export const GRID_SIZE = 20;
 
@@ -300,11 +315,11 @@ const BASE_CATALOG: ComponentSpec[] = [
     name: 'Pull-Up Resistor',
     shortLabel: 'PU',
     category: 'buffers',
-    description: 'Weakly pulls floating (Z) net to HIGH (1)',
+    description: 'Weakly pulls floating (Z) net to HIGH (1) or R_pull to rail in analog mode',
     width: 80,
     height: 40,
     pins: [
-      { id: 'OUT', label: 'PU', direction: 'power', offsetX: 40, offsetY: 40 },
+      { id: 'OUT', label: 'PU', direction: 'power', domain: 'hybrid', offsetX: 40, offsetY: 40 },
     ],
   },
   {
@@ -312,25 +327,25 @@ const BASE_CATALOG: ComponentSpec[] = [
     name: 'Pull-Down Resistor',
     shortLabel: 'PD',
     category: 'buffers',
-    description: 'Weakly pulls floating (Z) net to LOW (0)',
+    description: 'Weakly pulls floating (Z) net to LOW (0) or R_pull to GND in analog mode',
     width: 80,
     height: 40,
     pins: [
-      { id: 'OUT', label: 'PD', direction: 'power', offsetX: 40, offsetY: 0 },
+      { id: 'OUT', label: 'PD', direction: 'power', domain: 'hybrid', offsetX: 40, offsetY: 0 },
     ],
   },
 
-  // Interactive I/O, Clocks, Power Rails & Indicators (NI Multisim Sources/Indicators)
+  // Interactive I/O, Clocks, Power Rails & Indicators (Dual-Mode Digital + Analog)
   {
     type: 'SWITCH',
     name: 'Toggle Switch',
     shortLabel: 'SW',
     category: 'io',
-    description: 'Interactive latch switch (supports A–Z / Space key bind)',
+    description: 'Dual-mode latch switch (A–Z / Space key bind, configurable V_high/V_low/R_on)',
     width: 80,
     height: 40,
     pins: [
-      { id: 'OUT', label: 'OUT', direction: 'output', offsetX: 80, offsetY: 20 },
+      { id: 'OUT', label: 'OUT', direction: 'output', domain: 'hybrid', offsetX: 80, offsetY: 20 },
     ],
   },
   {
@@ -338,11 +353,11 @@ const BASE_CATALOG: ComponentSpec[] = [
     name: 'Push Button',
     shortLabel: 'BTN',
     category: 'io',
-    description: 'Momentary HIGH pulse while held (or bound key held)',
+    description: 'Dual-mode momentary pulse source (configurable V_high/V_low/R_on)',
     width: 80,
     height: 40,
     pins: [
-      { id: 'OUT', label: 'OUT', direction: 'output', offsetX: 80, offsetY: 20 },
+      { id: 'OUT', label: 'OUT', direction: 'output', domain: 'hybrid', offsetX: 80, offsetY: 20 },
     ],
   },
   {
@@ -365,11 +380,11 @@ const BASE_CATALOG: ComponentSpec[] = [
     name: 'Digital Clock',
     shortLabel: 'CLK',
     category: 'io',
-    description: 'Square-wave clock source driven by Toolbar Hz slider',
+    description: 'Dual-mode clock source (Hz slider, configurable V_high/V_low & edge slew)',
     width: 80,
     height: 40,
     pins: [
-      { id: 'CLK', label: 'CLK', direction: 'output', offsetX: 80, offsetY: 20 },
+      { id: 'CLK', label: 'CLK', direction: 'output', domain: 'hybrid', offsetX: 80, offsetY: 20 },
     ],
   },
   {
@@ -377,11 +392,11 @@ const BASE_CATALOG: ComponentSpec[] = [
     name: 'Logic Probe / LED',
     shortLabel: 'LED',
     category: 'io',
-    description: 'Digital signal indicator (1 = Violet, 0 = Dim, Z/X status)',
+    description: 'Dual-mode Logic Probe & physical LED (Vf, Imax, R_series + 4-state logic)',
     width: 80,
     height: 40,
     pins: [
-      { id: 'IN', label: 'IN', direction: 'input', offsetX: 0, offsetY: 20 },
+      { id: 'IN', label: 'IN', direction: 'input', domain: 'hybrid', offsetX: 0, offsetY: 20 },
     ],
   },
   {
@@ -389,14 +404,14 @@ const BASE_CATALOG: ComponentSpec[] = [
     name: '4-LED Bar Indicator',
     shortLabel: 'BAR4',
     category: 'io',
-    description: '4-channel stacked LED indicator bar',
+    description: 'Dual-mode 4-channel LED indicator bar (4-state + forward diode curve)',
     width: 80,
     height: 120,
     pins: [
-      { id: 'L0', label: 'L0', direction: 'input', offsetX: 0, offsetY: 20 },
-      { id: 'L1', label: 'L1', direction: 'input', offsetX: 0, offsetY: 40 },
-      { id: 'L2', label: 'L2', direction: 'input', offsetX: 0, offsetY: 80 },
-      { id: 'L3', label: 'L3', direction: 'input', offsetX: 0, offsetY: 100 },
+      { id: 'L0', label: 'L0', direction: 'input', domain: 'hybrid', offsetX: 0, offsetY: 20 },
+      { id: 'L1', label: 'L1', direction: 'input', domain: 'hybrid', offsetX: 0, offsetY: 40 },
+      { id: 'L2', label: 'L2', direction: 'input', domain: 'hybrid', offsetX: 0, offsetY: 80 },
+      { id: 'L3', label: 'L3', direction: 'input', domain: 'hybrid', offsetX: 0, offsetY: 100 },
     ],
   },
   {
@@ -404,11 +419,11 @@ const BASE_CATALOG: ComponentSpec[] = [
     name: 'VCC (+5V Rail)',
     shortLabel: 'VCC',
     category: 'io',
-    description: 'Constant Logic HIGH (+5V) rail',
+    description: 'Dual-mode positive rail (+5V default, configurable voltage in analog mode)',
     width: 80,
     height: 40,
     pins: [
-      { id: 'VCC', label: '+5V', direction: 'power', offsetX: 40, offsetY: 40 },
+      { id: 'VCC', label: '+5V', direction: 'power', domain: 'hybrid', offsetX: 40, offsetY: 40 },
     ],
   },
   {
@@ -416,11 +431,11 @@ const BASE_CATALOG: ComponentSpec[] = [
     name: 'GND (0V Rail)',
     shortLabel: 'GND',
     category: 'io',
-    description: 'Constant Logic LOW (0V) ground rail',
+    description: 'Dual-mode 0V Logic LOW & MNA analog reference ground (node 0)',
     width: 80,
     height: 40,
     pins: [
-      { id: 'GND', label: '0V', direction: 'power', offsetX: 40, offsetY: 0 },
+      { id: 'GND', label: '0V', direction: 'power', domain: 'hybrid', offsetX: 40, offsetY: 0 },
     ],
   },
   {
@@ -441,6 +456,7 @@ const BASE_CATALOG: ComponentSpec[] = [
 export const COMPONENT_CATALOG: ComponentSpec[] = [
   ...BASE_CATALOG,
   ...PHASE3_CATALOG,
+  ...ANALOG_CATALOG,
 ];
 
 const SPEC_MAP = new Map(COMPONENT_CATALOG.map((spec) => [spec.type, spec]));

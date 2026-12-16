@@ -2,11 +2,16 @@ import { create } from 'zustand';
 import { temporal } from 'zundo';
 import type {
   AgentSlashCommand,
+  AnalogAnalysisMode,
+  AnalogParamValue,
+  AnalogSolveSummary,
   BottomDockTab,
   CircuitNode,
   CircuitWire,
   ErcViolation,
   HazardEvent,
+  IntegrationMethod,
+  LogicThresholdFamily,
   MemoryArrayConfig,
   PinFaultType,
   LogicValue,
@@ -25,7 +30,14 @@ import type {
   DeltaStepTrace,
 } from '../types/circuit';
 import type { CompiledAgentPlan } from '../agent/circuitTools';
-import { getComponentSpec, snapToGrid } from '../data/components';
+import {
+  getComponentSpec,
+  getDefaultAnalogParams,
+  getDefaultComponentDomain,
+  snapToGrid,
+} from '../data/components';
+import { createAnalogPersistentState } from '../engine/analogMna';
+import { hasAnalogOrMixedSignalContent } from '../engine/mixedSignalBridge';
 import { runSimulationTick, type SimulationTickResult } from '../engine/simulator';
 import type { SimFrameSnapshot } from '../engine/simRunner';
 import { simWorkerClient } from '../engine/simWorkerClient';
@@ -86,6 +98,10 @@ export interface CircuitState {
   simLoadPct: number;
   simFps: number;
   packedPinStates: Uint32Array | null;
+  analogAnalysisMode: AnalogAnalysisMode;
+  integrationMethod: IntegrationMethod;
+  thresholdFamily: LogicThresholdFamily;
+  analogResult: AnalogSolveSummary | null;
   viewMode: ViewModeId;
   bottomDockTab: BottomDockTab;
   bottomBenchCollapsed: boolean;
@@ -153,6 +169,11 @@ export interface CircuitState {
   setClockHz: (hz: number) => void;
   setRequirePower: (requirePower: boolean) => void;
   setTimingMode: (mode: TimingMode) => void;
+  setAnalogAnalysisMode: (mode: AnalogAnalysisMode) => void;
+  setIntegrationMethod: (method: IntegrationMethod) => void;
+  setThresholdFamily: (family: LogicThresholdFamily) => void;
+  setNodeAnalogParam: (nodeId: string, key: string, value: AnalogParamValue) => void;
+  toggleAnalogSwitchNode: (nodeId: string) => void;
   clearDiagnostics: () => void;
   clearDeltaStepTrace: () => void;
   toggleDeltaDebugPause: () => void;
@@ -195,6 +216,8 @@ function createId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+let persistentAnalogState = createAnalogPersistentState();
+
 function applyTickResultToGraph(
   nodes: CircuitNode[],
   wires: CircuitWire[],
@@ -210,17 +233,21 @@ function applyTickResultToGraph(
   timingViolations: TimingViolation[];
   hazardEvents: HazardEvent[];
   criticalPathNs: number;
+  analogResult: AnalogSolveSummary | null;
 } {
   const nextNodes = nodes.map((n) => ({
     ...n,
     state: result.nodeStates[n.id] ?? n.state,
     internalState: result.internalStates[n.id] ?? n.internalState,
     busState: result.busStates[n.id] ?? n.busState,
+    analogState: result.analogNodeTelemetry?.[n.id] ?? n.analogState,
   }));
   const nextWires = wires.map((w) => ({
     ...w,
     value: result.wireValues[w.id] ?? 'Z',
     busValue: result.wireBusValues[w.id],
+    voltage: result.analogWireVoltages?.[w.id],
+    current: result.analogWireCurrents?.[w.id],
   }));
   return {
     nodes: nextNodes,
@@ -233,6 +260,7 @@ function applyTickResultToGraph(
     timingViolations: result.timingViolations,
     hazardEvents: result.hazardEvents,
     criticalPathNs: result.criticalPathNs,
+    analogResult: result.analogResult ?? null,
   };
 }
 
@@ -242,11 +270,23 @@ function applySimulationToGraph(
   requirePower: boolean,
   timingMode: TimingMode = 'ideal',
   applyFaults = false,
+  analogOptions?: {
+    dtSec?: number;
+    integrationMethod?: IntegrationMethod;
+    thresholdFamily?: LogicThresholdFamily;
+    acSweep?: boolean;
+  },
 ) {
+  const hasAnalog = hasAnalogOrMixedSignalContent(nodes, wires);
   const result = runSimulationTick(nodes, wires, {
     requirePower,
     timingMode,
     applyFaults,
+    analogPersistentState: hasAnalog ? persistentAnalogState : undefined,
+    analogDtSec: analogOptions?.dtSec,
+    integrationMethod: analogOptions?.integrationMethod,
+    thresholdFamily: analogOptions?.thresholdFamily,
+    acSweep: analogOptions?.acSweep,
   });
   return applyTickResultToGraph(nodes, wires, result);
 }
@@ -261,6 +301,7 @@ function buildSimTelemetryPatch(
     oscillatingNodeIds: sim.oscillatingNodeIds,
     oscillatingWireIds: sim.oscillatingWireIds,
     lastDeltaCount: sim.deltaCount,
+    analogResult: sim.analogResult,
   };
   if (effectiveTimingMode !== 'real') {
     return {
@@ -304,9 +345,16 @@ function clearSimulationFromGraph(
       ...n,
       state: undefined,
       busState: undefined,
+      analogState: undefined,
       internalState: n.type === 'SEVEN_SEG' ? { polarity: n.internalState?.polarity ?? 0 } : undefined,
     })),
-    wires: wires.map((w) => ({ ...w, value: undefined, busValue: undefined })),
+    wires: wires.map((w) => ({
+      ...w,
+      value: undefined,
+      busValue: undefined,
+      voltage: undefined,
+      current: undefined,
+    })),
   };
 }
 
@@ -346,6 +394,10 @@ export const useCircuitStore = create<CircuitState>()(
       simLoadPct: 0,
       simFps: 60,
       packedPinStates: null,
+      analogAnalysisMode: 'transient',
+      integrationMethod: 'gear2',
+      thresholdFamily: 'TTL_5V',
+      analogResult: null,
       viewMode: initialViewMode,
       bottomDockTab: initialViewMeta.defaultBottomTab,
       bottomBenchCollapsed: initialViewMeta.defaultBottomCollapsed,
@@ -801,6 +853,7 @@ export const useCircuitStore = create<CircuitState>()(
 
       setSimulationStatus: (simulationStatus) => {
         if (simulationStatus === 'idle') {
+          persistentAnalogState = createAnalogPersistentState();
           const cleared = clearSimulationFromGraph(get().nodes, get().wires);
           set((state) => ({
             simulationStatus: 'idle',
@@ -817,18 +870,25 @@ export const useCircuitStore = create<CircuitState>()(
             deltaDebugPaused: false,
             simLoadPct: 0,
             packedPinStates: null,
+            analogResult: null,
             simEpoch: state.simEpoch + 1,
           }));
           return;
         }
         if (simulationStatus === 'running') {
           const st = get();
+          persistentAnalogState = createAnalogPersistentState();
           const sim = applySimulationToGraph(
             st.nodes,
             st.wires,
             st.requirePower,
             st.timingMode,
             st.workspaceMode === 'research',
+            {
+              integrationMethod: st.integrationMethod,
+              thresholdFamily: st.thresholdFamily,
+              acSweep: st.analogAnalysisMode === 'ac',
+            },
           );
           set({
             simulationStatus: sim.oscillationDetected ? 'oscillation' : 'running',
@@ -839,6 +899,161 @@ export const useCircuitStore = create<CircuitState>()(
           return;
         }
         set({ simulationStatus });
+      },
+
+      setAnalogAnalysisMode: (analogAnalysisMode) => {
+        set({ analogAnalysisMode });
+        const st = get();
+        if (st.simulationStatus === 'running' || st.simulationStatus === 'paused') {
+          const sim = applySimulationToGraph(
+            st.nodes,
+            st.wires,
+            st.requirePower,
+            st.timingMode,
+            st.workspaceMode === 'research',
+            {
+              integrationMethod: st.integrationMethod,
+              thresholdFamily: st.thresholdFamily,
+              acSweep: analogAnalysisMode === 'ac',
+            },
+          );
+          set({
+            nodes: sim.nodes,
+            wires: sim.wires,
+            ...buildSimTelemetryPatch(sim, st, false),
+          });
+        }
+      },
+
+      setIntegrationMethod: (integrationMethod) => {
+        set({ integrationMethod });
+        const st = get();
+        if (st.simulationStatus === 'running' || st.simulationStatus === 'paused') {
+          const sim = applySimulationToGraph(
+            st.nodes,
+            st.wires,
+            st.requirePower,
+            st.timingMode,
+            st.workspaceMode === 'research',
+            {
+              integrationMethod,
+              thresholdFamily: st.thresholdFamily,
+              acSweep: st.analogAnalysisMode === 'ac',
+            },
+          );
+          set({
+            nodes: sim.nodes,
+            wires: sim.wires,
+            ...buildSimTelemetryPatch(sim, st, false),
+          });
+        }
+      },
+
+      setThresholdFamily: (thresholdFamily) => {
+        set({ thresholdFamily });
+        const st = get();
+        if (st.simulationStatus === 'running' || st.simulationStatus === 'paused') {
+          const sim = applySimulationToGraph(
+            st.nodes,
+            st.wires,
+            st.requirePower,
+            st.timingMode,
+            st.workspaceMode === 'research',
+            {
+              integrationMethod: st.integrationMethod,
+              thresholdFamily,
+              acSweep: st.analogAnalysisMode === 'ac',
+            },
+          );
+          set({
+            nodes: sim.nodes,
+            wires: sim.wires,
+            ...buildSimTelemetryPatch(sim, st, false),
+          });
+        }
+      },
+
+      setNodeAnalogParam: (nodeId, key, value) => {
+        set((state) => {
+          const nextNodes = state.nodes.map((n) => {
+            if (n.id !== nodeId) return n;
+            const nextParams = { ...(n.analogParams ?? {}), [key]: value };
+            return { ...n, analogParams: nextParams };
+          });
+          const isSimActive =
+            state.simulationStatus === 'running' ||
+            state.simulationStatus === 'oscillation' ||
+            state.simulationStatus === 'paused';
+          if (isSimActive) {
+            const sim = applySimulationToGraph(
+              nextNodes,
+              state.wires,
+              state.requirePower,
+              state.timingMode,
+              state.workspaceMode === 'research',
+              {
+                integrationMethod: state.integrationMethod,
+                thresholdFamily: state.thresholdFamily,
+                acSweep: state.analogAnalysisMode === 'ac',
+              },
+            );
+            return {
+              nodes: sim.nodes,
+              wires: sim.wires,
+              simulationStatus: sim.oscillationDetected
+                ? 'oscillation'
+                : state.simulationStatus,
+              ...buildSimTelemetryPatch(sim, state, false),
+              simEpoch: state.simEpoch + 1,
+            };
+          }
+          return { nodes: nextNodes, simEpoch: state.simEpoch + 1 };
+        });
+      },
+
+      toggleAnalogSwitchNode: (nodeId) => {
+        set((state) => {
+          const nextNodes = state.nodes.map((n) => {
+            if (n.id !== nodeId) return n;
+            const nextParams = { ...(n.analogParams ?? {}) };
+            if (n.type === 'SPST_SW') {
+              nextParams.closed = Number(nextParams.closed ?? 0) === 1 ? 0 : 1;
+            } else if (n.type === 'SPDT_SW') {
+              nextParams.thrown = Number(nextParams.thrown ?? 0) === 1 ? 0 : 1;
+            } else if (n.type === 'FUSE') {
+              nextParams.blown = 0;
+            }
+            return { ...n, analogParams: nextParams };
+          });
+          const isSimActive =
+            state.simulationStatus === 'running' ||
+            state.simulationStatus === 'oscillation' ||
+            state.simulationStatus === 'paused';
+          if (isSimActive) {
+            const sim = applySimulationToGraph(
+              nextNodes,
+              state.wires,
+              state.requirePower,
+              state.timingMode,
+              state.workspaceMode === 'research',
+              {
+                integrationMethod: state.integrationMethod,
+                thresholdFamily: state.thresholdFamily,
+                acSweep: state.analogAnalysisMode === 'ac',
+              },
+            );
+            return {
+              nodes: sim.nodes,
+              wires: sim.wires,
+              simulationStatus: sim.oscillationDetected
+                ? 'oscillation'
+                : state.simulationStatus,
+              ...buildSimTelemetryPatch(sim, state, false),
+              simEpoch: state.simEpoch + 1,
+            };
+          }
+          return { nodes: nextNodes, simEpoch: state.simEpoch + 1 };
+        });
       },
 
       setClockHz: (clockHz) =>
@@ -932,6 +1147,8 @@ export const useCircuitStore = create<CircuitState>()(
           y: snapToGrid(y),
           rotation: 0,
           pins: spec.pins.map((pin) => ({ ...pin })),
+          domain: getDefaultComponentDomain(spec.type),
+          analogParams: getDefaultAnalogParams(spec.type),
           internalState: spec.type === 'SEVEN_SEG' ? { polarity: 0 } : undefined,
           switchValue:
             spec.type === 'SWITCH' || spec.type === 'PUSH_BTN' || spec.type === 'CLK'
@@ -1374,9 +1591,13 @@ export const useCircuitStore = create<CircuitState>()(
             )
           : snapshot.nodes;
 
-        // Offload heavier circuits (>40 nodes) to the Web Worker so 1,000+ gate
-        // schematics never stall the 60fps UI thread.
-        if (nextNodes.length > 40 && typeof Worker !== 'undefined') {
+        // Offload heavier pure-digital circuits (>40 nodes) to the Web Worker so 1,000+ gate
+        // schematics never stall the 60fps UI thread. Analog/mixed-signal nets stay synced on persistent MNA state.
+        if (
+          nextNodes.length > 40 &&
+          !hasAnalogOrMixedSignalContent(nextNodes, snapshot.wires) &&
+          typeof Worker !== 'undefined'
+        ) {
           const epochAtDispatch = snapshot.simEpoch;
           if (hasClock) {
             set({ nodes: nextNodes });
@@ -1419,6 +1640,14 @@ export const useCircuitStore = create<CircuitState>()(
           snapshot.requirePower,
           snapshot.timingMode,
           snapshot.workspaceMode === 'research',
+          {
+            dtSec: hasAnalogOrMixedSignalContent(nextNodes, snapshot.wires)
+              ? 0.5 / Math.max(0.5, snapshot.clockHz)
+              : undefined,
+            integrationMethod: snapshot.integrationMethod,
+            thresholdFamily: snapshot.thresholdFamily,
+            acSweep: snapshot.analogAnalysisMode === 'ac',
+          },
         );
         set({
           nodes: sim.nodes,
@@ -1436,6 +1665,11 @@ export const useCircuitStore = create<CircuitState>()(
             state.requirePower,
             state.timingMode,
             state.workspaceMode === 'research',
+            {
+              integrationMethod: state.integrationMethod,
+              thresholdFamily: state.thresholdFamily,
+              acSweep: state.analogAnalysisMode === 'ac',
+            },
           );
           return {
             nodes: sim.nodes,
@@ -1467,6 +1701,14 @@ export const useCircuitStore = create<CircuitState>()(
             state.requirePower,
             state.timingMode,
             state.workspaceMode === 'research',
+            {
+              dtSec: hasAnalogOrMixedSignalContent(nextNodes, state.wires)
+                ? Math.max(1e-4, 0.5 / Math.max(0.5, state.clockHz))
+                : undefined,
+              integrationMethod: state.integrationMethod,
+              thresholdFamily: state.thresholdFamily,
+              acSweep: state.analogAnalysisMode === 'ac',
+            },
           );
           const trace = captureDeltaStepTrace({
             step: state.deltaStepTrace.length + 1,
@@ -1574,6 +1816,7 @@ export const useCircuitStore = create<CircuitState>()(
       },
 
       loadCircuit: (circuit) => {
+        persistentAnalogState = createAnalogPersistentState();
         const routedWires = circuit.wires.map((w) =>
           recomputeWireWaypoints(w, circuit.nodes),
         );
@@ -1626,6 +1869,7 @@ export const useCircuitStore = create<CircuitState>()(
             deltaDebugPaused: false,
             simLoadPct: 0,
             packedPinStates: null,
+            analogResult: null,
             selectedNodeIds: [],
             selectedWireId: null,
             nextInstanceIndex: maxNum + 1,
@@ -1637,6 +1881,7 @@ export const useCircuitStore = create<CircuitState>()(
       },
 
       clearCircuit: () => {
+        persistentAnalogState = createAnalogPersistentState();
         set((state) => ({
           activeCircuitId: null,
           activeCreatedAt: null,
@@ -1657,6 +1902,7 @@ export const useCircuitStore = create<CircuitState>()(
           deltaDebugPaused: false,
           simLoadPct: 0,
           packedPinStates: null,
+          analogResult: null,
           nextInstanceIndex: 1,
           simEpoch: state.simEpoch + 1,
         }));
@@ -1670,11 +1916,14 @@ export const useCircuitStore = create<CircuitState>()(
           ...n,
           state: undefined,
           busState: undefined,
+          analogState: undefined,
         })),
         wires: state.wires.map((w) => ({
           ...w,
           value: undefined,
           busValue: undefined,
+          voltage: undefined,
+          current: undefined,
         })),
       }),
     },

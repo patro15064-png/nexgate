@@ -10,11 +10,12 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { getComponentSpec } from '../data/components';
+import { getAnalogParamDefs, getComponentSpec, getDefaultAnalogParams, isAnalogCategory } from '../data/components';
 import { getTimingSpec } from '../data/timingSpecs';
 import { useCircuitStore } from '../store/useCircuitStore';
-import type { LogicValue, RightStudioTab } from '../types/circuit';
+import type { LogicThresholdFamily, LogicValue, RightStudioTab } from '../types/circuit';
 import { AgentMenu } from './AgentMenu';
+import { formatAnalogUnit } from './AnalogSymbols';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ResizeHandle } from './ResizeHandle';
 
@@ -66,6 +67,12 @@ export function RightStudioInspector({
   const criticalPathNs = useCircuitStore((s) => s.criticalPathNs);
   const selectNode = useCircuitStore((s) => s.selectNode);
   const setNodePropDelay = useCircuitStore((s) => s.setNodePropDelay);
+  const setNodeAnalogParam = useCircuitStore((s) => s.setNodeAnalogParam);
+  const integrationMethod = useCircuitStore((s) => s.integrationMethod);
+  const setIntegrationMethod = useCircuitStore((s) => s.setIntegrationMethod);
+  const thresholdFamily = useCircuitStore((s) => s.thresholdFamily);
+  const setThresholdFamily = useCircuitStore((s) => s.setThresholdFamily);
+  const analogResult = useCircuitStore((s) => s.analogResult);
   const setMemoryEditorNodeId = useCircuitStore((s) => s.setMemoryEditorNodeId);
   const packSelectedAsSubCircuit = useCircuitStore((s) => s.packSelectedAsSubCircuit);
   const unpackSelectedSubCircuit = useCircuitStore((s) => s.unpackSelectedSubCircuit);
@@ -177,38 +184,219 @@ export function RightStudioInspector({
                     )}
                   </div>
 
-                  {/* Propagation Delay Config */}
-                  <div className="border border-outline bg-surface p-2 rounded-sm space-y-1.5">
-                    <div className="flex items-center justify-between text-[10px] text-on-surface-variant uppercase">
-                      <span>GATE PROPAGATION DELAY</span>
-                      <span className="text-accent tabular-nums">
-                        {selectedNode.propDelayNs ??
-                          getTimingSpec(selectedNode.type).tPlhNs}{' '}
-                        ns
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        min={0}
-                        max={1000}
-                        step={1}
-                        placeholder={String(getTimingSpec(selectedNode.type).tPlhNs)}
-                        value={selectedNode.propDelayNs ?? ''}
-                        onChange={(e) => {
-                          const raw = e.target.value.trim();
-                          setNodePropDelay(
-                            selectedNode.id,
-                            raw === '' ? undefined : Number(raw),
-                          );
-                        }}
-                        className="w-20 px-1.5 py-0.5 bg-surface-container border border-outline rounded-sm text-[11px] text-on-surface tabular-nums focus:outline-none focus:border-primary"
-                      />
-                      <span className="text-[10px] text-on-surface-variant">
-                        ns (empty = {getTimingSpec(selectedNode.type).datasheet ?? 'datasheet'})
-                      </span>
-                    </div>
-                  </div>
+                  {(() => {
+                    const analogDefs = getAnalogParamDefs(selectedNode.type);
+                    const spec = getComponentSpec(selectedNode.type);
+                    const isAnalogOnly = spec ? isAnalogCategory(spec.category) : false;
+                    const defaultParams = getDefaultAnalogParams(selectedNode.type) ?? {};
+                    return (
+                      <>
+                        {!isAnalogOnly && (
+                          <div className="border border-outline bg-surface p-2 rounded-sm space-y-1.5">
+                            <div className="flex items-center justify-between text-[10px] text-on-surface-variant uppercase">
+                              <span>GATE PROPAGATION DELAY</span>
+                              <span className="text-accent tabular-nums">
+                                {selectedNode.propDelayNs ??
+                                  getTimingSpec(selectedNode.type).tPlhNs}{' '}
+                                ns
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                min={0}
+                                max={1000}
+                                step={1}
+                                placeholder={String(getTimingSpec(selectedNode.type).tPlhNs)}
+                                value={selectedNode.propDelayNs ?? ''}
+                                onChange={(e) => {
+                                  const raw = e.target.value.trim();
+                                  setNodePropDelay(
+                                    selectedNode.id,
+                                    raw === '' ? undefined : Number(raw),
+                                  );
+                                }}
+                                className="w-20 px-1.5 py-0.5 bg-surface-container border border-outline rounded-sm text-[11px] text-on-surface tabular-nums focus:outline-none focus:border-primary"
+                              />
+                              <span className="text-[10px] text-on-surface-variant">
+                                ns (empty = {getTimingSpec(selectedNode.type).datasheet ?? 'datasheet'})
+                              </span>
+                            </div>
+                          </div>
+                        )}
+
+                        {analogDefs.length > 0 && (
+                          <div className="border border-outline bg-surface p-2 rounded-sm space-y-2">
+                            <div className="flex items-center justify-between text-[10px] text-accent uppercase font-semibold">
+                              <span>ANALOG / SPICE PARAMS</span>
+                              {selectedNode.analogState?.operatingRegion && (
+                                <span className="px-1 py-0.5 text-[9px] border border-[#10B981] text-[#10B981] rounded-sm">
+                                  {selectedNode.analogState.operatingRegion}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="space-y-1.5">
+                              {analogDefs.map((def) => {
+                                const rawVal =
+                                  selectedNode.analogParams?.[def.key] ?? defaultParams[def.key] ?? '';
+                                if (def.kind === 'select' && def.options) {
+                                  return (
+                                    <label
+                                      key={def.key}
+                                      className="flex items-center justify-between gap-2 text-[10px]"
+                                    >
+                                      <span className="text-on-surface-variant uppercase">
+                                        {def.label}
+                                      </span>
+                                      <select
+                                        value={String(rawVal)}
+                                        onChange={(e) =>
+                                          setNodeAnalogParam(selectedNode.id, def.key, e.target.value)
+                                        }
+                                        className="flex-1 max-w-[148px] px-1.5 py-0.5 bg-surface-container border border-outline rounded-sm text-[10px] text-on-surface focus:outline-none focus:border-primary"
+                                      >
+                                        {def.options.map((opt) => (
+                                          <option key={opt.value} value={opt.value}>
+                                            {opt.label}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </label>
+                                  );
+                                }
+                                if (def.kind === 'boolean') {
+                                  const checked =
+                                    rawVal === true || rawVal === 1 || rawVal === '1';
+                                  return (
+                                    <label
+                                      key={def.key}
+                                      className="flex items-center justify-between gap-2 text-[10px] cursor-pointer"
+                                    >
+                                      <span className="text-on-surface-variant uppercase">
+                                        {def.label}
+                                      </span>
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={(e) =>
+                                          setNodeAnalogParam(
+                                            selectedNode.id,
+                                            def.key,
+                                            e.target.checked ? 1 : 0,
+                                          )
+                                        }
+                                        className="accent-[#A78BFA]"
+                                      />
+                                    </label>
+                                  );
+                                }
+                                if (def.kind === 'slider') {
+                                  const numVal = Number(rawVal || def.min || 0);
+                                  return (
+                                    <div key={def.key} className="space-y-1">
+                                      <div className="flex items-center justify-between text-[10px]">
+                                        <span className="text-on-surface-variant uppercase">
+                                          {def.label}
+                                        </span>
+                                        <span className="text-accent tabular-nums">
+                                          {Math.round(numVal * 100)}%
+                                        </span>
+                                      </div>
+                                      <input
+                                        type="range"
+                                        min={def.min ?? 0}
+                                        max={def.max ?? 1}
+                                        step={def.step ?? 0.01}
+                                        value={numVal}
+                                        onChange={(e) =>
+                                          setNodeAnalogParam(
+                                            selectedNode.id,
+                                            def.key,
+                                            Number(e.target.value),
+                                          )
+                                        }
+                                        className="w-full accent-[#A78BFA] cursor-pointer"
+                                      />
+                                    </div>
+                                  );
+                                }
+                                if (def.kind === 'text') {
+                                  return (
+                                    <label key={def.key} className="block space-y-1 text-[10px]">
+                                      <span className="text-on-surface-variant uppercase">
+                                        {def.label}
+                                      </span>
+                                      <input
+                                        type="text"
+                                        value={String(rawVal)}
+                                        onChange={(e) =>
+                                          setNodeAnalogParam(selectedNode.id, def.key, e.target.value)
+                                        }
+                                        className="w-full px-1.5 py-0.5 bg-surface-container border border-outline rounded-sm text-[10px] text-on-surface focus:outline-none focus:border-primary"
+                                      />
+                                    </label>
+                                  );
+                                }
+                                return (
+                                  <label
+                                    key={def.key}
+                                    className="flex items-center justify-between gap-2 text-[10px]"
+                                  >
+                                    <span className="text-on-surface-variant uppercase">
+                                      {def.label}
+                                    </span>
+                                    <div className="flex items-center gap-1">
+                                      <input
+                                        type="number"
+                                        min={def.min}
+                                        max={def.max}
+                                        step={def.step ?? 'any'}
+                                        value={typeof rawVal === 'number' ? rawVal : Number(rawVal || 0)}
+                                        onChange={(e) => {
+                                          const num = Number(e.target.value);
+                                          if (Number.isFinite(num)) {
+                                            setNodeAnalogParam(selectedNode.id, def.key, num);
+                                          }
+                                        }}
+                                        className="w-24 px-1.5 py-0.5 bg-surface-container border border-outline rounded-sm text-[11px] text-on-surface tabular-nums focus:outline-none focus:border-primary"
+                                      />
+                                      {def.unit && (
+                                        <span className="text-[9px] text-on-surface-variant w-5">
+                                          {def.unit}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </label>
+                                );
+                              })}
+                            </div>
+
+                            {simulationStatus !== 'idle' && selectedNode.analogState && (
+                              <div className="pt-1.5 border-t border-outline grid grid-cols-2 gap-1.5 text-[10px] tabular-nums">
+                                {selectedNode.analogState.branchCurrents.main !== undefined && (
+                                  <div className="p-1 bg-surface-container border border-outline rounded-sm">
+                                    <div className="text-[9px] text-on-surface-variant">CURRENT</div>
+                                    <div className="text-[#38BDF8] font-semibold">
+                                      {formatAnalogUnit(selectedNode.analogState.branchCurrents.main, 'A')}
+                                    </div>
+                                  </div>
+                                )}
+                                {selectedNode.analogState.powerWatts !== undefined && (
+                                  <div className="p-1 bg-surface-container border border-outline rounded-sm">
+                                    <div className="text-[9px] text-on-surface-variant">POWER</div>
+                                    <div className="text-[#F59E0B] font-semibold">
+                                      {formatAnalogUnit(selectedNode.analogState.powerWatts, 'W')}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
 
                   {(selectedNode.type === 'ROM_LUT' || selectedNode.type === 'RAM_LUT') && (
                     <button
@@ -254,6 +442,12 @@ export function RightStudioInspector({
                                   {fault}
                                 </span>
                               )}
+                              {simulationStatus !== 'idle' &&
+                                selectedNode.analogState?.pinVoltages?.[pin.id] !== undefined && (
+                                  <span className="px-1 py-0.5 text-[9px] border border-[#38BDF8]/60 text-[#38BDF8] bg-[#38BDF8]/10 rounded-sm tabular-nums">
+                                    {formatAnalogUnit(selectedNode.analogState.pinVoltages[pin.id], 'V')}
+                                  </span>
+                                )}
                               <span
                                 className={`px-1.5 py-0.5 text-[9px] border rounded-sm tabular-nums ${stateBadgeStyle(val)}`}
                               >
@@ -297,6 +491,22 @@ export function RightStudioInspector({
                         .{selectedWire.toPinId}
                       </span>
                     </div>
+                    {simulationStatus !== 'idle' && selectedWire.voltage !== undefined && (
+                      <div className="pt-1 border-t border-outline flex items-center justify-between text-[#10B981] tabular-nums">
+                        <span>NODE VOLTAGE</span>
+                        <span className="font-semibold">
+                          {formatAnalogUnit(selectedWire.voltage, 'V')}
+                        </span>
+                      </div>
+                    )}
+                    {simulationStatus !== 'idle' && selectedWire.current !== undefined && (
+                      <div className="flex items-center justify-between text-[#38BDF8] tabular-nums">
+                        <span>BRANCH CURRENT</span>
+                        <span className="font-semibold">
+                          {formatAnalogUnit(selectedWire.current, 'A')}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -442,6 +652,55 @@ export function RightStudioInspector({
             <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5 font-mono text-[11px]">
               <div className="border border-outline bg-surface p-2 rounded-sm space-y-2">
                 <div className="flex items-center justify-between text-[10px] text-accent font-semibold uppercase">
+                  <span>MNA SOLVER &amp; LOGIC BRIDGE</span>
+                  {analogResult?.active && (
+                    <span className={analogResult.converged ? 'text-[#10B981]' : 'text-[#F59E0B]'}>
+                      {analogResult.converged ? `${analogResult.iterations} NR` : 'RETRY'}
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  {(['gear2', 'trapezoidal'] as const).map((method) => (
+                    <button
+                      key={method}
+                      type="button"
+                      onClick={() => setIntegrationMethod(method)}
+                      className={`px-1.5 py-1 border rounded-sm text-[9px] uppercase ${
+                        integrationMethod === method
+                          ? 'bg-primary border-primary text-on-primary font-semibold'
+                          : 'bg-surface-container border-outline text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      {method === 'gear2' ? 'GEAR-2' : 'TRAPEZOID'}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      { id: 'TTL_5V', label: '5V TTL' },
+                      { id: 'CMOS_3V3', label: '3.3V CMOS' },
+                      { id: 'SCHMITT_5V', label: 'SCHMITT' },
+                    ] as ReadonlyArray<{ id: LogicThresholdFamily; label: string }>
+                  ).map((fam) => (
+                    <button
+                      key={fam.id}
+                      type="button"
+                      onClick={() => setThresholdFamily(fam.id)}
+                      className={`px-1 py-0.5 border rounded-sm text-[8.5px] uppercase ${
+                        thresholdFamily === fam.id
+                          ? 'bg-surface-elevated border-primary text-accent font-semibold'
+                          : 'bg-surface-container border-outline text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      {fam.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="border border-outline bg-surface p-2 rounded-sm space-y-2">
+                <div className="flex items-center justify-between text-[10px] text-accent font-semibold uppercase">
                   <span>DELTA STEP DEBUGGER</span>
                   <span className={deltaDebugPaused ? 'text-amber-400' : 'text-on-surface-variant'}>
                     {deltaDebugPaused ? 'PAUSED' : 'LIVE'}
@@ -511,7 +770,7 @@ export function RightStudioInspector({
               {ercViolations.length > 0 && (
                 <div className="border border-[#EF4444] bg-surface p-2 rounded-sm space-y-1.5">
                   <div className="text-[#EF4444] font-semibold text-[10px] uppercase">
-                    ERC CONTENTION ({ercViolations.length})
+                    ERC &amp; TOPOLOGY ALERTS ({ercViolations.length})
                   </div>
                   {ercViolations.map((v) => (
                     <button

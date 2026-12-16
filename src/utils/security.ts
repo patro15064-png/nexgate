@@ -65,10 +65,33 @@ const LogicValueSchema = z.union([
   z.literal('X'),
 ]);
 
+const SignalDomainSchema = z.enum(['digital', 'analog', 'hybrid']);
+
+const AnalogParamValueSchema = z.union([
+  z.number().finite().min(-1e12).max(1e12),
+  z.string().max(256),
+  z.boolean(),
+]);
+
+const AnalogParamsRecordSchema = z
+  .record(z.string().regex(/^[a-zA-Z0-9_]{1,32}$/), AnalogParamValueSchema)
+  .refine((rec) => Object.keys(rec).length <= 32, {
+    message: 'Too many analog parameters on node.',
+  });
+
+const AnalogNodeTelemetrySchema = z.object({
+  pinVoltages: z.record(z.string().max(32), z.number().finite()),
+  branchCurrents: z.record(z.string().max(32), z.number().finite()),
+  powerWatts: z.number().finite().optional(),
+  operatingRegion: z.string().max(32).optional(),
+  blown: z.boolean().optional(),
+});
+
 const PinDefinitionSchema = z.object({
   id: z.string().min(1).max(32),
   label: z.string().min(1).max(32),
   direction: z.enum(['input', 'output', 'bidirectional', 'power']),
+  domain: SignalDomainSchema.optional(),
   busWidth: z.literal(4).optional(),
   pinNumber: z.number().int().min(1).max(64).optional(),
   offsetX: z.number().finite().min(-2000).max(2000),
@@ -93,9 +116,12 @@ const CircuitWireSchema = z.object({
   fromPinId: z.string().min(1).max(32),
   toNodeId: z.string().min(1).max(64),
   toPinId: z.string().min(1).max(32),
+  domain: SignalDomainSchema.optional(),
   waypoints: z.array(WirePointSchema).max(64).optional(),
   value: LogicValueSchema.optional(),
   busValue: BusTupleSchema.optional(),
+  voltage: z.number().finite().optional(),
+  current: z.number().finite().optional(),
 });
 
 const SubCircuitPortMappingSchema = z.object({
@@ -150,6 +176,10 @@ const BaseCircuitNodeFields = {
   y: z.number().finite().min(-100000).max(100000),
   rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
   pins: z.array(PinDefinitionSchema).min(1).max(40),
+  domain: SignalDomainSchema.optional(),
+  propDelayNs: z.number().finite().min(0).max(1000).optional(),
+  analogParams: AnalogParamsRecordSchema.optional(),
+  analogState: AnalogNodeTelemetrySchema.optional(),
   state: z.record(z.string(), LogicValueSchema).optional(),
   internalState: z.record(z.string(), z.number().finite()).optional(),
   busState: z.record(z.string(), BusTupleSchema).optional(),

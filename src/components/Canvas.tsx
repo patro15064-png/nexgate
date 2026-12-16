@@ -31,6 +31,7 @@ import {
   getConnectedNetWireIds,
   getWirePoints,
 } from '../utils/wireRouter';
+import { formatAnalogUnit } from './AnalogSymbols';
 import { GateSymbol, type HoveredPinInfo } from './GateSymbol';
 import { PinContextMenu } from './PinContextMenu';
 
@@ -70,6 +71,7 @@ function resolveWireStroke(
   value: LogicValue | undefined,
   simActive: boolean,
   isHighlighted: boolean,
+  voltage?: number,
 ): { color: string; width: number; dash?: string } {
   if (isHighlighted) {
     return {
@@ -77,7 +79,16 @@ function resolveWireStroke(
       width: 2.75,
     };
   }
-  if (!simActive || value === undefined) {
+  if (!simActive) {
+    return { color: '#3B3558', width: 1.75 };
+  }
+  if (voltage !== undefined && Number.isFinite(voltage)) {
+    if (voltage >= 2.0) return { color: '#10B981', width: 2.25 };
+    if (voltage <= -0.5) return { color: '#38BDF8', width: 2.25 };
+    if (voltage > 0.25) return { color: '#A78BFA', width: 2.1 };
+    return { color: '#475569', width: 1.75 };
+  }
+  if (value === undefined) {
     return { color: '#3B3558', width: 1.75 };
   }
   if (value === 1) {
@@ -133,6 +144,7 @@ export function Canvas() {
   const setSwitchNodeValue = useCircuitStore((s) => s.setSwitchNodeValue);
   const toggleDipBit = useCircuitStore((s) => s.toggleDipBit);
   const toggleSevenSegPolarity = useCircuitStore((s) => s.toggleSevenSegPolarity);
+  const toggleAnalogSwitchNode = useCircuitStore((s) => s.toggleAnalogSwitchNode);
   const setNodeKeyBind = useCircuitStore((s) => s.setNodeKeyBind);
   const evaluateSimulation = useCircuitStore((s) => s.evaluateSimulation);
 
@@ -203,6 +215,9 @@ export function Canvas() {
           requirePower: st.requirePower,
           timingMode: st.timingMode,
           applyFaults: st.workspaceMode === 'research',
+          integrationMethod: st.integrationMethod,
+          thresholdFamily: st.thresholdFamily,
+          acSweep: st.analogAnalysisMode === 'ac',
         };
       },
       (snapshot) => {
@@ -793,7 +808,7 @@ export function Canvas() {
                     width: isHighlighted || isOscillatingWire ? 3 : 2.5,
                     dash: isContended && !isOscillatingWire ? '5 3' : undefined,
                   }
-                : resolveWireStroke(wire.value, simActive, isHighlighted);
+                : resolveWireStroke(wire.value, simActive, isHighlighted, wire.voltage);
 
             return (
               <g
@@ -910,6 +925,7 @@ export function Canvas() {
               onSetSwitchValue={setSwitchNodeValue}
               onToggleDipBit={toggleDipBit}
               onToggleSevenSegPolarity={toggleSevenSegPolarity}
+              onToggleAnalogSwitch={toggleAnalogSwitchNode}
             />
           ))}
 
@@ -1071,14 +1087,24 @@ export function Canvas() {
           <span className="text-on-surface-variant">
             {' '}
             • {hoveredPin.pin.direction.toUpperCase()}
-            {simActive && hoveredPinValue !== undefined ? ` • VAL=${hoveredPinValue}` : ''} (
-            {hoveredPin.worldX}, {hoveredPin.worldY})
+            {simActive && hoveredPinNode?.analogState?.pinVoltages?.[hoveredPin.pin.id] !== undefined
+              ? ` • V=${formatAnalogUnit(hoveredPinNode.analogState.pinVoltages[hoveredPin.pin.id], 'V')}`
+              : simActive && hoveredPinValue !== undefined
+                ? ` • VAL=${hoveredPinValue}`
+                : ''}{' '}
+            ({hoveredPin.worldX}, {hoveredPin.worldY})
           </span>
           {workspaceMode === 'research' && hoveredPinNode && (
             <span className="text-accent"> • {formatTimingSummary(hoveredPinNode.type)}</span>
           )}
           {hoveredPinNode && ercNodeIds.has(hoveredPinNode.id) && (
-            <span className="text-[#EF4444]"> • ERC CONTENTION (1+0→X)</span>
+            <span className="text-[#EF4444]">
+              {' '}
+              •{' '}
+              {ercViolations.find((v) => v.nodeIds.includes(hoveredPinNode.id))?.kind === 'voltage_loop'
+                ? 'VOLTAGE SOURCE LOOP'
+                : 'ERC ALERT'}
+            </span>
           )}
           {workspaceMode === 'research' &&
             hoveredPinNode &&
@@ -1111,6 +1137,13 @@ export function Canvas() {
             {(() => {
               const w = wires.find((item) => item.id === selectedWireId);
               if (!w) return '-';
+              if (simActive && w.voltage !== undefined && Number.isFinite(w.voltage)) {
+                const iPart =
+                  w.current !== undefined && Number.isFinite(w.current)
+                    ? ` • ${formatAnalogUnit(w.current, 'A')}`
+                    : '';
+                return `${formatAnalogUnit(w.voltage, 'V')}${iPart}`;
+              }
               return simActive && w.value !== undefined ? String(w.value) : 'IDLE';
             })()}
           </span>
